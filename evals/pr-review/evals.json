@@ -388,7 +388,7 @@
         {
           "name": "uses review or approval ask",
           "type": "must_contain_regex",
-          "pattern": "(?i)Could you help (review|approve)"
+          "pattern": "(?i)(\\b(review|approve|look)\\b[^\\n]*github\\.com/[^\\s]+/pull/[0-9]+|github\\.com/[^\\s]+/pull/[0-9]+[^\\n]*\\b(review|approve|look)\\b)"
         },
         {
           "name": "includes a raw PR URL",
