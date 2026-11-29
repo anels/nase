@@ -65,7 +65,7 @@ Apply before presenting the draft to the user:
 - [ ] DM to Chinese-native colleagues (e.g., Haowen): Chinese is OK
 - [ ] Public channels: always English, never Chinese
 - [ ] Use `pls` not `please` in informal DMs; `can you` not `please` in requests
-- [ ] PR review request format: `[link] @reviewer1 @reviewer2 pls help review / pls take a look` or `Could you help review [link] - [TLDR]`
+- [ ] PR review request: the ask and the link, plus context only when it changes what the reviewer does, in a different shape from the last one sent to that person (`.claude/docs/request-review-wording.md`). A follow-up goes in the earlier thread
 - [ ] No redundant `this?` after a PR URL in review requests
 - [ ] Reassignment / change notifications: cc all affected people, add "let me know if anything breaks"
 - [ ] Personnel change messages: include a specific memory or detail - no generic templates

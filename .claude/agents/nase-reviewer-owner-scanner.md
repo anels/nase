@@ -20,6 +20,10 @@ Use this priority:
 3. Git-history evidence for changed paths supplied by the main thread, excluding the PR author.
 4. Alumni or no-longer-on-team notes from KB.
 
+The main thread may also paste `reviewer-evidence.py` output. When it does, treat its
+`merge_gate`, expanded CODEOWNERS teams, and `history.reviewers` as the evidence for ranking
+and follow `.claude/docs/request-review-reviewer-evidence.md`. Do not re-derive them.
+
 Do not resolve Slack users. The main thread owns Slack lookup, recipient
 confirmation, and draft staging.
 
