@@ -67,19 +67,19 @@ m = load_script("reviewer_evidence", Path(sys.argv[1]))
 def origin(url, code=0):
     return lambda *a, **k: SimpleNamespace(returncode=code, stdout=url + "\n", stderr="")
 
-for url in ("git@github.com:UiPath/Insights.git", "https://github.com/uipath/insights", "https://github.com/UiPath/Insights/"):
+for url in ("git@github.com:Acme/Widgets.git", "https://github.com/acme/widgets", "https://github.com/Acme/Widgets/"):
     m.nase_git.run = origin(url)
     warnings = []
-    assert m.clone_is_this_repo(Path("/x"), "UiPath", "Insights", warnings) and warnings == [], url
+    assert m.clone_is_this_repo(Path("/x"), "Acme", "Widgets", warnings) and warnings == [], url
 
-m.nase_git.run = origin("https://github.com/someone/Insights.git")
+m.nase_git.run = origin("https://github.com/someone/Widgets.git")
 warnings = []
-assert m.clone_is_this_repo(Path("/x"), "UiPath", "Insights", warnings) is False
-assert warnings == ["the clone's origin is not UiPath/Insights; ignoring the clone"]
+assert m.clone_is_this_repo(Path("/x"), "Acme", "Widgets", warnings) is False
+assert warnings == ["the clone's origin is not Acme/Widgets; ignoring the clone"]
 
 m.nase_git.run = origin("", code=128)
 warnings = []
-assert m.clone_is_this_repo(Path("/x"), "UiPath", "Insights", warnings) is True and len(warnings) == 1
+assert m.clone_is_this_repo(Path("/x"), "Acme", "Widgets", warnings) is True and len(warnings) == 1
 
 def hang(*a, **k):
     raise m.nase_git.GitTimeout(["git", "show"], 30)
