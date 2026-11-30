@@ -38,7 +38,7 @@ QUALITY_AXES = (
 
 
 def run(*args: str, cwd: Path | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=cwd, check=check, text=True, capture_output=True)
+    return subprocess.run(args, cwd=cwd, check=check, encoding="utf-8", capture_output=True)
 
 
 class ReviewGateTests(unittest.TestCase):

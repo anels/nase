@@ -46,6 +46,9 @@ from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
 from nase_time import calendar_day, local_today
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
@@ -149,4 +152,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

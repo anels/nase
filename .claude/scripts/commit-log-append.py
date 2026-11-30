@@ -17,7 +17,10 @@ import argparse
 import pathlib
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 from nase_fs import atomic_write, lock_exclusive
+from nase_script import utf8_stdio
 
 
 def main() -> int:
@@ -51,4 +54,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

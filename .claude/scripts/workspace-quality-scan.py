@@ -20,6 +20,7 @@ from frontmatter_scalar import (
     normalize_scalar,
 )
 from nase_git import resolve_root
+from nase_script import utf8_stdio
 from nase_time import local_today, parse_ts
 
 LOG_NAME_RE = re.compile(r"^(20\d\d-\d\d-\d\d)\.md$")
@@ -608,4 +609,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

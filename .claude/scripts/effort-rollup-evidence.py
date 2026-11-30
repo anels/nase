@@ -31,7 +31,7 @@ from nase_gh import (
 from nase_gh import run as gh_run
 from nase_git import launch_argv
 from nase_json import canonical_bytes
-from nase_script import load_script, stream_secret_kind
+from nase_script import load_script, stream_secret_kind, utf8_stdio
 from nase_time import utc_now_iso
 
 SCRIPT_ROOT = Path(__file__).resolve().parents[2]
@@ -1945,4 +1945,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

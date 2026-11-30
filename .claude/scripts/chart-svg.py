@@ -42,6 +42,11 @@ import argparse
 import json
 import math
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
 
 E10 = math.sqrt(50)
 E5 = math.sqrt(10)
@@ -544,4 +549,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

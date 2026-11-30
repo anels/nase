@@ -12,7 +12,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from command_catalog import load_catalog, render_help_compact, render_readme
+from nase_script import utf8_stdio
 
 DEFAULT_COMMAND_LIMIT = 5
 DEFAULT_SKILL_LIMIT = 10
@@ -167,4 +170,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

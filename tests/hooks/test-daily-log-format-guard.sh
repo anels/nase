@@ -12,6 +12,8 @@ set -uo pipefail
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 HOOK="$ROOT/.claude/hooks/daily-log-format-guard.sh"
+# shellcheck source=tests/lib/stage-scripts.sh
+source "$ROOT/tests/lib/stage-scripts.sh"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -147,8 +149,11 @@ HOOK=$REAL_HOOK
 STUB="$TMP/stub/.claude"
 mkdir -p "$STUB/hooks" "$STUB/scripts"
 cp "$HOOK" "$STUB/hooks/"
-cp "$ROOT/.claude/scripts/daily-log-line-check.py" "$ROOT/.claude/scripts/daily-log-append.py" "$STUB/scripts/"
+stage_scripts "$STUB/scripts" daily-log-line-check.py daily-log-append.py
 HOOK="$STUB/hooks/daily-log-format-guard.sh"
+run_hook "$(edit_payload "$LOG" "" "$BAD")"
+expect_block "A staged copy of the checker blocks" "[done]"
+rm "$STUB/scripts/nase_fs.py"
 run_hook "$(edit_payload "$LOG" "" "$BAD")"
 if [[ "$RC" -eq 0 && "$ERR" == *"not checked"* ]]; then
   ok "A missing helper module passes and says it was not checked"

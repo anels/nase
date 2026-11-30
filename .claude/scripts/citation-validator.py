@@ -488,7 +488,6 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
-    utf8_stdio()
     args = parse_args()
     try:
         if args.timeout_seconds < 1:
@@ -541,4 +540,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

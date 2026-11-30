@@ -28,6 +28,10 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 NASE_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -82,4 +86,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

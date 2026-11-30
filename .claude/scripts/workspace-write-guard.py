@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_fs import fsync_dir, sha256_file
+from nase_script import utf8_stdio
 from workspace_lock import LockError, held
 
 ALLOWED_DIRS = (
@@ -685,4 +686,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

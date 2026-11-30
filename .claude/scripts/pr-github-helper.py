@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nase_git
 from nase_gh import run as nase_gh_run
+from nase_script import utf8_stdio
 
 # One `gh` call. Thread pagination issues many of them, so this bounds a single
 # hung call, not the whole command.
@@ -1543,4 +1544,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

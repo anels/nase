@@ -8,9 +8,13 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from nase_fs import atomic_write
+from nase_script import utf8_stdio
 from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
 
 MANIFEST_VERSION = 1
@@ -213,4 +217,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

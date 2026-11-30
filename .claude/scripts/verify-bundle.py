@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nase_git
 from nase_fs import sha256_bytes
 from nase_json import canonical_bytes
+from nase_script import utf8_stdio
 
 ITEM_LIMIT = 64 * 1024
 CONTEXT_LIMIT = 256 * 1024
@@ -1669,4 +1670,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

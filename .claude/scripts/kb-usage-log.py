@@ -22,6 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from nase_git import resolve_root
 from nase_json import parse_jsonl_objects
+from nase_script import utf8_stdio
 from nase_time import parse_ts
 
 ALLOWED_ACCESS = {"read", "resolve", "search-result"}
@@ -331,4 +332,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

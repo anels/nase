@@ -1177,7 +1177,6 @@ def cmd_ledger_lookup(args) -> int:
 
 
 def main() -> int:
-    utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1257,4 +1256,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nase_git
+from nase_script import utf8_stdio
 
 RETAINED = 3
 INVALID = 2
@@ -379,4 +380,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())
