@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # stop-backup.sh against the real archivers on this host, with no stubs.
 #
-# test-stop-backup-safety.sh fakes `zip` and `7z` with Python's zipfile, which records a
-# Unix mode on every host, so it cannot see how a real archiver describes its members.
-# This file publishes, validates, restores, and tampers with real archives.
+# The other test-stop-backup-*.sh files fake `zip` and `7z` with Python's zipfile, which
+# records a Unix mode on every host, so they cannot see how a real archiver describes its
+# members. This file publishes, validates, restores, and tampers with real archives.
 #
 # Run from repo root:  bash tests/hooks/test-stop-backup-real-archiver.sh
 

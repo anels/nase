@@ -574,6 +574,9 @@ class SecretScanTest(unittest.TestCase):
             BUNDLE,
             ROOT / "tests/scripts/test-verify-bundle-secret-scan.sh",
             ROOT / "tests/hooks/test-stop-backup-safety.sh",
+            ROOT / "tests/hooks/test-stop-backup-archive.sh",
+            ROOT / "tests/hooks/test-stop-backup-locks.sh",
+            ROOT / "tests/lib/test-stop-backup-safety-helpers.sh",
         ):
             with self.subTest(path=path):
                 self.assertIsNone(module.secret_kind(path.read_bytes()))
