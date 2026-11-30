@@ -303,7 +303,7 @@ For each thread, compose the reply body based on its category:
 
 **Bulk throttle**: apply the shared throttle rule from `.claude/docs/github-queries.md → Resolve Review Threads → Shared throttle rule` whenever the total number of threads to reply to exceeds 30.
 
-Re-query `reviewThreads` live immediately before building the payload. A thread that became resolved, or gained a comment after the Phase 2 dossier, drops out of the payload and is reported to the user as changed.
+Re-query `reviewThreads` live immediately before building the payload. A thread that became resolved, or gained a comment after the Phase 2 dossier, drops out of the payload and is reported to the user as changed. A thread that is `isResolved: true` in this live read and that this run did not resolve was resolved by the reviewer. It gets no reply. Report it as resolved by the reviewer, and do not count it in `Resolved:`.
 
 Before making any GitHub reply or resolve API call, show the concrete per-thread payload:
 
@@ -368,7 +368,7 @@ Follow `.claude/docs/lessons-format.md -> Writing a lesson from a run`. A run wi
 ## Phase 11: Cleanup and Report
 
 For a worktree, follow `.claude/docs/worktree-pattern.md -> Cleanup` and consume the
-return code per its *Return codes* section. Then print:
+return code per its *Return codes* section. Reviewer bots resolve threads and open new ones after every push, so recount from live state before the report: after the last push, re-run `python3 .claude/scripts/pr-github-helper.py comment-dossiers "{pr_url}" --local-repo "{repo_path}"` once and read `threads[]` from its output. Do not write it over the Phase 2 dossier file. Do not pass `--unresolved-only`, because the recount needs resolved threads too. Count threads with `isResolved: false` as `Live unresolved`, and threads with `isResolved: true` that this run did not resolve as `Resolved by reviewer`. Then print:
 
 ```
 PR comments addressed ✓
@@ -377,7 +377,9 @@ PR comments addressed ✓
   Accepted:        {N} threads (code changed)
   Declined:        {N} threads (replied with reasoning)
   Replies:         {N} threads
-  Resolved:        {total_resolved} / {total_threads}
+  Resolved:        {total_resolved} / {total_threads}   # resolved by us
+  Live unresolved: {N} threads, read after the last push   # list the new ones when above the planned count
+  Resolved by reviewer: {N} threads   # omit when 0
   Build/test:      passed (iteration {N})
   Rebase:          {rebased onto origin/{baseRefName}, force-pushed with lease | already up to date | skipped: reason}
   Required checks: {N} fixed (local re-run passed), {M} blocked or flaky: {names}   # omit when none failed
