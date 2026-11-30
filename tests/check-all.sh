@@ -86,9 +86,11 @@ else
   # script tests: width 1 = 470s, 4 = 263s, 8 = 211s, 14 = 208s, 24 = 177s. The knee is
   # around 8 and core-count leaves ~15% on the table.
   # Not on Windows: process startup there is slow enough that a doubled width pushed
-  # test-session-start.sh past the 600s cap on a 16-core machine.
+  # test-session-start.sh past the 600s cap on a 16-core machine. Windows also caps at 8:
+  # on that machine, with a 1500s per-test cap, the full gate passed in 1366s at width 8
+  # and failed at 12 (1601s) and 16 (1670s).
   case "$(uname -s)" in
-    MINGW* | MSYS* | CYGWIN*) ;;
+    MINGW* | MSYS* | CYGWIN*) (( TEST_JOBS <= 8 )) || TEST_JOBS=8 ;;
     *) TEST_JOBS=$((TEST_JOBS * 2)) ;;
   esac
 fi
@@ -162,6 +164,21 @@ unset _shell_file
 
 HOOK_TESTS=(tests/hooks/test-*.sh)
 SCRIPT_TESTS=(tests/scripts/test-*.sh workspace/skills/scripts/test-*.sh)
+
+# The longest files, longest first. They start ahead of the rest of the pool, so the run
+# does not end waiting on one long file that started late.
+SLOW_TESTS_FIRST=(
+  tests/hooks/test-stop-backup-safety.sh
+  tests/hooks/test-external-cli-shell-reading.sh
+  tests/hooks/test-block-dangerous-git.sh
+  tests/scripts/test-skill-doctrine-mutation.sh
+  tests/scripts/test-verify-bundle-secret-scan.sh
+  tests/scripts/test-worktree-cleanup.sh
+  tests/scripts/test-fsd-review-gate.sh
+  tests/scripts/test-kb-search.sh
+  tests/hooks/test-hook-common.sh
+  tests/scripts/test-external-write-action.sh
+)
 
 FAST_SCRIPT_TESTS=(
   tests/scripts/test-help-summary.sh
@@ -281,7 +298,7 @@ windows_known_failure() {
 
 run_test_files() {
   local test_file absent=() present=() run_dir gate
-  local idx=0 pids=() rc duration skipped_optional=0
+  local idx=0 pids=() alive=() pid rc duration skipped_optional=0
   for test_file in "$@"; do
     if [[ ! -f "$test_file" ]]; then
       case "$test_file" in
@@ -338,15 +355,17 @@ run_test_files() {
   # clue which file. Name the batch up front.
   printf '[batch] %s test file(s) at width %s\n' "${#present[@]}" "$TEST_JOBS"
   for test_file in "${present[@]}"; do
-    # Sliding window on explicit PIDs. `wait -n` would be the natural throttle, but it
-    # landed in bash 4.3 and macOS still ships 3.2, where it exits 2 with "invalid
-    # option" - the loop then busy-spins on `jobs -rp`, forking twice per iteration and
-    # stealing the CPU the tests are supposed to be using. Blocking on the oldest PID
-    # costs some head-of-line latency and never spins.
-    if (( ${#pids[@]} >= TEST_JOBS )); then
-      wait "${pids[0]}" 2>/dev/null || true
-      pids=("${pids[@]:1}")
-    fi
+    # Start the next file as soon as any slot is free, so one long file cannot hold up
+    # the queue. `wait -n` landed in bash 4.3 and macOS still ships 3.2, so poll the PIDs
+    # and sleep between polls instead of spinning.
+    while (( ${#pids[@]} >= TEST_JOBS )); do
+      alive=()
+      for pid in "${pids[@]}"; do
+        kill -0 "$pid" 2>/dev/null && alive+=("$pid")
+      done
+      pids=("${alive[@]+"${alive[@]}"}")
+      (( ${#pids[@]} < TEST_JOBS )) || sleep 0.2
+    done
     {
       local start end job_rc
       start=$(date +%s)
@@ -377,8 +396,8 @@ run_test_files() {
   done
   # Explicit, not a RETURN trap: a trap set inside a function is not function-scoped, so
   # it also fires when unrelated functions return, where `run_dir` is out of scope and
-  # `set -u` kills the run mid-gate. An interrupted run leaves the dir behind; that is
-  # the cheaper problem.
+  # `set -u` kills the run mid-gate. An interrupted run leaves the dir inside the gate's
+  # temp directory, which the EXIT trap below removes.
   rm -rf "$run_dir"
 }
 
@@ -617,9 +636,22 @@ run_shared_doc_bash_blocks() {
   run_gate "bash fenced blocks in shared docs" check_doc_bash_blocks
 }
 
-run_hook_tests() {
-  section "hook regression tests"
-  run_test_files "${HOOK_TESTS[@]}"
+# Arguments are the sets to run, `hook` or `script`, at least one.
+run_regression_tests() {
+  local set_name file slow files=() ordered=()
+  for set_name in "$@"; do
+    case "$set_name" in
+      hook) files+=("${HOOK_TESTS[@]}") ;;
+      script) files+=("${SCRIPT_TESTS[@]}") ;;
+    esac
+  done
+  for slow in "${SLOW_TESTS_FIRST[@]}"; do
+    for file in "${files[@]}"; do
+      [[ "$file" == "$slow" ]] && ordered+=("$slow")
+    done
+  done
+  section "all regression tests (one pool, slowest first)"
+  run_test_files "${ordered[@]+"${ordered[@]}"}" "${files[@]}"
 }
 
 run_workspace_validation() {
@@ -635,11 +667,6 @@ run_local_sensitive_scan() {
 run_boundary_terms() {
   section "workspace boundary terms"
   run_gate "check-boundary-terms.sh" bash tests/check-boundary-terms.sh
-}
-
-run_script_tests() {
-  section "script regression tests"
-  run_test_files "${SCRIPT_TESTS[@]}"
 }
 
 run_fast_script_tests() {
@@ -741,7 +768,7 @@ collect_changed_files() {
 }
 
 run_changed_extras() {
-  local changed
+  local changed test_sets=()
   changed=$(collect_changed_files)
   section "changed-path routing"
   if [[ -z "$changed" ]]; then
@@ -754,7 +781,7 @@ run_changed_extras() {
   # tests/lib/assert.sh.
   # settings.json is what the hook tests assert wiring and guard registration against.
   if grep -qE '^(\.claude/hooks/|\.claude/lib/|\.claude/settings\.json$|tests/hooks/|tests/lib/)' <<< "$changed"; then
-    run_hook_tests
+    test_sets+=(hook)
   fi
   # tests/lib/ is in this list because 18 script tests source tests/lib/assert.sh: editing
   # the shared assertion helper changes what every one of them checks, and without this
@@ -766,7 +793,10 @@ run_changed_extras() {
   # `tests/check-*.sh` gates that tests probe directly.
   # An edit to only those files used to trigger none of them.
   if grep -qE '^(\.claude/scripts/|\.claude/commands/|\.claude/docs/|\.claude/roles\.yaml$|\.github/workflows/|\.githooks/|tests/scripts/|tests/lib/|tests/check-[^/]*\.sh$|workspace/skills/scripts/)' <<< "$changed"; then
-    run_script_tests
+    test_sets+=(script)
+  fi
+  if (( ${#test_sets[@]} > 0 )); then
+    run_regression_tests "${test_sets[@]}"
   fi
   run_shellcheck_changed "$changed"
   if grep -qE '^\.claude/commands/nase/[^/]+\.md$' <<< "$changed"; then
@@ -794,10 +824,10 @@ run_changed_extras() {
   # No separate "changed test files" pass. Every shape a changed test file can take
   # already triggers a routing branch above that runs the whole set containing it:
   # `tests/hooks/test-*.sh` matches the hooks branch, and both `tests/scripts/test-*.sh`
-  # and `workspace/skills/scripts/test-*.sh` match the scripts branch, whose
-  # run_script_tests globs both directories (SCRIPT_TESTS). `ran_test_files` is what keeps
-  # any overlap - including FAST_SCRIPT_TESTS, which run_fast already executed - from
-  # running a second time and double-counting its failure.
+  # and `workspace/skills/scripts/test-*.sh` match the scripts branch, whose `script` set
+  # globs both directories (SCRIPT_TESTS). `ran_test_files` is what keeps any overlap -
+  # including FAST_SCRIPT_TESTS, which run_fast already executed - from running a second
+  # time and double-counting its failure.
 }
 
 run_fast() {
@@ -832,11 +862,10 @@ run_full() {
   run_command_catalog
   run_skill_bash_blocks
   run_shared_doc_bash_blocks
-  run_hook_tests
+  run_regression_tests hook script
   run_workspace_validation
   run_local_sensitive_scan
   run_boundary_terms
-  run_script_tests
   run_shared_doc_refs
   run_review_gate_optionality
   run_kb_domain_map_contract
@@ -880,6 +909,15 @@ if [[ "$MODE" == "--list" ]]; then
   list_modes
   exit 0
 fi
+
+# One temp directory per run, removed on exit. Tests then start from an empty TMPDIR
+# instead of one that holds years of leftovers.
+if ! gate_tmp=$(mktemp -d "${TMPDIR:-/tmp}/nase-gate-XXXXXXXX"); then
+  printf 'ERROR: mktemp -d failed under %s\n' "${TMPDIR:-/tmp}" >&2
+  exit 1
+fi
+export TMPDIR="$gate_tmp"
+trap 'rm -rf "$gate_tmp" || printf "[warn] could not remove %s\n" "$gate_tmp" >&2' EXIT
 
 case "$MODE" in
   --full) run_full ;;

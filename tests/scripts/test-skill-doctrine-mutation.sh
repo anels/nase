@@ -8,8 +8,8 @@
 # already red.
 #
 # It also pins the workspace-skill rule from tests/lib/workspace-skip.sh: with
-# workspace/skills/ absent the workspace-only assertions skip and say how many; with it
-# present, a missing named skill file fails instead of skipping.
+# workspace/skills/ absent or empty the workspace-only assertions skip and say how many;
+# once it holds a skill file, a missing named skill file fails instead of skipping.
 
 set -uo pipefail
 
@@ -155,18 +155,28 @@ append_line .claude/docs/plain-writing-guard.md 'Finish with /nase:wrap-up Step 
 expect_rule_fails "cross-reference to a step that does not exist" D25
 
 # --- workspace-skill rule ---
-# No workspace/ at all: fresh clone or CI. Skips are counted, never failures.
-fresh ws-absent
-run_gate ws-absent
-if [[ "$GATE_RC" -eq 0 ]] && grep -Eq '^\[warn\] [0-9]+ workspace-only assertions skipped \(workspace/ is local-only\)$' "$SCRATCH/ws-absent.out"; then
-  pass "workspace absent: doctrine skips are counted and the gate passes"
-else
-  fail "workspace absent: doctrine skips are counted and the gate passes (rc=$GATE_RC)"
-fi
+# add_unrelated_skill - give $WORK a local skill file, none of the pinned ones.
+add_unrelated_skill() {
+  mkdir -p "$WORK/workspace/skills"
+  : >"$WORK/workspace/skills/unrelated.md"
+}
 
-# workspace/skills exists but the named skill files do not: a rename or deletion, so FAIL.
+# No workspace/ at all (fresh clone or CI), or an empty skills directory: skips are
+# counted, never failures.
+for state in absent empty; do
+  fresh "ws-$state"
+  [[ "$state" == empty ]] && mkdir -p "$WORK/workspace/skills"
+  run_gate "ws-$state"
+  if [[ "$GATE_RC" -eq 0 ]] && grep -Eq '^\[warn\] [0-9]+ workspace-only assertions skipped \(workspace/ is local-only\)$' "$SCRATCH/ws-$state.out"; then
+    pass "workspace skills $state: doctrine skips are counted and the gate passes"
+  else
+    fail "workspace skills $state: doctrine skips are counted and the gate passes (rc=$GATE_RC)"
+  fi
+done
+
+# A local skill file exists but the named ones do not: a rename or deletion, so FAIL.
 fresh ws-present
-mkdir -p "$WORK/workspace/skills"
+add_unrelated_skill
 expect_rule_fails "workspace/skills exists but deploy-alpha.md is missing" D13
 if grep -q 'deploy-alpha.md: missing although workspace/skills/ exists' "$SCRATCH/workspace_skills_exists_but_deploy_alpha_md_is_missing.out"; then
   pass "the failure names the missing skill file"
@@ -176,17 +186,20 @@ fi
 
 # The two bash regression tests apply the same rule.
 for t in test-skill-safety-boundaries test-workspace-skill-p1-fixes; do
-  fresh "$t-absent"
-  rc=0
-  (cd "$WORK" && bash "tests/scripts/$t.sh") >"$SCRATCH/$t-absent.out" 2>&1 || rc=$?
-  if [[ "$rc" -eq 0 ]] && grep -Eq '^\[warn\] [0-9]+ workspace-only assertions skipped' "$SCRATCH/$t-absent.out"; then
-    pass "$t: workspace absent skips are counted and the test passes"
-  else
-    fail "$t: workspace absent skips are counted and the test passes (rc=$rc)"
-  fi
+  for state in absent empty; do
+    fresh "$t-$state"
+    [[ "$state" == empty ]] && mkdir -p "$WORK/workspace/skills"
+    rc=0
+    (cd "$WORK" && bash "tests/scripts/$t.sh") >"$SCRATCH/$t-$state.out" 2>&1 || rc=$?
+    if [[ "$rc" -eq 0 ]] && grep -Eq '^\[warn\] [0-9]+ workspace-only assertions skipped' "$SCRATCH/$t-$state.out"; then
+      pass "$t: workspace skills $state skips are counted and the test passes"
+    else
+      fail "$t: workspace skills $state skips are counted and the test passes (rc=$rc)"
+    fi
+  done
 
   fresh "$t-present"
-  mkdir -p "$WORK/workspace/skills"
+  add_unrelated_skill
   rc=0
   (cd "$WORK" && bash "tests/scripts/$t.sh") >"$SCRATCH/$t-present.out" 2>&1 || rc=$?
   if [[ "$rc" -ne 0 ]] && grep -q 'workspace/skills exists but the file is missing' "$SCRATCH/$t-present.out"; then
