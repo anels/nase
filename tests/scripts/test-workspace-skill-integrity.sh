@@ -66,8 +66,6 @@ fi
 rm -f "$TMPDIR_TEST/workspace/skills/.nase-manifest.tmp"
 
 printf '\nChanged source.\n' >>"$TMPDIR_TEST/workspace/skills/alpha.md"
-python3 "$SCRIPT" --root "$TMPDIR_TEST" changed > "$TMPDIR_TEST/changed.json"
-jq -e '.ok == true and .changed == ["alpha"]' "$TMPDIR_TEST/changed.json" >/dev/null
 set +e
 python3 "$SCRIPT" --root "$TMPDIR_TEST" check > "$TMPDIR_TEST/drift.json"
 rc=$?

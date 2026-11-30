@@ -1077,17 +1077,13 @@ def cmd_ledger_append(args) -> int:
     record = {
         "published_at": args.published_at,
         "source_path": source,
-        "source_sha256": args.source_sha256,
         "cloud_id": args.cloud_id,
         "space_key": args.space_key,
         "page_index": args.page_index,
         "page_id": args.page_id,
-        "parent_page_id": args.parent_page_id,
         "page_url": args.page_url,
         "format": args.format,
-        "body_bytes": args.body_bytes,
         "published_body_sha256": args.published_body_sha256,
-        "assets": args.asset or [],
     }
     os.makedirs(os.path.dirname(args.ledger) or ".", exist_ok=True)
     with open(args.ledger, "a", encoding="utf-8", newline="\n") as handle:
@@ -1219,18 +1215,14 @@ def main() -> int:
     append_parser = sub.add_parser("ledger-append")
     append_parser.add_argument("--ledger", default=LEDGER)
     append_parser.add_argument("--source", required=True)
-    append_parser.add_argument("--source-sha256", default="")
     append_parser.add_argument("--cloud-id", default="")
     append_parser.add_argument("--space-key", default="")
     append_parser.add_argument("--page-index", type=int, required=True)
     append_parser.add_argument("--page-id", required=True)
-    append_parser.add_argument("--parent-page-id")
     append_parser.add_argument("--page-url", default="")
     append_parser.add_argument("--format", default="html")
-    append_parser.add_argument("--body-bytes", type=int, default=0)
     append_parser.add_argument("--published-body-sha256", default="")
     append_parser.add_argument("--published-at", required=True)
-    append_parser.add_argument("--asset", action="append", default=[])
     append_parser.add_argument("--allow-transient-source", action="store_true")
     append_parser.set_defaults(func=cmd_ledger_append)
 

@@ -453,14 +453,6 @@ has_short_flag() {
   return 1
 }
 
-has_arg() {
-  local target="$1" arg
-  for arg in "${NORM_ARGS[@]:1}"; do
-    [ "$arg" = "$target" ] && return 0
-  done
-  return 1
-}
-
 # A pathspec that covers the whole work tree: `.`, `./`, `..`, `*`, `:/`, `:(top)`.
 has_whole_tree_pathspec() {
   local arg

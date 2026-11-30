@@ -56,21 +56,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--root", default=".", help="nase workspace root")
     parser.add_argument(
         "--format",
-        choices=("readme", "help-compact", "help-verbose", "json"),
+        choices=("readme", "json"),
         default="readme",
         help="output format",
-    )
-    parser.add_argument(
-        "--command-limit",
-        type=int,
-        default=5,
-        help="compact commands per category; 0 = unlimited",
-    )
-    parser.add_argument(
-        "--purpose-chars",
-        type=int,
-        default=180,
-        help="compact description width; 0 = unlimited",
     )
     readme_mode = parser.add_mutually_exclusive_group()
     readme_mode.add_argument(
@@ -337,14 +325,6 @@ def main() -> int:
         return write_readme(root, readme_output)
 
     if args.format == "readme":
-        print(readme_output)
-    elif args.format == "help-compact":
-        print(
-            render_help_compact(
-                commands, max(args.command_limit, 0), max(args.purpose_chars, 0)
-            )
-        )
-    elif args.format == "help-verbose":
         print(readme_output)
     elif args.format == "json":
         print(render_json(commands))
