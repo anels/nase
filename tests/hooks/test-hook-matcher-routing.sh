@@ -69,6 +69,7 @@ PostToolUse|Read|track-kb-read.sh
 PostToolUse|Grep|track-kb-read.sh
 PostToolUse|Glob|track-kb-read.sh
 PostToolUse|Bash|track-kb-read.sh
+PostToolUse|PowerShell|track-kb-read.sh
 PostToolUse|Skill|track-skill.sh
 PostToolUse|Edit|$EDIT_POST
 PostToolUse|Write|$EDIT_POST
@@ -116,6 +117,40 @@ for event in PreToolUse PostToolUse; do
   done < <(python3 "$HELPER" scripts "$SETTINGS" "$event" | tr -d '\r')
 done
 
+# Windows sessions run shell commands through the PowerShell tool, so a hook that sees Bash
+# has to see PowerShell too, under every event. Prints one line per matcher that does not.
+bash_only_matchers() {
+  python3 - "$ROOT/tests/lib" "$1" <<'PY'
+import json
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+from hook_matcher import matches
+
+with open(sys.argv[2], encoding="utf-8") as fh:
+    hooks = json.load(fh)["hooks"]
+for event, groups in hooks.items():
+    for group in groups:
+        matcher = group.get("matcher", "")
+        if matches(matcher, "Bash") and not matches(matcher, "PowerShell"):
+            print(f"{event} [{matcher}]")
+PY
+}
+
+if one_sided=$(bash_only_matchers "$SETTINGS") && [[ -z "$one_sided" ]]; then
+  pass "every matcher that matches Bash also matches PowerShell"
+else
+  fail "a matcher matches Bash and not PowerShell: ${one_sided:-the check did not run}"
+fi
+jq '(.hooks.PostToolUse[] | select(.matcher == "Read|Grep|Glob|Bash|PowerShell")).matcher = "Read|Grep|Glob|Bash"' \
+  "$SETTINGS" >"$SCRATCH/bash_only.json"
+if bash_only_matchers "$SCRATCH/bash_only.json" | grep -qF 'PostToolUse [Read|Grep|Glob|Bash]'; then
+  pass "mutation probe: a Bash matcher without PowerShell is reported"
+else
+  fail "mutation probe: a Bash matcher without PowerShell was not reported"
+fi
+
 # Mutation probes: break a matcher in a scratch copy and require the table to notice.
 mutate_probe() {
   local name="$1" filter="$2" needle="$3" copy
@@ -144,6 +179,9 @@ mutate_probe "slack_add_reaction dropped from the Slack write regex" \
 mutate_probe "Jira transition dropped from the Jira write regex" \
   '(.hooks.PreToolUse[] | select(.matcher | test("transitionJiraIssue"))).matcher |= sub("transitionJiraIssue\\|"; "")' \
   "transitionJiraIssue"
+mutate_probe "PowerShell dropped from the KB read tracker" \
+  '(.hooks.PostToolUse[] | select(.matcher == "Read|Grep|Glob|Bash|PowerShell")).matcher = "Read|Grep|Glob|Bash"' \
+  "PostToolUse PowerShell"
 mutate_probe "MultiEdit dropped from the edit guards" \
   '(.hooks.PreToolUse[] | select(.matcher == "Edit|Write|MultiEdit")).matcher = "Edit|Write"' \
   "PreToolUse MultiEdit"

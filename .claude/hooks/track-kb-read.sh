@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# PostToolUse:Read|Grep|Glob|Bash hook — record KB file access to workspace/stats/kb-usage.jsonl.
+# PostToolUse:Read|Grep|Glob|Bash|PowerShell hook — record KB file access to workspace/stats/kb-usage.jsonl.
 #
-# Read is the precise signal. Grep, Glob and Bash reach the KB too, and in practice far
-# more often than Read does, so they are recorded under their own sources (`grep-hook`,
-# `bash-hook`) and the report can tell them apart. Bash is read from the command text,
-# so it is an upper bound: a path named in a command that then failed still counts.
+# Read is the precise signal. Grep, Glob and the shell tools reach the KB too, and in
+# practice far more often than Read does, so they are recorded under their own sources
+# (`grep-hook`, and `bash-hook` for Bash and PowerShell) and the report can tell them
+# apart. A shell call is read from the command text, so it is an upper bound: a path named
+# in a command that then failed still counts.
 
 set -uo pipefail
 
@@ -20,7 +21,7 @@ NASE_ROOT=$(nase_root) || exit 0
 LOGGER="$HOOK_DIR/../scripts/kb-usage-log.py"
 
 INPUT=$(cat)
-# Every Bash command in a session passes through here, so leave before any jq or python
+# Every shell command in a session passes through here, so leave before any jq or python
 # when the payload never mentions the KB. A Windows path reaches the JSON as `workspace\\kb`.
 case "$INPUT" in
   *workspace/kb* | *'workspace\\kb'*) ;;
@@ -34,16 +35,19 @@ esac
 # A Grep or Glob result only counts when the call itself aimed at the KB, because a
 # search over the docs also prints lines that merely mention a KB path. Only the file
 # list and the `path:line:` prefix of a content line are read, never the matched text.
-# A Bash command is cut into stages at `;`, `&&`, `||`, `|`, `&` and newlines, and a
+# A shell command is cut into stages at `;`, `&&`, `||`, `|`, `&` and newlines, and a
 # stage that writes or removes is skipped, because it is not a read. Judging the whole
-# command instead would drop `cat kb/a.md | tee /tmp/x`, a plain read. Writers this
-# misses (an inline `python3 -c open(..., "w")`) are counted as reads, so Bash is an
+# command instead would drop `cat kb/a.md | tee /tmp/x`, a plain read. A PowerShell
+# stage is also a write when it names a cmdlet that changes files. Writers this misses
+# (an inline `python3 -c open(..., "w")`) are counted as reads, so the shell count is an
 # upper bound.
 JQ_PROGRAM=$(cat <<'JQ'
 def slashed: gsub("\\\\+"; "/");
 def kb_paths: [slashed | scan("workspace/kb/[^\\s\"\\x27\\x60()<>|;&,{}\\[\\]:\\\\]+\\.(?:md|sql)")];
 def stages: [splits("\\s*(&&|\\|\\||[;|&\\n])\\s*")];
 def writes: test("(^|\\s)(rm|mv|cp|tee|touch|install|rsync|truncate|dd|git\\s+(add|commit|checkout|stash|restore))\\s|sed\\s+-i|perl\\s+-\\S*i|>>?\\s*\\S*workspace/kb");
+def ps_writes:
+  writes or test("(set|add|clear)-content|out-file|tee-object|(new|remove|move|copy|rename)-item"; "i");
 def listed_paths:
   if type == "string" then .
   else
@@ -59,6 +63,8 @@ def listed_paths:
      ((.tool_response // "" | listed_paths | kb_paths) + [.tool_input.path // "" | slashed])
    elif $tool == "Bash" then
      [$cmd | stages[] | select(writes | not) | kb_paths[]]
+   elif $tool == "PowerShell" then
+     [$cmd | stages[] | select(ps_writes | not) | kb_paths[]]
    else [] end
    | map(select(. != "")) | unique | .[0:10]) as $paths
 | [$tool,
@@ -86,7 +92,7 @@ PATHS=""
 
 case "$TOOL" in
   Grep | Glob) ACCESS=search-result SOURCE=grep-hook ;;
-  Bash) ACCESS=read SOURCE=bash-hook ;;
+  Bash | PowerShell) ACCESS=read SOURCE=bash-hook ;;
   *) ACCESS=read SOURCE=read-hook ;;
 esac
 
