@@ -424,11 +424,15 @@ note_advisory_scan "$SCAN_OUTPUT"
 # ---------------------------------------------------------------------------
 # A hard kill (the hook timeout) skips the EXIT trap and leaves a full workspace copy in
 # the temp directory. Remove only directories with this hook's mktemp name and layout
-# that are more than a day old; a live run is minutes old.
-while IFS= read -r -d '' stale_snapshot; do
+# that are more than a day old; a live run is minutes old. Glob the names rather than
+# `find` the temp directory, which takes seconds when it holds tens of thousands of
+# entries. The `workspace` test also drops the literal pattern an unmatched glob leaves.
+for stale_snapshot in "${TMPDIR:-/tmp}"/nase-backup.??????; do
+  [ -L "$stale_snapshot" ] && continue
   [ -d "$stale_snapshot/workspace" ] || continue
+  [ -n "$(find "$stale_snapshot" -prune -type d -mmin +1440 2>/dev/null)" ] || continue
   rm -rf "$stale_snapshot" || log_status "WARNING" "could not remove stale backup snapshot $stale_snapshot"
-done < <(find "${TMPDIR:-/tmp}" -maxdepth 1 -type d -name 'nase-backup.??????' -mmin +1440 -print0 2>/dev/null || true)
+done
 SNAPSHOT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/nase-backup.XXXXXX") || {
   log_status "ERROR" "cannot create local backup snapshot directory"
   exit 1

@@ -46,7 +46,7 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT" || exit 1
 
 # Assertions on git-ignored workspace/ files skip on a fresh clone. Count them so the skip
-# is visible, and fail when workspace/skills/ exists but a named skill file does not.
+# is visible, and fail when workspace/skills/ holds a skill file but a named one is missing.
 # shellcheck source=lib/workspace-skip.sh
 source "$ROOT/tests/lib/workspace-skip.sh"
 ws_skip_file_init

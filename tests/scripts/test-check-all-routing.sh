@@ -26,8 +26,7 @@ collect_changed_files() { printf '%s\n' "$CHANGED"; }
 section() { :; }
 run_gate() { RAN+=("gate:$1"); }
 record() { RAN+=("$1"); }
-run_hook_tests() { record hook-tests; }
-run_script_tests() { record script-tests; }
+run_regression_tests() { local s; for s in "$@"; do record "$s-tests"; done; }
 run_skill_bash_blocks() { record skill-bash-blocks; }
 run_skill_overlap() { record skill-overlap; }
 run_shared_doc_bash_blocks() { record doc-bash-blocks; }
@@ -152,9 +151,73 @@ for tier in fast full; do
   done
 done
 
+# --- default test width: Windows is capped at 8, other platforms double the core count ---
+# width <uname -s> <core count> [NASE_TEST_JOBS] - TEST_JOBS as check-all.sh computes it.
+width() {
+  (
+    export FAKE_UNAME="$1" FAKE_NPROC="$2" NASE_TEST_JOBS="${3:-}"
+    uname() { printf '%s\n' "$FAKE_UNAME"; }
+    nproc() { printf '%s\n' "$FAKE_NPROC"; }
+    NASE_CHECK_ALL_SOURCE_ONLY=1
+    set --
+    # shellcheck source=../check-all.sh
+    source "$ROOT/tests/check-all.sh"
+    printf '%s\n' "$TEST_JOBS"
+  )
+}
+expect_width() {
+  local name="$1" want="$2" got
+  shift 2
+  got=$(width "$@")
+  if [[ "$got" == "$want" ]]; then pass "$name"; else fail "$name (got: $got)"; fi
+}
+expect_width "Windows caps the default width at 8" 8 MINGW64_NT-10.0 16
+expect_width "Windows below the cap uses the core count" 4 MINGW64_NT-10.0 4
+expect_width "NASE_TEST_JOBS overrides the Windows cap" 16 MINGW64_NT-10.0 16 16
+expect_width "other platforms double the core count" 32 Linux 16
+
+# --- scheduler: a free slot is filled while an earlier file is still running ---
+# At width 2, A waits for a marker that only C creates, so C has to start while A holds
+# its slot. B exits at once and frees the other one.
+sched_dir="$(mktemp -d)"
+trap 'rm -rf "$sched_dir"' EXIT
+cat >"$sched_dir/test-a.sh" <<EOF
+deadline=\$((SECONDS + 30))
+while (( SECONDS < deadline )); do
+  [[ -f "$sched_dir/marker" ]] && exit 0
+  sleep 0.2
+done
+echo "marker never appeared" >&2
+exit 1
+EOF
+: >"$sched_dir/test-b.sh"
+printf ': >"%s/marker"\n' "$sched_dir" >"$sched_dir/test-c.sh"
+sched_out=$(
+  # shellcheck disable=SC2034 # read by run_test_files in the sourced check-all.sh
+  TEST_JOBS=2
+  run_test_files "$sched_dir/test-a.sh" "$sched_dir/test-b.sh" "$sched_dir/test-c.sh" 2>&1
+)
+sched_results=$(grep -oE '^\[(pass|fail)\] test-[abc]\.sh' <<<"$sched_out" || true)
+if [[ "$sched_results" == $'[pass] test-a.sh\n[pass] test-b.sh\n[pass] test-c.sh' ]]; then
+  pass "a free slot starts the next file, and results replay in input order"
+else
+  fail "a free slot starts the next file, and results replay in input order (got: $sched_out)"
+fi
+
+# --- one pool: the slow-first list names real files ---
+missing_slow=()
+for slow in "${SLOW_TESTS_FIRST[@]}"; do
+  [[ -f "$slow" ]] || missing_slow+=("$slow")
+done
+if (( ${#missing_slow[@]} == 0 )); then
+  pass "every SLOW_TESTS_FIRST path exists"
+else
+  fail "SLOW_TESTS_FIRST names missing files: ${missing_slow[*]}"
+fi
+
 # --- hook wiring: every registered hook must be named in docs/architecture.md ---
 wiring_dir="$(mktemp -d)"
-trap 'rm -rf "$wiring_dir"' EXIT
+trap 'rm -rf "$sched_dir" "$wiring_dir"' EXIT
 cp "$ROOT/.claude/settings.json" "$wiring_dir/settings.json"
 cp "$ROOT/docs/architecture.md" "$wiring_dir/architecture.md"
 if check_hook_wiring "$wiring_dir/settings.json" "$wiring_dir/architecture.md" >/dev/null 2>&1; then

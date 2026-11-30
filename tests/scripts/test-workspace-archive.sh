@@ -7,9 +7,11 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 python3 -c 'import fcntl' 2>/dev/null || export NASE_WEAK_LOCK=1
 
 python3 - "$ROOT" <<'PY'
+import atexit
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,6 +42,7 @@ def trend(year, text="body"):
 
 def make_root():
     fixture = Path(tempfile.mkdtemp())
+    atexit.register(shutil.rmtree, fixture, ignore_errors=True)
     (fixture / "workspace/tasks").mkdir(parents=True)
     (fixture / "workspace/kb/general").mkdir(parents=True)
     return fixture
