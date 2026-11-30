@@ -99,7 +99,7 @@ with `git worktree move`. Portable Git has no atomic delete-if-clean operation,
 so a final scan cannot safely justify automatic removal. A temporary local ref
 pins detached HEAD through the claim.
 
-Regression tests live in `tests/hooks/test-block-dangerous-git.sh`. Add bypass-shaped cases whenever parsing tightens. Missing/unparseable `jq` input blocks the Bash call.
+Regression tests live in `tests/hooks/test-block-dangerous-git.sh` and `tests/hooks/test-block-dangerous-git-shells.sh`. Add bypass-shaped cases whenever parsing tightens. Missing/unparseable `jq` input blocks the Bash call.
 
 ### `/nase:prep-merge` content identity checks
 

@@ -168,14 +168,18 @@ SCRIPT_TESTS=(tests/scripts/test-*.sh workspace/skills/scripts/test-*.sh)
 # The longest files, longest first. They start ahead of the rest of the pool, so the run
 # does not end waiting on one long file that started late.
 SLOW_TESTS_FIRST=(
-  tests/hooks/test-stop-backup-safety.sh
-  tests/hooks/test-external-cli-shell-reading.sh
-  tests/hooks/test-block-dangerous-git.sh
   tests/scripts/test-skill-doctrine-mutation.sh
+  tests/hooks/test-stop-backup-safety.sh
+  tests/hooks/test-external-cli-shell-reading-2.sh
+  tests/hooks/test-stop-backup-archive.sh
+  tests/hooks/test-external-cli-shell-reading.sh
+  tests/hooks/test-stop-backup-locks.sh
+  tests/scripts/test-kb-search.sh
   tests/scripts/test-verify-bundle-secret-scan.sh
   tests/scripts/test-worktree-cleanup.sh
+  tests/hooks/test-block-dangerous-git.sh
+  tests/hooks/test-block-dangerous-git-shells.sh
   tests/scripts/test-fsd-review-gate.sh
-  tests/scripts/test-kb-search.sh
   tests/hooks/test-hook-common.sh
   tests/scripts/test-external-write-action.sh
 )
