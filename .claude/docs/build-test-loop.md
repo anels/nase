@@ -63,6 +63,8 @@ the runner's own summary. `--filter FullyQualifiedName~<file name>` has run 0 of
 clean. If the count is zero, or lower than the number of tests the touched files declare, the filter
 is wrong: fix the filter and re-run. Never record a filtered green as evidence without its count.
 
+The same holds for any gate whose scope comes from a diff, such as a changed-lines coverage gate. On a dirty or empty diff it scores nothing and exits green. Require a non-zero scope count in its output before it counts as green.
+
 ## Step 2.5: Unrelated-Test Failure - Check Default Branch First
 
 When a CI or local test gate fails on a test path the PR did not touch, do not start with diff-level debugging. Sanitized pattern: a PR failed on an untouched test path; the failure had been introduced on the default branch shortly before the CI run and fixed shortly after; a rebase cleared the red. One `git log` query saved an hours-long detour.

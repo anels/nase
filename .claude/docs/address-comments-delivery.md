@@ -48,6 +48,14 @@ If the last command lists any merge commit, a plain rebase would flatten them. S
 
 If `git -C {worktree_path} merge-base --is-ancestor origin/{baseRefName} HEAD` succeeds, the branch already contains the latest base. Set `rebased=false`, record the current `HEAD` as `rebase_sha`, and continue. No force-push is needed.
 
+Before the rebase, check whether the PR is stacked on a parent PR that was already merged:
+
+```bash
+git -C {worktree_path} cherry -v origin/{baseRefName} HEAD
+```
+
+Parent commits marked `-` already exist on the base by patch (the parent was amended or rebased), so a plain rebase drops them cleanly. Parent commits marked `+` mean the parent was squash-merged and the base holds no equivalent commits. A plain rebase would replay them and conflict in every file the squash touched, so run `git -C {worktree_path} rebase --onto origin/{baseRefName} {parent_tip}` instead. `{parent_tip}` is the last commit of the parent PR on this branch. Find it with `gh pr view {parent_pr} --json commits` or `git -C {worktree_path} log --oneline origin/{baseRefName}..origin/{pr_branch}`. The PR's own commits also show `+`, so identify the parent's commits before using `--onto`. Name the dropped parent commits in the Phase 8 force-push warning.
+
 Otherwise run:
 
 ```bash

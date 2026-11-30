@@ -92,6 +92,9 @@ check_contains "GitHub mutation binds the target-mapped account" .claude/scripts
 check_contains "GitHub mutation selects the manifest-bound token" .claude/scripts/external_write/account.py 'token = github_account_token(executable, host, approved)'
 check_contains "GitHub mutation verifies the token actor" .claude/scripts/external_write/account.py 'github_token_actor(executable, root, host, token)'
 check_contains "opaque GitHub mutations require an explicit owner" .claude/docs/github-queries.md '--github-owner "{owner}"'
+check_contains "read-back stores the posted body with a plain gh call" .claude/docs/github-queries.md '--jq .body > "{reply_dir}/posted.md"'
+check_contains "read-back compares with python, not diff" .claude/docs/github-queries.md 'python3 -I -c '
+check_contains "stacked PR rebase checks git cherry first" .claude/docs/address-comments-delivery.md 'cherry -v origin/{baseRefName} HEAD'
 check_contains "FSD uses candidate review gate guard" .claude/commands/nase/fsd.md "fsd-candidate-review.md"
 check_contains "FSD delivery gates use payload-bound GitHub actions" .claude/docs/fsd-pr-delivery.md "external-write-action.py"
 # An EXIT trap deletes the payload before `execute` re-hashes it, so cleanup is an explicit delete after execute returns.
