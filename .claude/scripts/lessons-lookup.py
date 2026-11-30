@@ -18,8 +18,11 @@ import re
 import sys
 from dataclasses import dataclass
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 import nase_git
 from command_catalog import truncate
+from nase_script import utf8_stdio
 
 ENTRY_HEADER = re.compile(
     r"^## (?P<category>[a-z]+) -- (?P<date>\d{4}-\d{2}-\d{2}) -- (?P<title>.+)$"
@@ -196,4 +199,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

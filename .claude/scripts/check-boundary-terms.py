@@ -29,6 +29,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nase_git
+from nase_script import utf8_stdio
 
 TERMS_FILE = Path("workspace/boundary-terms.txt")
 TERMS_FILE_ENV = "NASE_BOUNDARY_TERMS_FILE"
@@ -196,4 +197,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

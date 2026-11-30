@@ -18,6 +18,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 EXIT_OK = 0
 EXIT_INVALID_URL = 2
 EXIT_MISSING_TOOL = 3
@@ -482,4 +486,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

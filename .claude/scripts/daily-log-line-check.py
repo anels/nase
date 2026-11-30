@@ -36,6 +36,7 @@ try:
     _writer = importlib.util.module_from_spec(_spec)
     sys.path.insert(0, str(_here))
     _spec.loader.exec_module(_writer)
+    from nase_script import utf8_stdio
 except Exception as exc:
     print(f"[daily-log-format-guard] not checked: {type(exc).__name__}", file=sys.stderr)
     sys.exit(0)
@@ -102,4 +103,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

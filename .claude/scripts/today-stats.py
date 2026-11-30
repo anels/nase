@@ -32,6 +32,9 @@ import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
 from nase_skill_usage import dedupe_uses, normalize_skill
 from nase_time import local_today, parse_ts
 
@@ -138,4 +141,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

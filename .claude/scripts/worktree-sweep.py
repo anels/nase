@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nase_git
 from nase_gh import failure_category
 from nase_gh import run as gh_run
-from nase_script import load_script
+from nase_script import load_script, utf8_stdio
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_ROOT = Path.home() / ".nase-worktrees"
@@ -361,4 +361,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

@@ -97,6 +97,23 @@ repo=$(make_repo test-script)
 run_hook "$repo" "$PATH" "{\"transcript_path\":\"$FIX/j-test-script.jsonl\",\"session_id\":\"s-script\"}"
 if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok "a claim after a passing bash tests/**/test-*.sh run is silent"; else bad "a claim after a passing bash tests/**/test-*.sh run is silent" "rc=$RC out=$OUT"; fi
 
+# --- 3c. PowerShell tool calls count: an edit after a passing run is reported ---
+ps_fixture="$SCRATCH/powershell-edit-after.jsonl"
+cat > "$ps_fixture" <<'JSONL'
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "PowerShell", "input": {"command": "pytest -q"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "ok", "is_error": false}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t2", "name": "PowerShell", "input": {"command": "Add-Content -Path src\\a.py -Value x"}}]}}
+{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t2", "content": "", "is_error": false}]}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "All tests pass, ready to ship."}]}}
+JSONL
+repo=$(make_repo powershell-edit)
+run_hook "$repo" "$PATH" "{\"transcript_path\":\"$(plat_native_path "$ps_fixture")\",\"session_id\":\"s-ps\"}"
+if [ "$RC" -eq 0 ] && grep -q 'files were edited after' <<<"$OUT"; then
+  ok "a PowerShell edit after a passing PowerShell run is reported through the hook"
+else
+  bad "a PowerShell edit after a passing PowerShell run is reported through the hook" "rc=$RC out=$OUT"
+fi
+
 # --- 4. malformed payloads never fail the Stop event ---
 repo=$(make_repo malformed)
 run_hook "$repo" "$PATH" "{not json"

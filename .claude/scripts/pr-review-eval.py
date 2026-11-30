@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import command_catalog
 import nase_git
+from nase_script import utf8_stdio
 
 ASSERTION_TYPES = {
     "must_contain_regex",
@@ -468,4 +469,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

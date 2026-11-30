@@ -101,7 +101,48 @@ VERIFY = {
     "echo 'unterminated": False,
     "": False,
 }
+PS_VERIFY = {
+    r"pytest -q": True,
+    r"bash tests\check-all.sh": True,
+    r"cd C:\repo; pytest": True,
+    r"pytest && Write-Output ok": True,
+    r"pytest | Out-String": False,
+    "$env:NOTE='pipefail'; pytest | Out-String": False,
+    r"pytest; Write-Output done": False,
+    r"pytest || Write-Output failed": False,
+    "": False,
+}
+PS_EDIT = {
+    r"Set-Content -Path src\a.py -Value x": True,
+    r"set-content -LiteralPath 'a b.txt' -Value x": True,
+    r"Add-Content notes.md x": True,
+    r"$x | Out-File -FilePath out.txt": True,
+    r"Get-Date | Tee-Object out.txt": True,
+    r"Set-Content -Value $env:TEMP\x -Path a.txt": True,
+    r"Set-Content -Path $env:TEMPLATES\a.txt -Value x": True,
+    r"Get-Date | Out-File": True,
+    r"echo x > a.txt": True,
+    r"git apply x.patch": True,
+    "@'\nit's done\n'@ | Set-Content notes.md": True,
+    '@"\r\nsay "hi\r\n"@ | Add-Content notes.md': True,
+    r"Set-Content -Path $env:TEMP\a.txt -Value x": False,
+    r'set-content -path "$ENV:temp\a b.txt" -value x': False,
+    r"Get-Date | Out-File $env:TEMP\a.txt": False,
+    r"Get-Date | Out-File -FilePath $null": False,
+    r"Get-Date | Tee-Object -Variable out": False,
+    r"pytest > $null": False,
+    r"pytest 2>$null": False,
+    r"pytest *> $env:TEMP\run.log": False,
+    r'pytest > "$env:TEMP\run.log"': False,
+    r"pytest 2>&1": False,
+    r"Get-Content a.txt | Select-String x": False,
+    r"sc a.txt x": False,
+    "git commit -m @'\nfeat: a > b\n'@": False,
+    "": False,
+}
 EDIT = {
+    "Set-Content a.txt x": False,
+    "pytest > $null": True,
     "sed -i '' s/a/b/ f": True,
     "perl -pi -e s/a/b/ f": True,
     "echo hi > a.txt": True,
@@ -151,10 +192,67 @@ for cmd, want in VERIFY.items():
 for cmd, want in EDIT.items():
     if m.is_bash_edit(cmd) != want:
         bad.append(f"is_bash_edit({cmd!r}) != {want}")
+for cmd, want in PS_VERIFY.items():
+    if m.is_verify_run(cmd, powershell=True) != want:
+        bad.append(f"is_verify_run({cmd!r}, powershell) != {want}")
+for cmd, want in PS_EDIT.items():
+    if m.is_bash_edit(cmd, powershell=True) != want:
+        bad.append(f"is_bash_edit({cmd!r}, powershell) != {want}")
 print("\n".join(bad))
 PY
 )
-if [ -z "$table_out" ]; then ok "is_verify_run / is_bash_edit table"; else bad "is_verify_run / is_bash_edit table" "$table_out"; fi
+if [ -z "$table_out" ]; then ok "is_verify_run / is_bash_edit table, Bash and PowerShell"; else bad "is_verify_run / is_bash_edit table, Bash and PowerShell" "$table_out"; fi
+
+# PowerShell tool calls, as whole transcripts. Each step is: tool, command, ok|fail. The
+# transcript ends with a success claim.
+PSDIR=$(mktemp -d)
+trap 'rm -rf "$PSDIR"' EXIT
+
+ps_case() {
+  # $1 case name, $2 expected: silent or a fragment of the warning, then the steps
+  local name="$1" expected="$2" path out rc=0
+  shift 2
+  path=$(python3 - "$PSDIR/case.jsonl" "$@" <<'PY'
+import json, pathlib, sys
+
+out, steps = pathlib.Path(sys.argv[1]), sys.argv[2:]
+
+
+def entry(role, block):
+    return json.dumps({"type": role, "message": {"role": role, "content": [block]}})
+
+
+lines = []
+for i in range(0, len(steps), 3):
+    tool, command, status = steps[i : i + 3]
+    use = {"type": "tool_use", "id": f"t{i}", "name": tool, "input": {"command": command}}
+    result = {"type": "tool_result", "tool_use_id": f"t{i}", "content": "out", "is_error": status == "fail"}
+    lines += [entry("assistant", use), entry("user", result)]
+lines.append(entry("assistant", {"type": "text", "text": "All tests pass, ready to ship."}))
+out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+print(out.resolve().as_posix(), end="")
+PY
+  )
+  out=$(printf '{"transcript_path":"%s","session_id":"ps"}' "$path" | env -u NASE_ROOT python3 "$SCRIPT" 2>&1) || rc=$?
+  if [ "$expected" = "silent" ]; then
+    if [ "$rc" -eq 0 ] && [ -z "$out" ]; then ok "$name"; else bad "$name" "rc=$rc $out"; fi
+  elif [ "$rc" -eq 0 ] && grep -qF "$expected" <<<"$out"; then
+    ok "$name"
+  else
+    bad "$name" "rc=$rc ${out:-silent}"
+  fi
+}
+
+ps_case "a PowerShell edit after a passing run is reported" "files were edited after" \
+  PowerShell 'pytest -q' ok PowerShell 'Set-Content -Path src\a.py -Value x' ok
+ps_case "a passing PowerShell run proves the claim" silent \
+  PowerShell 'bash tests\check-all.sh' ok
+ps_case "a failed PowerShell run does not prove the claim" "no passing verification run" \
+  PowerShell 'pytest -q' fail
+ps_case "a piped PowerShell run does not prove the claim" "no passing verification run" \
+  PowerShell 'pytest -q | Select-Object -Last 3' ok
+ps_case "a PowerShell write under TEMP after a passing run stays silent" silent \
+  PowerShell 'pytest -q' ok PowerShell 'Get-Date | Out-File $env:TEMP\stamp.txt' ok
 
 # missing transcript path -> silent, no crash
 out=$(printf '{"session_id":"s2"}' | python3 "$SCRIPT" 2>&1) || rc=$?

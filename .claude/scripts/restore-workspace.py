@@ -25,6 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_fs import fsync_dir, sha256_bytes, sha256_file, zip_member_name
 from nase_json import canonical_bytes
+from nase_script import utf8_stdio
 from workspace_lock import LockError, held
 
 VERSION = 1
@@ -1091,4 +1092,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

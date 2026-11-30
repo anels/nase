@@ -23,6 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import nase_git
 from nase_domain_map import ROW_RE as DOMAIN_MAP_ROW_RE
 from nase_domain_map import strip_comments
+from nase_script import utf8_stdio
 from nase_time import calendar_day, local_today
 
 SOURCE_EXTS = {
@@ -1050,4 +1051,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

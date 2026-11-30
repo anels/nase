@@ -34,6 +34,9 @@ import os
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
 from nase_time import local_today
 
 
@@ -178,4 +181,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     main()

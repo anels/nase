@@ -28,6 +28,10 @@ import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 DEFAULT_CAP = 15
 DEFAULT_BUDGET = 25
 
@@ -247,4 +251,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

@@ -13,11 +13,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from frontmatter_scalar import (
     canonical_bool,
     extract_frontmatter_scalar,
     normalize_scalar,
 )
+from nase_script import utf8_stdio
 from nase_time import local_today
 
 Classification = dict[str, Any]
@@ -1956,4 +1959,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

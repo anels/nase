@@ -12,6 +12,8 @@ set -uo pipefail
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT" || exit 1
+# shellcheck source=tests/lib/stage-scripts.sh
+source "$ROOT/tests/lib/stage-scripts.sh"
 
 SCRIPT="$ROOT/.claude/scripts/log-range.py"
 TMP=$(mktemp -d)
@@ -103,6 +105,8 @@ fi
 
 # --- the root is resolved, not assumed from the link -----------------------
 
+# Git Bash `ln -s` copies the file, so the copy needs the script's local imports beside it.
+stage_scripts "$TMP" log-range.py
 ln -s "$SCRIPT" "$TMP/linked-log-range.py"
 linked_out=$(python3 "$TMP/linked-log-range.py" 2026-01-30 2026-02-02 --root "$TMP")
 if grep -q -- '2026-01-30' <<< "$linked_out"; then

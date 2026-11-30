@@ -28,6 +28,8 @@ from external_write.prose import (
     prose_gate_findings,  # noqa: F401 - loaded by path in tests
     prose_surface,  # noqa: F401 - loaded by path in tests
 )
+from nase_script import utf8_stdio
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

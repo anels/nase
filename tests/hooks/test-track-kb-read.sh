@@ -228,6 +228,28 @@ run_payload "hook-bash-two" "$payload"
 assert_count "T18: every KB file named in one Bash command is recorded" "2" \
   '[.[] | select(.session == "hook-bash-two" and .source == "bash-hook")] | length'
 
+# ── PowerShell ───────────────────────────────────────────────────────────────
+payload=$(jq -nc '{tool_name:"PowerShell",tool_input:{command:"Get-Content workspace\\kb\\projects\\other.md | Select-Object -First 5"}}')
+run_payload "hook-powershell" "$payload"
+assert_jq "T20: a PowerShell read of a KB file records a read with the bash source" \
+  'select(.session == "hook-powershell" and .file == "workspace/kb/projects/other.md" and .access == "read" and .source == "bash-hook")'
+
+for verb in Set-Content Add-Content Out-File Tee-Object New-Item Remove-Item Move-Item Copy-Item Rename-Item Clear-Content set-content REMOVE-ITEM; do
+  payload=$(jq -nc --arg c "$verb workspace/kb/projects/other.md" '{tool_name:"PowerShell",tool_input:{command:$c}}')
+  run_payload "hook-powershell-write-$verb" "$payload"
+done
+for command in 'rm workspace/kb/projects/other.md' 'Get-Date > workspace/kb/projects/other.md'; do
+  payload=$(jq -nc --arg c "$command" '{tool_name:"PowerShell",tool_input:{command:$c}}')
+  run_payload "hook-powershell-write-bash-rule" "$payload"
+done
+assert_count "T21: PowerShell commands that write or remove are not reads" "0" \
+  '[.[] | select(.session | startswith("hook-powershell-write"))] | length'
+
+payload=$(jq -nc '{tool_name:"PowerShell",tool_input:{command:"Get-Content workspace/kb/projects/other.md | Set-Content $env:TEMP/copy; Remove-Item workspace/kb/general/read.md"}}')
+run_payload "hook-powershell-stage" "$payload"
+assert_count "T22: only the PowerShell stages that write are skipped" '"workspace/kb/projects/other.md"' \
+  '[.[] | select(.session == "hook-powershell-stage") | .file] | join(",")'
+
 if grep -q $'\r' "$FIXTURE/workspace/stats/kb-usage.jsonl"; then
   fail_msg "T19: the ledger holds a carriage return"
 else

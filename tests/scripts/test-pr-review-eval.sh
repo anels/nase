@@ -13,6 +13,8 @@ trap 'rm -rf "$TMPDIR_TEST"' EXIT
 
 failures=0
 source "$ROOT/tests/lib/assert.sh"
+# shellcheck source=tests/lib/stage-scripts.sh
+source "$ROOT/tests/lib/stage-scripts.sh"
 
 assert_cmd "eval set validates" "$PYTHON_BIN" "$SCRIPT" validate "$EVAL_SET"
 assert_cmd "core workflow eval set validates" "$PYTHON_BIN" "$SCRIPT" validate "$CORE_EVAL_SET"
@@ -159,7 +161,7 @@ assert_cmd "manual-only invoke rejection comes from the case-level check" bash -
 ' _ "$PYTHON_BIN" "$SCRIPT" "$TMPDIR_TEST/schema/manual-only-invoke.json"
 malformed_repo="$TMPDIR_TEST/malformed-frontmatter-repo"
 mkdir -p "$malformed_repo/.claude/scripts" "$malformed_repo/.claude/commands/nase"
-cp "$SCRIPT" .claude/scripts/command_catalog.py .claude/scripts/nase_git.py "$malformed_repo/.claude/scripts/"
+stage_scripts "$malformed_repo/.claude/scripts" "$SCRIPT"
 printf -- '---\nname: nase:tech-debt-audit\nname: dup\ndisable-model-invocation: true\n---\nbody\n' \
   > "$malformed_repo/.claude/commands/nase/tech-debt-audit.md"
 assert_cmd "malformed command frontmatter exits 2 with an error line and no traceback" bash -c '

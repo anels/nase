@@ -15,6 +15,10 @@ import shlex
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 CLAIM_PATTERNS = [
     r"\ball tests pass\b",
     r"\btests? (pass|passed|green)\b",
@@ -44,6 +48,11 @@ INPLACE_FLAG = re.compile(r"^-(?![MmIeE])[A-Za-z]*i")
 REDIRECTS = {">", ">>", ">|", "&>", "&>>"}
 SCRATCH_PREFIXES = ("/dev/", "/tmp/", "&")  # noqa: S108 - a prefix to ignore, not a file to open
 STASH_MUTATIONS = {"push", "save", "pop", "apply", "drop", "clear"}
+SHELL_TOOLS = {"Bash", "PowerShell"}
+PS_WRITERS = {"set-content", "add-content", "out-file", "tee-object"}
+PS_PATH_FLAGS = {"-path", "-filepath", "-literalpath"}
+PS_SCRATCH = re.compile(r"\$(?:null|env:temp)(?!\w)", re.IGNORECASE)
+PS_HERE_STRING = re.compile(r"@(['\"])[ \t\r]*\n.*?(?<=\n)\1@", re.DOTALL)
 
 
 def _segments(cmd, posix=True):
@@ -84,12 +93,18 @@ def _head(tokens):
     return " ".join(_head_tokens(tokens))
 
 
-def is_verify_run(cmd):
+def _powershell_text(cmd):
+    """PowerShell text the segment rules can read: no here-string body, `/` as the path separator."""
+    return PS_HERE_STRING.sub("''", cmd).replace("\\", "/")
+
+
+def is_verify_run(cmd, powershell=False):
     """True when a verification command's exit status is the whole command's exit status."""
-    segs = _segments(cmd or "")
+    cmd = _powershell_text(cmd or "") if powershell else cmd or ""
+    segs = _segments(cmd)
     if not segs:
         return False
-    pipefail = "pipefail" in (cmd or "")
+    pipefail = not powershell and "pipefail" in cmd
     for idx, (tokens, _op) in enumerate(segs):
         if not VERIFY_HEAD.match(_head(tokens) + " "):
             continue
@@ -99,7 +114,11 @@ def is_verify_run(cmd):
     return False
 
 
-def _scratch(target):
+def _scratch(target, powershell=False):
+    if powershell:
+        target = target.strip("\"'")
+        if PS_SCRATCH.match(target):
+            return True
     return target.startswith(SCRATCH_PREFIXES)
 
 
@@ -124,31 +143,46 @@ def _git_edit(words):
     return False
 
 
-def _segment_edits(tokens):
+def _ps_writer_edits(name, args):
+    """True unless the cmdlet writes to a scratch target or a variable. An unknown target counts."""
+    flags = [a.lower() for a in args]
+    if name == "tee-object" and "-variable" in flags:
+        return False
+    target = next((value for flag, value in zip(flags, args[1:], strict=False) if flag in PS_PATH_FLAGS), None)
+    if target is None:
+        target = next((a for a in args if not a.startswith("-")), None)
+    return target is None or not _scratch(target, powershell=True)
+
+
+def _segment_edits(tokens, powershell=False):
     for i, tok in enumerate(tokens):
-        if tok in REDIRECTS and i + 1 < len(tokens) and not _scratch(tokens[i + 1]):
+        if tok in REDIRECTS and i + 1 < len(tokens) and not _scratch(tokens[i + 1], powershell):
             return True
     words = _head_tokens(tokens)
     if not words:
         return False
     name, args = words[0], words[1:]
+    if powershell and name.lower() in PS_WRITERS:
+        return _ps_writer_edits(name.lower(), args)
     if name in ("sed", "perl"):
         return any(INPLACE_FLAG.match(a) or a.startswith("--in-place") for a in args)
     if name == "patch":
         return True
     if name == "tee":
-        return any(not a.startswith("-") and not _scratch(a) for a in args)
+        return any(not a.startswith("-") and not _scratch(a, powershell) for a in args)
     if name == "git":
         return _git_edit(words)
     return False
 
 
-def is_bash_edit(cmd):
-    """True when a Bash command writes a file: an in-place edit, a patch, a mutating git verb or a redirect."""
-    segs = _segments(cmd or "", posix=False)
+def is_bash_edit(cmd, powershell=False):
+    """True when a shell command writes a file: an in-place edit, a patch, a mutating git verb,
+    a redirect or, in PowerShell, a content cmdlet."""
+    cmd = _powershell_text(cmd or "") if powershell else cmd or ""
+    segs = _segments(cmd, posix=False)
     if segs is None:
         return False
-    return any(_segment_edits(tokens) for tokens, _op in segs)
+    return any(_segment_edits(tokens, powershell) for tokens, _op in segs)
 
 
 EDIT_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -216,7 +250,10 @@ def main():
             for b in bks:
                 if isinstance(b, dict) and b.get("type") == "tool_use" and (
                     b.get("name") in EDIT_TOOLS
-                    or (b.get("name") == "Bash" and is_bash_edit((b.get("input") or {}).get("command")))
+                    or (
+                        b.get("name") in SHELL_TOOLS
+                        and is_bash_edit((b.get("input") or {}).get("command"), b.get("name") == "PowerShell")
+                    )
                 ):
                     last_edit_idx = turn
 
@@ -231,10 +268,11 @@ def main():
         if role == "assistant":
             turn += 1
             for b in bks:
-                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Bash":
+                if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") in SHELL_TOOLS:
                     tool_input = b.get("input") or {}
                     cmd = tool_input.get("command", "")
-                    if is_verify_run(cmd) and not tool_input.get("run_in_background"):
+                    powershell = b.get("name") == "PowerShell"
+                    if is_verify_run(cmd, powershell) and not tool_input.get("run_in_background"):
                         verify_turn_of[b.get("id")] = turn
         elif role == "user":
             for b in bks:
@@ -284,4 +322,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     main()

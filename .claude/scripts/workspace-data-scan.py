@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_domain_map import ROW_RE as DOMAIN_MAP_ROW_RE
 from nase_domain_map import strip_comments
+from nase_script import utf8_stdio
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
 LESSON_HEADER_RE = re.compile(r"^## .+ -- (\d{4}-\d{2}-\d{2}) -- .+", re.MULTILINE)
@@ -306,4 +307,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))

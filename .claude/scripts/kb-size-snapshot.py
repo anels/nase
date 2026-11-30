@@ -15,7 +15,10 @@ import pathlib
 import sys
 from datetime import datetime, timezone
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+
 from nase_json import read_jsonl_objects
+from nase_script import utf8_stdio
 
 DEFAULT_BUDGET = 800
 # Line count misses files with very long paragraphs, so size in bytes is checked too (~15k tokens).
@@ -105,4 +108,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

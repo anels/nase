@@ -295,7 +295,6 @@ def sync(root: pathlib.Path) -> tuple[int, int, int, list[str]]:
 
 
 def main() -> int:
-    utf8_stdio()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--root",
@@ -317,4 +316,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

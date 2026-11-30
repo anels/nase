@@ -16,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nase_domain_map import strip_comments
 from nase_git import resolve_root
 from nase_json import read_jsonl_objects
+from nase_script import utf8_stdio
 from nase_time import parse_ts
 
 KB_EXTENSIONS = {".md", ".sql"}
@@ -434,4 +435,5 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

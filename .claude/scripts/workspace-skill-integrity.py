@@ -8,9 +8,13 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 from nase_fs import atomic_write
+from nase_script import utf8_stdio
 from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
 
 MANIFEST_VERSION = 1
@@ -154,26 +158,6 @@ def check(root: Path) -> dict[str, object]:
     return {"ok": not errors, "errors": errors}
 
 
-def changed(root: Path) -> dict[str, object]:
-    """List local source names whose content differs from the reviewed baseline."""
-    try:
-        manifest = load_manifest(root)
-        manifest_sources = manifest["sources"]
-    except ValueError as exc:
-        return {"ok": False, "errors": [str(exc)], "changed": []}
-
-    sources = source_files(root)
-    names = sorted(set(manifest_sources) | set(sources))
-    changed_names = [
-        name
-        for name in names
-        if name not in sources
-        or name not in manifest_sources
-        or manifest_sources[name] != digest(sources[name].read_text(encoding="utf-8"))
-    ]
-    return {"ok": True, "errors": [], "changed": changed_names}
-
-
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -185,9 +169,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     commands.add_parser(
         "check", help="verify source, wrapper, and legacy-mirror cleanup"
-    )
-    commands.add_parser(
-        "changed", help="list local sources that differ from the reviewed manifest"
     )
     return parser
 
@@ -203,14 +184,11 @@ def main() -> int:
             return 1
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
-    if args.command == "changed":
-        result = changed(root)
-        print(json.dumps(result, indent=2, sort_keys=True))
-        return 0 if result["ok"] else 1
     result = check(root)
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

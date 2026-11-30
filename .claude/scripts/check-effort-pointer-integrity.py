@@ -40,6 +40,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 TERMINAL_STATUSES = {"completed", "wontfix"}
 
 # `- [ ] ... -> `workspace/efforts/<slug>.md`` - the arrow form todo.md uses. Matched
@@ -153,4 +157,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

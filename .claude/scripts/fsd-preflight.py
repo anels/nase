@@ -14,6 +14,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nase_git
+from nase_script import utf8_stdio
 
 # The tool probe is the one call here that does not go through nase_git, so it carries
 # its own bound. A preflight that hangs looks exactly like one that is working, and the
@@ -221,4 +222,5 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main(sys.argv[1:]))
