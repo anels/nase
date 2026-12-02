@@ -65,7 +65,7 @@ Then run `nase` from any terminal to open Claude Code in the workspace.
 
 ### Prerequisites
 
-- **[Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code)** - required
+- **[Claude Code CLI](https://code.claude.com/docs/en/overview)** - required
 - **Git** - required for hooks and report commands
 - **[GitHub CLI (`gh`)](https://cli.github.com/)** - required for PR metadata, diffs, reviews, and PR creation workflows
 - **7z or zip** - required for backups; 7z/7zz is also required to inspect and restore legacy `.7z` backups
@@ -108,7 +108,7 @@ in `.claude/docs/cli-tooling.md`.
 
 | MCP | Used for | Setup |
 |-----|----------|-------|
-| **Atlassian** (Confluence + Jira) | `/nase:onboard` reads Confluence docs; Jira ticket lookup in reports | [Atlassian Rovo MCP Server](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/use-atlassian-rovo-mcp-server/) |
+| **Atlassian** (Confluence + Jira) | `/nase:onboard` reads Confluence docs; Jira ticket lookup in reports | [Atlassian Rovo MCP Server](https://support.atlassian.com/atlassian-ai-gateway/docs/use-atlassian-rovo-mcp-server/) |
 | **Slack** | `/nase:request-review` - resolves GitHub handles to Slack users and stages DM drafts; direct sends are blocked by a hook | [Slack MCP Server](https://docs.slack.dev/ai/slack-mcp-server/) |
 | **ms-learn** | Microsoft Learn grounding for Microsoft surfaces (`.claude/docs/ms-learn-grounding.md`); the only server declared in the project's `.mcp.json` | Declared in `.mcp.json` (`https://learn.microsoft.com/api/mcp`); no setup needed |
 

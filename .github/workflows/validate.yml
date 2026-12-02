@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Runs before any later step writes into the checkout. History is not scanned: the
       # gate guards the tree a change leaves behind. To locate a finding, run the same
@@ -133,7 +133,7 @@ jobs:
       - name: Check out with LF line endings
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # check-local-sensitive-artifacts.sh and several skill tests require ripgrep.
       - name: Install ripgrep
