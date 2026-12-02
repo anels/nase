@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -46,6 +47,7 @@ GH_MAX_PARALLEL = 8
 CONTEXT_REPO_RE = re.compile(
     r"^\s*-\s+`([^`]+)`\s+\(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?:,|\))"
 )
+RENAMED_FROM_RE = re.compile(r"\(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+),[^)]*renamed from `([^`]+)`")
 FULL_PR_RE = re.compile(
     r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
 )
@@ -189,9 +191,11 @@ def parse_scope(context: Path, repo_filter: str | None) -> list[dict[str, str]]:
         aliases.add(alias)
         canonical.add(key)
         owner, name = full_name.split("/", 1)
-        repos.append(
-            {"alias": alias, "owner": owner, "repo": name, "full_name": full_name}
-        )
+        entry = {"alias": alias, "owner": owner, "repo": name, "full_name": full_name}
+        renamed = RENAMED_FROM_RE.search(line)
+        if renamed and renamed.group(1) == full_name:
+            entry["former_full_name"] = f"{owner}/{renamed.group(2)}"
+        repos.append(entry)
     if not repos:
         raise EvidenceError("context ## Repos is empty")
     if repo_filter:
@@ -268,7 +272,10 @@ def local_availability(
                 status = "missing"
             elif not (path / ".git").exists() and not (path / ".git").is_file():
                 status = "non-git"
-            elif (github_remote(path) or "").lower() != repo["full_name"].lower():
+            elif (github_remote(path) or "").lower() not in {
+                repo["full_name"].lower(),
+                repo.get("former_full_name", "").lower(),
+            } - {""}:
                 status = "remote-mismatch"
             else:
                 status = "available"
@@ -301,6 +308,26 @@ def pr_key(url: str) -> str:
     return f"{match.group(1).lower()}/{match.group(2).lower()}#{int(match.group(3))}"
 
 
+def view_identity(key: str, number: int, url: str) -> tuple[str, str, str]:
+    """Return the canonical (url, owner, repo) a `gh pr view` reports for `key`.
+
+    GitHub redirects a renamed or transferred repo, so the view may carry a new
+    owner/repo. The PR number must still match the requested one.
+    """
+    match = FULL_PR_RE.fullmatch(url)
+    if not match or int(match.group(3)) != number:
+        raise ValueError("view identity mismatch")
+    if pr_key(url) != key and key.rsplit("#", 1)[1] != str(number):
+        raise ValueError("view identity mismatch")
+    owner, repo, _ = match.groups()
+    return canonical_pr(owner, repo, number), owner, repo
+
+
+def resolve_pr_keys(live_prs: dict[str, dict[str, Any]]) -> dict[str, str]:
+    """Map each requested PR key to the canonical key its live view reports."""
+    return {key: pr_key(record["url"]) for key, record in live_prs.items()}
+
+
 def dedupe_prs(urls: list[str]) -> list[str]:
     deduped: dict[str, str] = {}
     for url in urls:
@@ -308,15 +335,27 @@ def dedupe_prs(urls: list[str]) -> list[str]:
     return list(deduped.values())
 
 
-def extract_prs(value: str) -> list[str]:
+def extract_prs(
+    value: str, shorthand_owners: frozenset[str] | None = None
+) -> list[str]:
+    """Every PR a string names.
+
+    A full URL always counts. `owner/repo#N` shorthand counts only when
+    `shorthand_owners` is None or holds its owner, because prose such as
+    `SC#2/SC#3` or `pre-/post-#4716` has the same shape and names no PR.
+    """
     found = [canonical_pr(*match.groups()) for match in FULL_PR_RE.finditer(value)]
     found.extend(
-        canonical_pr(*match.groups()) for match in QUALIFIED_PR_RE.finditer(value)
+        canonical_pr(*match.groups())
+        for match in QUALIFIED_PR_RE.finditer(value)
+        if shorthand_owners is None or match.group(1).lower() in shorthand_owners
     )
     return dedupe_prs(found)
 
 
-def context_prs(text: str) -> list[str]:
+def context_prs(
+    text: str, shorthand_owners: frozenset[str] | None = None
+) -> list[str]:
     """Body references for reporting, excluding shorthand in rows that deny PR meaning."""
     found: list[str] = []
     for line in text.splitlines():
@@ -325,8 +364,12 @@ def context_prs(text: str) -> list[str]:
                 canonical_pr(*match.groups()) for match in FULL_PR_RE.finditer(line)
             )
         else:
-            found.extend(extract_prs(line))
+            found.extend(extract_prs(line, shorthand_owners))
     return dedupe_prs(found)
+
+
+def scope_owners(scope: list[dict[str, str]]) -> frozenset[str]:
+    return frozenset(repo["owner"].lower() for repo in scope)
 
 
 def list_field(lines: list[str], key: str) -> tuple[list[str], bool]:
@@ -397,7 +440,9 @@ def resolves_delivery_bare(
     return all(number in resolved_delivery_numbers for number in numbers)
 
 
-def parse_efforts(root: Path) -> list[dict[str, Any]]:
+def parse_efforts(
+    root: Path, shorthand_owners: frozenset[str] | None = None
+) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     slugs: set[str] = set()
     for path, location in effort_files(root):
@@ -481,7 +526,9 @@ def parse_efforts(root: Path) -> list[dict[str, Any]]:
 
         delivery_map = {pr_key(url): url for url in delivery}
         dependency_map = {pr_key(url): url for url in dependencies}
-        all_body = {pr_key(url): url for url in context_prs(text)}
+        all_body = {
+            pr_key(url): url for url in context_prs(text, shorthand_owners)
+        }
         context_only = {
             key: url
             for key, url in all_body.items()
@@ -518,7 +565,9 @@ def efforts_for_scope(
     efforts: list[dict[str, Any]], scope: list[dict[str, str]]
 ) -> list[dict[str, Any]]:
     aliases = {repo["alias"] for repo in scope}
-    repositories = {repo["full_name"].lower() for repo in scope}
+    repositories = {repo["full_name"].lower() for repo in scope} | {
+        repo["former_full_name"].lower() for repo in scope if "former_full_name" in repo
+    }
     selected: list[dict[str, Any]] = []
     for effort in efforts:
         repo_alias = EFFORT_STATE.repo_token(
@@ -694,6 +743,70 @@ def auth_preflight() -> tuple[str, str]:
     return version, str(active["login"])
 
 
+SEARCH_LOW_WATER = 3
+SEARCH_MAX_PACE_SECONDS = 65
+
+
+def pace_for_search(rate: Any, force: bool = False) -> float:
+    """Sleep until GitHub's search window resets when its budget is nearly spent.
+
+    The search API allows 30 calls a minute and a wide scope spends that before the
+    month is done, so the later repos used to fail with `rate-limit-wait-too-long`.
+    Returns the seconds slept. A reading that cannot be trusted sleeps nothing, and
+    the existing gap handling still reports whatever the search then fails to read.
+    `force` waits for the reset even when the reading still shows budget, because a
+    search that was just refused is the stronger signal.
+    """
+    try:
+        search = rate.data["resources"]["search"]
+        remaining, reset = int(search["remaining"]), int(search["reset"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return 0.0
+    if remaining >= SEARCH_LOW_WATER and not force:
+        return 0.0
+    delay = reset - time.time() + 1
+    if delay <= 0 or delay > SEARCH_MAX_PACE_SECONDS:
+        return 0.0
+    time.sleep(delay)
+    return delay
+
+
+SEARCH_MIN_INTERVAL_SECONDS = 3.2
+_last_search_at = [0.0]
+
+
+def space_searches() -> None:
+    """Keep `gh search` calls 3.2s apart. 2.1s still tripped GitHub's 30 a minute."""
+    interval = float(
+        os.environ.get("NASE_ROLLUP_SEARCH_INTERVAL", SEARCH_MIN_INTERVAL_SECONDS)
+    )
+    wait = _last_search_at[0] + interval - time.monotonic()
+    if wait > 0:
+        time.sleep(wait)
+    _last_search_at[0] = time.monotonic()
+
+
+SEARCH_RATE_RETRIES = 2
+
+
+def run_search(command: list[str]) -> CommandResult:
+    """Run one `gh search`, waiting out the window reset when GitHub rate-limits it.
+
+    Other tools on the same account spend the same 30-a-minute budget, so spacing
+    alone cannot promise a free call. The reset time comes from `gh api rate_limit`.
+    """
+    for _ in range(SEARCH_RATE_RETRIES):
+        space_searches()
+        outcome = run_json(command)
+        if outcome.error != "rate-limit-wait-too-long":
+            return outcome
+        rate = run_json(["gh", "api", "rate_limit"], timeout=15, attempts=1)
+        if not pace_for_search(rate, force=True):
+            return outcome
+    space_searches()
+    return run_json(command)
+
+
 def search_candidates(
     collector: Collector,
     repo: dict[str, str],
@@ -718,7 +831,7 @@ def search_candidates(
         "--json",
         "number,title,url,state,author,createdAt,closedAt",
     ]
-    outcome = run_json(command)
+    outcome = run_search(command)
     collector.save(
         source_id,
         "github-search",
@@ -785,7 +898,7 @@ def collect_pr_views(
     # `Collector.save` numbers capture files off a counter, so saving in sorted key
     # order keeps the bundle byte-identical to a serial run.
     outcomes = fetch_concurrently({key: command for key, _, _, command in planned})
-    for key, owner, repo, command in planned:
+    for key, _owner, _repo, command in planned:
         source_id = f"github-pr:{key}"
         outcome = outcomes[key]
         collector.save(source_id, "github-pr", command, {"pr": key}, outcome)
@@ -794,14 +907,14 @@ def collect_pr_views(
             continue
         data = outcome.data
         try:
-            canonical = canonical_pr(owner, repo, int(data["number"]))
-            if pr_key(canonical) != key or pr_key(str(data["url"])) != key:
-                raise ValueError("view identity mismatch")
-            records[pr_key(canonical)] = {
+            canonical, view_owner, view_repo = view_identity(
+                key, int(data["number"]), str(data["url"])
+            )
+            records[key] = {
                 "id": f"pr:{pr_key(canonical)}",
                 "url": canonical,
-                "owner": owner,
-                "repo": repo,
+                "owner": view_owner,
+                "repo": view_repo,
                 "number": int(data["number"]),
                 "title": str(data["title"])[:1000],
                 "author": (data.get("author") or {}).get("login"),
@@ -821,6 +934,11 @@ def classify(
     start: datetime,
     end: datetime,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], dict[str, int]]:
+    aliases = resolve_pr_keys(live_prs)
+
+    def canonical_key(key: str) -> str:
+        return aliases.get(key, key)
+
     memberships: dict[str, dict[str, set[str]]] = {}
     for effort in efforts:
         for role, field in (
@@ -830,9 +948,9 @@ def classify(
             ("context-only", "context_only_prs"),
         ):
             for url in effort[field]:
-                memberships.setdefault(pr_key(url), {}).setdefault(role, set()).add(
-                    effort["slug"]
-                )
+                memberships.setdefault(canonical_key(pr_key(url)), {}).setdefault(
+                    role, set()
+                ).add(effort["slug"])
 
     for effort in efforts:
         delivery = [live_prs.get(pr_key(url)) for url in effort["delivery_prs"]]
@@ -880,9 +998,22 @@ def classify(
 
     priority = ("delivery", "report-only", "dependency", "context-only")
     pr_records: list[dict[str, Any]] = []
-    all_keys = set(live_prs) | set(memberships) | search_keys
+    live_by_canonical: dict[str, dict[str, Any]] = {}
+    for requested in sorted(live_prs):
+        merged = live_by_canonical.setdefault(
+            aliases[requested], dict(live_prs[requested])
+        )
+        if merged["source_ids"] != live_prs[requested]["source_ids"]:
+            merged["source_ids"] = sorted(
+                set(merged["source_ids"]) | set(live_prs[requested]["source_ids"])
+            )
+    all_keys = (
+        set(live_by_canonical)
+        | set(memberships)
+        | {canonical_key(key) for key in search_keys}
+    )
     for key in sorted(all_keys):
-        base = live_prs.get(key)
+        base = live_by_canonical.get(key)
         roles = memberships.get(key, {})
         role = next(
             (candidate for candidate in priority if candidate in roles),
@@ -1076,7 +1207,9 @@ def collect(args: argparse.Namespace) -> int:
     collector = Collector(bundle)
     collector.captures.append(inventory_capture(root, args.month, bundle))
 
-    effort_records = efforts_for_scope(parse_efforts(root), scope)
+    effort_records = efforts_for_scope(
+        parse_efforts(root, scope_owners(scope)), scope
+    )
     candidates: dict[str, str] = {}
     for effort in effort_records:
         for field in (
@@ -1118,6 +1251,8 @@ def collect(args: argparse.Namespace) -> int:
             and isinstance(rate.data["resources"].get("search"), dict)
         )
         rate_reason = None if rate_valid else (rate.error or "invalid-rate-schema")
+        if rate_valid:
+            pace_for_search(rate)
         discovered, repo_gaps = search_candidates(
             collector, repo, author, start.date(), (end - timedelta(days=1)).date()
         )
@@ -1543,11 +1678,13 @@ def reconstruct_live_prs(
             if not isinstance(command, list) or "--repo" not in command:
                 raise ValueError("PR view command is missing --repo")
             owner, repo = str(command[command.index("--repo") + 1]).split("/", 1)
-            canonical = canonical_pr(owner, repo, number)
-            if pr_key(canonical) != key:
+            if pr_key(canonical_pr(owner, repo, number)) != key:
                 raise ValueError("PR view command targets another PR")
-            if int(value["number"]) != int(number) or pr_key(str(value["url"])) != key:
+            if int(value["number"]) != int(number):
                 raise ValueError("PR identity mismatch")
+            canonical, owner, repo = view_identity(
+                key, int(number), str(value["url"])
+            )
             if not isinstance(value["title"], str) or not isinstance(
                 value["state"], str
             ):
@@ -1563,7 +1700,7 @@ def reconstruct_live_prs(
         except (IndexError, KeyError, TypeError, ValueError) as exc:
             raise EvidenceError(f"invalid canonical PR capture: {key}") from exc
         live[key] = {
-            "id": f"pr:{key}",
+            "id": f"pr:{pr_key(canonical)}",
             "url": canonical,
             "owner": owner,
             "repo": repo,
@@ -1823,7 +1960,9 @@ def validate(args: argparse.Namespace) -> int:
         for record in run["scope"].get("local_availability", [])
         if record["status"] != "available"
     ]
-    current_efforts = efforts_for_scope(parse_efforts(root), current_scope)
+    current_efforts = efforts_for_scope(
+        parse_efforts(root, scope_owners(current_scope)), current_scope
+    )
     required_views = {
         pr_key(url)
         for effort in current_efforts

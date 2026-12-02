@@ -5,6 +5,7 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT"
 
 PYTHON_BIN=$(command -v python3)
+export NASE_ROLLUP_SEARCH_INTERVAL=0
 SCRIPT=".claude/scripts/effort-rollup-evidence.py"
 TMPDIR_TEST=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_TEST"' EXIT
@@ -807,6 +808,214 @@ for bad in (None, 123, 1.5, True, {"at": "2026-08-01"}, ["2026-08-01"]):
         raise AssertionError(f"parse_time({bad!r}) did not raise")
 assert module.parse_time("2026-08-01T00:00:00Z").isoformat() == "2026-08-01T00:00:00+00:00"
 assert module.parse_time("2026-08-01T12:00:00+00:00").isoformat() == "2026-08-01T12:00:00+00:00"
+PY
+
+assert_cmd "search pacing waits for the reset only when the budget is spent" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+import time
+
+spec = importlib.util.spec_from_file_location("effort_rollup_evidence", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+
+slept = []
+module.time.sleep = slept.append
+
+
+def rate(remaining, reset):
+    result = module.CommandResult(
+        "complete", {"resources": {"search": {"remaining": remaining, "reset": reset}}}, b"", 1, None
+    )
+    return result
+
+
+now = int(time.time())
+assert module.pace_for_search(rate(30, now + 30)) == 0.0 and not slept
+assert 0 < module.pace_for_search(rate(0, now + 20)) <= 22 and len(slept) == 1
+assert module.pace_for_search(rate(0, now - 5)) == 0.0 and len(slept) == 1
+assert module.pace_for_search(rate(0, now + 3600)) == 0.0 and len(slept) == 1
+assert module.pace_for_search(module.CommandResult("failed", None, b"", 1, "x")) == 0.0
+assert module.pace_for_search(rate("n/a", now)) == 0.0 and len(slept) == 1
+PY
+
+assert_cmd "consecutive searches are spaced by the configured interval" env NASE_ROLLUP_SEARCH_INTERVAL=0.3 "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+import time
+
+spec = importlib.util.spec_from_file_location("effort_rollup_evidence", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+
+module.space_searches()
+started = time.monotonic()
+module.space_searches()
+module.space_searches()
+assert time.monotonic() - started >= 0.55, time.monotonic() - started
+PY
+
+assert_cmd "prose shorthand outside declared owners names no PR" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("effort_rollup_evidence", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+
+owners = frozenset({"acme"})
+prose = (
+    "folded into SC#2/SC#5 body; the pre-/post-#4716 contradiction; "
+    "see NuGet/Home#14113 and dotnet/msbuild#10266 and C3/SC#5"
+)
+assert module.context_prs(prose, owners) == [], module.context_prs(prose, owners)
+real = "acme/widgets#4716 and https://github.com/Other/repo/pull/7"
+assert sorted(module.context_prs(real, owners)) == [
+    "https://github.com/Other/repo/pull/7",
+    "https://github.com/acme/widgets/pull/4716",
+], module.context_prs(real, owners)
+assert module.extract_prs("acme/x#1", owners) == ["https://github.com/acme/x/pull/1"]
+assert len(module.extract_prs("anyone/x#1")) == 1
+PY
+
+assert_cmd "a rate-limited search waits for the reset and retries" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("effort_rollup_evidence", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+
+limited = module.CommandResult("partial", None, b"", 1, "rate-limit-wait-too-long")
+ok = module.CommandResult("complete", [], b"[]", 1, None)
+rate = module.CommandResult("complete", {"resources": {"search": {"remaining": 0, "reset": 0}}}, b"", 1, None)
+module.space_searches = lambda: None
+
+
+def run(script, waits):
+    calls = []
+
+    def fake_run_json(args, **kwargs):
+        calls.append(args)
+        return rate if args[:3] == ["gh", "api", "rate_limit"] else script.pop(0)
+
+    module.run_json = fake_run_json
+    module.pace_for_search = lambda reading, force=False: waits
+    return module.run_search(["gh", "search", "prs"]), calls
+
+
+outcome, calls = run([limited, ok], 1.0)
+assert outcome.status == "complete" and sum(c[1] == "search" for c in calls) == 2, calls
+outcome, calls = run([limited], 0.0)
+assert outcome.error == "rate-limit-wait-too-long" and sum(c[1] == "search" for c in calls) == 1, calls
+outcome, calls = run([limited, limited, ok], 1.0)
+assert outcome.status == "complete" and sum(c[1] == "search" for c in calls) == 3, calls
+PY
+
+assert_cmd "a renamed repo resolves to one canonical PR record" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+from datetime import datetime, timezone
+
+spec = importlib.util.spec_from_file_location("effort_rollup_evidence", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+
+# GitHub redirects a renamed repo, so `gh pr view` on the old name reports the new
+# URL. The old name must resolve, and old plus new must not count the PR twice.
+old, new = "example/old-name#9", "example/new-name#9"
+view = {"number": 9, "title": "Nine", "state": "MERGED", "mergedAt": "2026-08-10T00:00:00Z",
+        "author": {"login": "alice"}, "url": "https://github.com/example/new-name/pull/9"}
+
+
+class FakeCollector:
+    def save(self, *args, **kwargs):
+        pass
+
+
+module.fetch_concurrently = lambda plan: {
+    key: module.CommandResult("complete", dict(view), b"{}", 1, None) for key in plan
+}
+live, gaps = module.collect_pr_views(
+    FakeCollector(),
+    {old: "https://github.com/example/old-name/pull/9",
+     new: "https://github.com/example/new-name/pull/9"},
+)
+assert gaps == [], gaps
+assert live[old]["url"] == "https://github.com/example/new-name/pull/9"
+assert module.resolve_pr_keys(live) == {old: new, new: new}
+
+# validate rebuilds the same record from the saved capture, so both paths must agree.
+entry = {"source_id": f"github-pr:{old}", "kind": "github-pr", "status": "complete",
+         "logical_window": {"pr": old},
+         "command": ["gh", "pr", "view", "9", "--repo", "example/old-name", "--json", "x"]}
+rebuilt, rebuilt_gaps = module.reconstruct_live_prs([entry], {entry["source_id"]: dict(view)})
+assert rebuilt_gaps == [], rebuilt_gaps
+assert rebuilt[old]["id"] == live[old]["id"] == f"pr:{new}", (rebuilt[old]["id"], live[old]["id"])
+assert rebuilt[old]["url"] == live[old]["url"] and rebuilt[old]["repo"] == "new-name"
+
+for bad_number in (10,):
+    try:
+        module.view_identity(old, bad_number, "https://github.com/example/new-name/pull/10")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a view for another PR number was accepted")
+
+effort = {
+    "slug": "e", "delivery_prs": ["https://github.com/example/old-name/pull/9"],
+    "report_only_prs": [], "dependency_prs": [], "context_only_prs": [],
+    "location": "done", "status": "completed", "tracking_only": False,
+    "classification_errors": [], "source_mtime_month": "2026-08", "countable": False,
+}
+start = datetime(2026, 8, 1, tzinfo=timezone.utc)
+end = datetime(2026, 9, 1, tzinfo=timezone.utc)
+_, prs, totals = module.classify([effort], live, {new}, start, end)
+assert [record["url"] for record in prs] == ["https://github.com/example/new-name/pull/9"], prs
+assert totals["merged_delivery_prs_in_month"] == 1 and totals["delivered_efforts"] == 1, totals
+
+import pathlib
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    context = pathlib.Path(tmp) / "context.md"
+    context.write_text(
+        "## Repos\n"
+        "- `svc` (example/new-name, renamed from `old-name`; KB file `x.md`) - a service\n"
+        "- `plain` (example/plain) - another\n",
+        encoding="utf-8",
+    )
+    scope = module.parse_scope(context, None)
+assert scope[0]["former_full_name"] == "example/old-name", scope
+assert "former_full_name" not in scope[1], scope
+effort.update(repo_alias="svc", classification_errors=[])
+selected = module.efforts_for_scope([effort], scope)
+assert selected and selected[0]["classification_errors"] == [], selected
+
+# A clone whose origin still uses the former name is the same repo, not a mismatch.
+import subprocess
+
+with tempfile.TemporaryDirectory() as tmp:
+    clone = pathlib.Path(tmp).resolve() / "clone"
+    clone.mkdir()
+    subprocess.run(["git", "-C", str(clone), "init", "-q"], check=True)
+    subprocess.run(
+        ["git", "-C", str(clone), "remote", "add", "origin",
+         "https://github.com/example/old-name.git"],
+        check=True,
+    )
+    assert module.local_availability(scope[:1], {"svc": clone}) == [
+        {"alias": "svc", "status": "available"}
+    ], module.local_availability(scope[:1], {"svc": clone})
+    drifted = [dict(scope[0], former_full_name="example/other-name")]
+    assert module.local_availability(drifted, {"svc": clone}) == [
+        {"alias": "svc", "status": "remote-mismatch"}
+    ]
 PY
 
 if [[ "$failures" -eq 0 ]]; then

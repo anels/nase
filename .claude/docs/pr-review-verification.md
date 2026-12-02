@@ -9,6 +9,7 @@
 - 7. AI-reviewer citation + triage verification
 - 10. Review Frame and Specialist Selection
 - 10.5. Security Specialist Contract
+- 10.7. Candidate Generation, Tiers, and Prove-It
 - 11. Diff-First Investigation
 - 12. Trace-Shape Self-Check
 - 13. Spawn Directive (copy verbatim)
@@ -220,6 +221,73 @@ Use scanners only to generate leads. Verify the exact changed file, line,
 reachability, and PR introduction before reporting a finding. Keep severity,
 confidence, and blocking disposition independent, and keep all findings anchored
 to the PR intent and changed code.
+
+## 10.7. Candidate Generation, Tiers, and Prove-It
+
+Used by `/nase:discuss-pr` Steps 3, 4, and 5.7. It raises recall (more independent looks at the diff) and keeps precision (every candidate must show how it fails). The §10 lenses say what to look at. This section says how many independent passes look, what each one sees, and what a candidate must carry before it survives.
+
+### Tier and coverage ledger
+
+Build the ledger once the changed-file list is known. `review-context` JSON in, ledger out:
+
+```bash
+python3 .claude/scripts/review-coverage.py plan --context "$TMPDIR/pr-review-context.json" --out "$TMPDIR/pr-ledger.json"
+```
+
+`tier.bug_passes` is 2 for a small change, 3 or 4 for a medium one, and 4 for a large or sensitive-path one. `tier.per_bundle` is true above 8 files, and then the informed pass runs once per bundle. `packs` holds the text of each language rule pack the change needs (`.claude/docs/review-rule-packs.md`). Generated and lock files are pre-marked `skipped`.
+
+Every changed file must end `reviewed` or `skipped` with a reason before Step 6. Record each agent's covered paths with `review-coverage.py mark`, and run `review-coverage.py check "$TMPDIR/pr-ledger.json" --context "$TMPDIR/pr-review-context.json"`. A `pending` file means an agent failed or skipped it. Rerun that file or report partial coverage. If `changedFilesOmitted` is above zero, fetch the full path list and rebuild the ledger first.
+
+### Independent passes
+
+The passes differ in what they see, on purpose. Two copies of the same prompt find the same bugs.
+
+| Pass | Sees | Looks for |
+|------|------|-----------|
+| 1. Blind | The diff and the rule packs. Not the PR body, review frame, or dossier. | Defects a framing would hide. The author's stated intent cannot excuse them. |
+| 2. Informed | The diff, review frame, Behavior Delta, dossier `constraint` and `lead` rows, rule packs. | Intent mismatches, broken constraints, repeated past mistakes. |
+| 3. Consumer (medium and above) | Behavior Delta and the contract-edge JSON, plus the changed hunks. | For each changed public symbol, which caller or consumer breaks. |
+| 4. Security or data (sensitive paths, large, or a pipeline change) | §10.5 and the pipeline gates. | Trust-boundary and data-integrity defects. |
+
+Small tier runs passes 1 and 2. Each pass is a read-only subagent with role `worker` from `.claude/roles.yaml`, spawned with the §13 directive and the block below. All passes run in parallel. Do not tell a pass what the others found.
+
+Merge by root cause: same path within three lines, or the same claim. Record `found_by` for each merged candidate. Agreement between passes is a hint to look harder, not evidence. It never raises `confidence` by itself.
+
+### Behavior Delta (Step 2.6, before the passes)
+
+For each changed public symbol, write a row: trigger, old behavior, new behavior, who is affected. Then list at most five risk hypotheses, each as `[high|medium|low] claim -> the one check that would settle it`. Write `none` when the change carries no identifiable risk. Do not invent a risk to fill the list. Pass 2 and pass 3 receive the table and the hypotheses.
+
+### Pass directive (append after the §13 block)
+
+```text
+Report a defect only if you can state a concrete trigger: the input or state, the
+code path with file:line, and the wrong result. If you cannot, do not report it.
+
+Do not speculate that this change may break other code. Name the specific affected
+file and call path, or drop the point. For another repo, cite repo:path:line from the
+contract-edge JSON or from a file you opened.
+
+Report only code this change introduced or modified. A deleted line is context only.
+Skip anything a formatter or linter in this repo already enforces. A rule pack bullet
+with an exception is not a finding when the exception applies.
+
+Review every changed file in your slice on its own. Reading an implementation file
+does not cover its interface, config, test, or i18n counterpart. Return the list of
+paths you covered and the list you did not.
+
+Prefer no finding over a weak one. For each finding return: path:line, claim, trigger
+scenario, evidence (file:line), and what you could not verify.
+```
+
+### Prove-it gate (Step 4)
+
+A candidate with `kind: issue` and `confidence >= 50` needs one more field in the Step 4c record, `Trigger scenario`: the input or state, the path with `file:line`, and the observable wrong result. The main thread opens those lines and checks the scenario itself. It does not copy the agent's wording. A scenario that cannot be written, or that the code contradicts, moves the candidate to `question` or drops it.
+
+### Protected subjects
+
+These categories are where a wrongly dropped finding costs most and where a reviewer's confidence that "the runtime handles it" is least reliable: null dereference and bounds, concurrency and ordering, declaration or contract consistency, a behavior or compatibility change (a field, status, default, or error path the old code produced), and a parameter the function accepts and never uses.
+
+A doubt pass or a trace may not remove a candidate on a protected subject on inference alone. It can lower it to `question (needs-answer)` and keep it visible. Only a single diff line that literally contradicts the claim, with no chain of reasoning, removes it.
 
 ## 11. Diff-First Investigation
 

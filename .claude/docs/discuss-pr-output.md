@@ -25,7 +25,7 @@ Order in chat:
 1. Summary line - counts per severity/disposition + dropped count
 2. Problem framing table with rows: `Problem`, `Larger context`, `Core change`, `Verdict`
 3. **Sense Check block** (from Step 2.6) - four-pillar table
-4. Risk map - selected specialist list + one-line reason for any skipped optional specialist
+4. Risk map - selected specialist list + one-line reason for any skipped optional specialist, then one line each for the review tier and passes run, ledger coverage (`{reviewed}/{total}`, skipped count), dossier sources used (with any `not queried`), and the contract-edge result (repos scanned, symbols with hits, or `no contract surface`)
 5. **Verification block** (from Step 5.5) - recommended bar + PR-description plan status
 6. PR Quality Scorecard (table below)
 7. Findings grouped by severity/disposition; confidence remains a separate evidence score
