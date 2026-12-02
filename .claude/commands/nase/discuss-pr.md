@@ -27,7 +27,7 @@ Default question order:
 
 Treat "more elegant" as actionable only when the alternative is concretely simpler, safer, easier to test, or a better fit with existing patterns.
 
-Stay main-thread unless the request spans multiple repos, more than 20 files, more than 1000 diff lines, or the user explicitly asks for deep/batch review. That is the fan-out threshold. Prefer compact script output before spawning agents. When the threshold trips, route per `.claude/roles.yaml`: code traces to **worker**, the doubt pass to **verifier**, PR metadata to the persisted `nase-pr-metadata-reader`. Step 5b's traces are the one exception: their role comes from `.claude/scripts/trace-role.py`, which returns `worker` unless a recorded A/B receipt allows `lookup`. That agent is `Read, Grep, Glob` with no Bash, so run every `gh` query in the main thread and hand it the output to read. An unrouted spawn inherits the session model.
+Context collection, classification, and submission stay on the main thread. Candidate generation always runs independent read-only passes, and `review-coverage.py plan` sets how many (2 for a small change, up to 4 for a large or sensitive one). Prefer compact script output before spawning agents. Route per `.claude/roles.yaml`: candidate passes and code traces to **worker**, the doubt pass to **verifier**, PR metadata to the persisted `nase-pr-metadata-reader`. Step 5b's traces are the one exception: their role comes from `.claude/scripts/trace-role.py`, which returns `worker` unless a recorded A/B receipt allows `lookup`. That agent is `Read, Grep, Glob` with no Bash, so run every `gh` query in the main thread and hand it the output to read. An unrouted spawn inherits the session model.
 
 ## Standing invariants
 
@@ -43,7 +43,7 @@ Stay main-thread unless the request spans multiple repos, more than 20 files, mo
 
 ## State contract
 
-Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, review state, and final counts.
+Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, review state, and final counts.
 
 ## Phase 0: Input Guard
 
@@ -51,7 +51,7 @@ Follow `.claude/docs/pr-input-guard.md`. If `$ARGUMENTS` is empty, ask for the P
 
 ## Steps 1-5.7: Analyze
 
-Read `.claude/docs/discuss-pr-analysis.md` once. Execute compact context collection, review framing, risk/specialist selection, scoring, deep dives, verification recommendation, and the bounded doubt cycle.
+Read `.claude/docs/discuss-pr-analysis.md` once. Execute compact context collection, the context dossier and cross-repo contract scan, review framing, risk/specialist selection, the independent passes and coverage ledger, scoring, deep dives, verification recommendation, and the bounded doubt cycle.
 
 Return the complete state contract above. Before Step 6, no user-visible finding may rely only on a widen-first or path-guessing trace.
 

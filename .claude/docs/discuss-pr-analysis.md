@@ -4,6 +4,7 @@
 
 - Step 1 - Parse inputs and resolve repo
 - Step 2 - Fetch compact PR context
+- Step 2.4 - Context dossier and contract edges
 - Step 2.5 - Collect context
 - Step 2.6 - Sense Check and Review Frame
 - Step 3 - Build Risk Map, Select Specialists, and Engage Existing Comments
@@ -40,6 +41,12 @@ Use `sizeGate.total_lines` and `sizeGate.diff_mode` before fetching the diff:
 **PR size gate:** if `sizeGate.review_warning` is true, warn: "This PR is {N} lines - single-pass review reliability drops significantly. Consider splitting by concern before deep review." User decides whether to proceed.
 
 **Fan-out fail-fast (validate the review target before Step 3).** A bad base ref or empty diff should fail here, not inside parallel specialists (adapted from `mattpocock/skills -> code-review`; see `workspace/kb/general/workflow.md 2026-07-10`). Before launching any specialist, confirm `pr.baseRefName`/`headRefName` resolved and `sizeGate.total_lines > 0` (or `changedFiles` is non-empty). If the diff is empty, the PR is already merged/closed with no delta, or the base is unresolved. Stop and report the exact state, such as `0-line diff - PR already merged or base/head mismatch`; do not spawn specialists against nothing.
+
+## Step 2.4 - Context dossier and contract edges
+
+Read `.claude/docs/discuss-pr-context-dossier.md` once and run it. It gathers the Jira ticket and comments, Confluence pages, Slack threads, same-file history, KB and lessons, and the cross-repo consumers of any contract the diff changes. Run the independent calls together, inside the caps that doc sets. Keep the result as the private dossier record, and carry its `constraint` and `lead` rows into Steps 2.6 through 5.7.
+
+Slack and Confluence hits are hearsay until a code read confirms them. A source that could not be queried is recorded as `not queried`, never as "nothing found". The Step 2 diff fetch can double as the scan's input. If the diff is `stat` mode, fetch only the core files for the scan.
 
 ## Step 2.5 - Collect context
 
@@ -89,10 +96,14 @@ For design/elegance review, compare with adjacent implementations and propose an
 
 Follow `.claude/docs/pr-review-verification.md → Review Frame and Specialist Selection` before launching specialists. Record the four-pillar verdicts for Step 6, then select only the review lenses the risk map warrants.
 
+Then write the Behavior Delta and risk hypotheses from `.claude/docs/pr-review-verification.md → 10.7`, using the dossier and the Step 2.5 frame. Build the coverage ledger there too, because its tier decides how many independent passes Step 3 runs.
+
 ## Step 3 - Build Risk Map, Select Specialists, and Engage Existing Comments
 
 Continue the same shared workflow. It owns pipeline-touch handling, self-authored AI-slop review, and read-only triage of existing comments.
 When the risk map selects Security, apply `.claude/docs/pr-review-verification.md → Security Specialist Contract`; do not route to a duplicate standalone security-review skill.
+
+Candidates come from the independent passes in `pr-review-verification.md → 10.7`, run in parallel at the ledger's tier. Pass the language rule packs and the pass directive inline, because a spawned agent does not load these docs. Mark each agent's covered paths in the ledger, and run the ledger `check` before Step 4. The risk-map lenses above guide what each pass examines. They no longer decide whether a second look happens.
 
 ## Step 4 - Classify and filter (after agents complete)
 
@@ -129,6 +140,9 @@ Introduced by this PR:
 Why / consequence:
 Authority:
 Caller / dependency impact:
+Trigger scenario:
+Found by:
+Dossier source:
 Verification performed:
 Existing-comment dedupe:
 Confidence:
@@ -139,6 +153,8 @@ safe_defer:
 must_not_merge_reason:
 Publish decision:
 ```
+
+`Trigger scenario` is required for every `kind: issue` with `confidence >= 50` (`pr-review-verification.md → 10.7`, Prove-it gate). Open the cited lines yourself and check the scenario. If you cannot write one, or the code contradicts it, the candidate becomes a `question` or is dropped. `Caller / dependency impact` for a cross-repo claim is the consumer's `repo:path:line` from a file you opened. `Dossier source` names the Jira, Confluence, or Slack item behind the claim, for local use only. It never goes into GitHub text.
 
 Use `not applicable` when a field genuinely does not apply; never invent caller impact, a project rule, or verification. The record stays private. GitHub text receives only the minimum non-sensitive evidence needed to explain the claim. Never copy tokens, credentials, secret values, unredacted scanner matches, private Confluence excerpts, or unnecessary internal URLs into a draft.
 
@@ -230,7 +246,7 @@ For each deep-dive result:
 
 For any findings not covered by deep-dive (already high-confidence, or not implementation-dependent):
 - **GitHub**: search code, read related PRs, check git history for the same files
-- **Confluence**: search for design docs, feature trackers, or onboarding pages relevant to the changed area
+- **Confluence**: the Step 2.4 dossier already searched by ticket, repo, and contract symbol. Search again only for a topic it did not cover
 - **Result**: either confirm the issue with evidence, or downgrade it to "ask the author"
 
 ## Step 5.5 - Test verification recommendation
@@ -246,7 +262,9 @@ Skill-specific outputs:
 
 ## Step 5.7 - Doubt cycle
 
-Run a bounded fresh-context review for every blocking candidate plus non-obvious correctness, incompletely traced cross-boundary behavior, irreversible blast radius, or a severity upgrade based on inference. Skip style nits, mechanical edits, and claims already fully grounded in the diff.
+Run a bounded fresh-context review for every blocking candidate, every `issue` with `confidence >= 70`, and any non-obvious correctness claim, incompletely traced cross-boundary behavior, irreversible blast radius, or severity upgrade based on inference. Skip style nits, mechanical edits, and claims already fully grounded in the diff.
+
+Put each dossier `constraint` row that bears on the claim into the CONTRACT. A candidate on a protected subject (`pr-review-verification.md → 10.7`) cannot be removed by a doubt result on inference. Lower it to `question (needs-answer)` unless one diff line literally contradicts it.
 
 For each in-scope finding:
 
