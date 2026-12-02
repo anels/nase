@@ -72,6 +72,20 @@ expect_missing_jq() {
   fi
 }
 
+expect_missing_python3() {
+  local label="$1" script="$2" input="$3"
+  set +e
+  BASH_BIN=$(command -v bash)
+  OUTPUT=$(printf '%s' "$input" | env -i PATH=/nonexistent-nase-python3-test NASE_ROOT="$TMP_ROOT" "$BASH_BIN" "$script" 2>&1)
+  RC=$?
+  set -e
+  if [ "$RC" -eq 2 ] && [[ "$OUTPUT" == *"python3 is required"* ]]; then
+    report 1 "$label"
+  else
+    report 0 "$label" "rc=$RC output=$OUTPUT"
+  fi
+}
+
 payload_sha() {
   printf '%s' "$1" | jq -cS '.tool_input // {}' | tr -d '\r' | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
@@ -766,7 +780,7 @@ rm -f "$TMP_ROOT/workspace/.jira-write-token"
 expect_missing_jq "slack missing jq blocked" .claude/hooks/slack-send-guard.sh "$slack_send"
 expect_missing_jq "jira missing jq blocked" .claude/hooks/jira-write-guard.sh "$jira_transition"
 expect_missing_jq "confluence missing jq blocked" .claude/hooks/confluence-size-guard.sh "$small_confluence"
-expect_missing_jq "external CLI missing jq blocked" .claude/hooks/external-cli-write-guard.sh "$github_write"
+expect_missing_python3 "external CLI missing python3 blocked" .claude/hooks/external-cli-write-guard.sh "$github_write"
 
 # A Windows jq ends every output line with CR. The tool name then no longer matches any
 # guarded pattern, and a guard that matches on it would allow the write.

@@ -73,17 +73,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--cwd", help="working directory of the command; resolves `query=@file` reads"
     )
     guard.add_argument(
-        "--inexact-text",
+        "--hook-payload",
         action="store_true",
-        help="the text differs from what the shell runs; refuse the exact-word rules",
-    )
-    guard.add_argument(
-        "--raw-line",
-        action="store_true",
-        help="stdin opens with the exact command as one JSON string line",
-    )
-    guard.add_argument(
-        "--powershell", action="store_true", help="PowerShell runs the command"
+        help="read one PreToolUse hook JSON payload from stdin and judge its command",
     )
     guard.set_defaults(func=cmd_guard)
 

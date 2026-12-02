@@ -14,12 +14,16 @@ set -euo pipefail
 
 nase_require jq || exit 0
 
+INPUT=$(cat)
+# Every skill name this hook records holds `nase:`; most prompts hold none, and they
+# should not pay for `nase_root` and the `jq` calls below.
+case "$INPUT" in *nase:*) ;; *) exit 0 ;; esac
+
 NASE_ROOT=$(nase_root) || exit 0
 STATS_DIR="$NASE_ROOT/workspace/stats"
 JSONL="$STATS_DIR/skill-usage.jsonl"
 LOGGER="$HOOK_DIR/../scripts/kb-usage-log.py"
 
-INPUT=$(cat)
 HOOK_EVENT="${HOOK_EVENT_NAME:-$(printf '%s' "$INPUT" | jq -r '.hook_event_name // .hookEventName // empty' 2>/dev/null || echo "")}"
 
 if [ "$HOOK_EVENT" = "UserPromptExpansion" ]; then

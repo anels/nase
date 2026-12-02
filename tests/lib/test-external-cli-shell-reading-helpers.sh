@@ -44,20 +44,22 @@ expect_rc() {
   report 1 "$label" "rc=$RC"
 }
 
-# A Windows jq ends every output line, inside a string value too, with CR.
-crjq_dir="$TMP_ROOT/crjq"
-mkdir -p "$crjq_dir"
-real_jq=$(command -v jq)
-cat > "$crjq_dir/jq" <<SH
+# The guard parses the hook JSON in Python. A `jq` shim that leaves a marker file shows
+# whether anything on its path still starts one.
+jq_marker_dir="$TMP_ROOT/jqmarker"
+mkdir -p "$jq_marker_dir"
+real_jq=$(command -v jq || true)
+cat > "$jq_marker_dir/jq" <<SH
 #!/usr/bin/env bash
-"$real_jq" "\$@" | awk '{ printf "%s\r\n", \$0 }'
+: > "$jq_marker_dir/called"
+exec "$real_jq" "\$@"
 SH
-chmod +x "$crjq_dir/jq"
+chmod +x "$jq_marker_dir/jq"
 
-expect_rc_crlf_jq() {
+expect_rc_marker_jq() {
   local label="$1" script="$2" input="$3" want="$4"
   set +e
-  OUTPUT=$(printf '%s' "$input" | PATH="$crjq_dir:$PATH" NASE_ROOT="$TMP_ROOT" bash "$script" 2>&1)
+  OUTPUT=$(printf '%s' "$input" | PATH="$jq_marker_dir:$PATH" NASE_ROOT="$TMP_ROOT" bash "$script" 2>&1)
   RC=$?
   set -e
   if [ "$RC" -eq "$want" ]; then

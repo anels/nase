@@ -303,7 +303,10 @@ test_unexpected_error_fails_closed block-dangerous-git.sh 's/^block() {$/false\n
 INJECT_AFTER_INPUT='s/^INPUT=\$(cat)$/INPUT=$(cat)\nfalse/'
 test_unexpected_error_fails_closed confluence-size-guard.sh "$INJECT_AFTER_INPUT"
 test_unexpected_error_fails_closed atlassian-generic-write-guard.sh "$INJECT_AFTER_INPUT"
-test_unexpected_error_fails_closed external-cli-write-guard.sh "$INJECT_AFTER_INPUT"
+# The external CLI guard no longer reads its own input; the last step before Python is its
+# `python3` check, so the fault goes right after it.
+# shellcheck disable=SC2016 # A sed pattern, not a shell expansion.
+test_unexpected_error_fails_closed external-cli-write-guard.sh 's/^nase_require python3.*$/&\nfalse/'
 test_unexpected_error_fails_closed slack-send-guard.sh "$INJECT_AFTER_INPUT"
 test_unexpected_error_fails_closed jira-write-guard.sh "$INJECT_AFTER_INPUT"
 

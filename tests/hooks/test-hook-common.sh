@@ -234,6 +234,18 @@ run_prompt UserPromptSubmit '{"prompt":"/nase:fsd do it\n/nase:learn later"}'
 assert_eq "prompt: first-line skill is logged" "1" "$(count_prompt fsd)"
 assert_eq "prompt: later-line skill in the same prompt is not logged" "0" "$(count_prompt learn)"
 
+# A prompt that holds no `nase:` exits before the hook resolves the root or writes anything.
+none_ws="$TMPROOT/ws-prompt-none"
+mkdir -p "$none_ws"
+printf '%s' '{"prompt":"please look at this"}' \
+  | "${CLEAN[@]}" NASE_ROOT="$none_ws" HOOK_EVENT_NAME=UserPromptSubmit \
+    bash "$HOOKS/track-skill-prompt.sh" >/dev/null 2>&1
+assert_cmd "prompt: a prompt naming no skill writes nothing" test ! -e "$none_ws/workspace"
+printf '%s' '{"prompt":"/nase:today"}' \
+  | "${CLEAN[@]}" NASE_ROOT="$none_ws" HOOK_EVENT_NAME=UserPromptSubmit \
+    bash "$HOOKS/track-skill-prompt.sh" >/dev/null 2>&1
+assert_cmd "prompt: a /nase: prompt is still recorded" test -s "$none_ws/workspace/stats/skill-usage.jsonl"
+
 run_prompt UserPromptSubmit '{"prompt":"\n/nase:today"}'
 assert_eq "prompt: a leading blank line does not promote line two" "0" "$(count_prompt today)"
 
@@ -358,7 +370,7 @@ for mode in missing return1 syntax; do
 done
 
 # A guard with a missing jq still blocks with its own message (jq check goes through the lib).
-for name in slack-send-guard atlassian-generic-write-guard confluence-size-guard external-cli-write-guard; do
+for name in slack-send-guard atlassian-generic-write-guard confluence-size-guard; do
   out=$(printf '%s' "$payload" | env -i PATH=/nonexistent-nase-jq-test NASE_ROOT="$TMPROOT" "$(command -v bash)" "$HOOKS/$name.sh" 2>&1)
   rc=$?
   if [ "$rc" = "2" ] && [[ "$out" == *"jq is required"* ]]; then
@@ -367,6 +379,15 @@ for name in slack-send-guard atlassian-generic-write-guard confluence-size-guard
     fail "guard $name blocks with a clear message when jq is missing (rc=$rc out=$out)"
   fi
 done
+
+# The external CLI guard parses the hook JSON in Python and no longer calls jq.
+out=$(printf '%s' "$payload" | env -i PATH=/nonexistent-nase-python3-test NASE_ROOT="$TMPROOT" "$(command -v bash)" "$HOOKS/external-cli-write-guard.sh" 2>&1)
+rc=$?
+if [ "$rc" = "2" ] && [[ "$out" == *"python3 is required"* ]]; then
+  pass "guard external-cli-write-guard blocks with a clear message when python3 is missing"
+else
+  fail "guard external-cli-write-guard blocks with a clear message when python3 is missing (rc=$rc out=$out)"
+fi
 
 # ---------------------------------------------------------------------------
 # Every hook that honours NASE_ROOT must write only under NASE_ROOT

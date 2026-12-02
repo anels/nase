@@ -2,14 +2,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+from typing import NamedTuple
 
 import shell_scan
 import shell_text
 
 from .account import launch_argv
+from .base import ActionError
 from .classification import (
     GH_API_LISTED_READ,
     GRAPHQL_FILE_BASE,
@@ -389,16 +392,129 @@ def guard_shell_text(raw: str, scanned: str, powershell: bool) -> int:
     return guard_scan(reading, None, True)
 
 
+HOOK_PARSE_ERROR = "could not parse tool input JSON"
+HIGH_SURROGATE_RE = re.compile("[\ud800-\udbff]")
+LOW_SURROGATE_RE = re.compile("[\udc00-\udfff]")
+ANY_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+# Printable ASCII with no backslash, then line ends: text that reaches the shell unchanged.
+EXACT_COMMAND_RE = re.compile(r"[ -\[\]-~]*[\r\n]*")
+# An option value that argparse takes as a number rather than as a flag.
+NUMBER_LIKE_RE = re.compile(r"-(\d*\.)?\d+")
+MAX_EXACT_CWD = 16_000
+
+
+class HookCall(NamedTuple):
+    command: str
+    scanned: str
+    cwd: str
+    inexact: bool
+    powershell: bool
+
+
+def _has_high_surrogate(value: object) -> bool:
+    if isinstance(value, str):
+        return bool(HIGH_SURROGATE_RE.search(value))
+    if isinstance(value, list):
+        return any(_has_high_surrogate(item) for item in value)
+    return False
+
+
+def _reject_high_surrogates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    for key, value in pairs:
+        if _has_high_surrogate(key) or _has_high_surrogate(value):
+            raise ValueError("unpaired high surrogate")
+    return dict(pairs)
+
+
+def _reject_constant(name: str) -> object:
+    raise ValueError(name)
+
+
+def _hook_object(data: bytes) -> dict[str, object] | None:
+    text = data.replace(b"\0", b"").decode("utf-8-sig", errors="replace")
+    if not text.strip(" \t\r\n"):
+        return None
+    try:
+        payload = json.loads(
+            text,
+            object_pairs_hook=_reject_high_surrogates,
+            parse_constant=_reject_constant,
+        )
+    except (ValueError, RecursionError):
+        raise ActionError(HOOK_PARSE_ERROR) from None
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        raise ActionError(HOOK_PARSE_ERROR)
+    return payload
+
+
+def _hook_cwd(payload: dict[str, object], command: str, windows: bool) -> str | None:
+    """The working directory to trust for `command`, or None when the text is inexact."""
+    if not EXACT_COMMAND_RE.fullmatch(command):
+        return None
+    cwd = payload.get("cwd")
+    if cwd is None or cwd is False:
+        return ""
+    if not isinstance(cwd, str):
+        return None
+    cwd = cwd.replace("\r", "").replace("\0", "").rstrip("\n")
+    if len(cwd) >= 2 and cwd[0] == "-" and not NUMBER_LIKE_RE.fullmatch(cwd):
+        raise ActionError(HOOK_PARSE_ERROR)
+    if len(cwd) > MAX_EXACT_CWD:
+        raise ActionError(HOOK_PARSE_ERROR)
+    # Git Bash rewrote a rooted path given as an argument; read here it would name the
+    # current drive, and `query=@file` could then open a different file than `gh` does.
+    rooted = windows and (
+        cwd.startswith("/")
+        or (cwd.startswith("\\") and not PureWindowsPath(cwd).drive)
+    )
+    if ANY_SURROGATE_RE.search(cwd) or rooted:
+        return ""
+    return cwd
+
+
+def read_hook_payload(data: bytes, windows: bool) -> HookCall | None:
+    """Read one PreToolUse payload as the old `jq` steps did; None means allow it."""
+    payload = _hook_object(data)
+    if payload is None:
+        return None
+    tool_input = payload.get("tool_input")
+    if tool_input is None:
+        return None
+    if not isinstance(tool_input, dict):
+        raise ActionError(HOOK_PARSE_ERROR)
+    command = tool_input.get("command")
+    if command is None or command is False or command == "":
+        return None
+    if not isinstance(command, str):
+        raise ActionError(HOOK_PARSE_ERROR)
+    command = LOW_SURROGATE_RE.sub("�", command)
+    scanned = command.replace("\0", "").rstrip("\n")
+    if not scanned:
+        return None
+    tool_name = payload.get("tool_name")
+    powershell = (
+        isinstance(tool_name, str)
+        and tool_name.replace("\r", "").replace("\0", "").rstrip("\n") == "PowerShell"
+    )
+    if powershell:
+        scanned = scanned.replace("\\", "/")
+    cwd = _hook_cwd(payload, command, windows)
+    return HookCall(command, scanned, cwd or "", cwd is None, powershell)
+
+
 def cmd_guard(args: argparse.Namespace) -> int:
+    # `getattr`: a caller that builds its own namespace passes only the text as run.
+    if getattr(args, "hook_payload", False):
+        call = read_hook_payload(sys.stdin.buffer.read(), os.name == "nt")
+        if call is None:
+            return 0
+        verdict = guard_scan(call.scanned, call.cwd, call.inexact)
+        if verdict:
+            return verdict
+        return guard_shell_text(call.command, call.scanned, call.powershell)
     command = args.command
     if command is None:
         command = sys.stdin.buffer.read().decode("utf-8", errors="replace")
-    raw = None
-    # `getattr`: a caller that builds its own namespace passes only the text as run.
-    if getattr(args, "raw_line", False):
-        head, _, command = command.partition("\n")
-        raw = json.loads(head)
-    verdict = guard_scan(command, args.cwd, getattr(args, "inexact_text", False))
-    if verdict or raw is None:
-        return verdict
-    return guard_shell_text(raw, command, args.powershell)
+    return guard_scan(command, args.cwd, False)
