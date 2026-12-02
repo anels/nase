@@ -112,10 +112,16 @@ EOF
 out=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN_KEY")
 assert_eq "scan exits 0" "0" "$?"
 
-# The symbol goes through an environment variable: MSYS converts a /leading argv
-# value into a Windows path before a native jq sees it, so `--arg s /api/v1/widgets/`
-# would never match on Windows.
-sym() { SYM="$1" jq -r '.consumers[] | select(.symbol == env.SYM) | '"$2"' // empty' <<< "$out"; }
+# The symbol is embedded in the jq program, never passed as an argument or an
+# environment variable: MSYS rewrites a leading-slash value before a native jq sees
+# it, so the route /api/v1/widgets/ never matched on Windows. jq does the JSON
+# quoting, which keeps the filter valid for any symbol.
+sym() {
+  local want filter
+  want=$(printf '%s' "$1" | jq -R .)
+  filter=".consumers[] | select(.symbol == $want) | $2 // empty"
+  jq -r "$filter" <<< "$out"
+}
 
 assert_eq "removed method is a symbol" "removed" "$(sym ExportWidgets .direction)"
 assert_eq "removed route uses the static prefix" "removed" "$(sym /api/v1/widgets/ .direction)"
