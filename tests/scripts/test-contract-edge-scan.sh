@@ -31,6 +31,8 @@ assert_contains() {
   fi
 }
 
+source "$ROOT/tests/lib/platform.sh"
+
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/contract-edge-test.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
 
@@ -67,11 +69,16 @@ EOF
 commit_all "$OWN"
 commit_all "$CONSUMER"
 
+# MSYS converts a path argument for Windows Python but not one written into a file,
+# so the checkout paths inside local-paths take the native form.
+OWN_KEY=$(plat_native_path "$OWN")
+CONSUMER_KEY=$(plat_native_path "$CONSUMER")
+
 cat > "$TMP/local-paths" <<EOF
 # comment
 backup-target=/somewhere/else
-own=$OWN
-consumer=$CONSUMER
+own=$OWN_KEY
+consumer=$CONSUMER_KEY
 missing=/nonexistent/path/for/test
 flagvalue=true
 EOF
@@ -102,7 +109,7 @@ index 333..444 100644
 +    public void ExportWidgetsTestNewName()
 EOF
 
-out=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN")
+out=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN_KEY")
 assert_eq "scan exits 0" "0" "$?"
 
 sym() { jq -r --arg s "$1" '.consumers[] | select(.symbol == $s) | '"$2"' // empty' <<< "$out"; }
@@ -133,12 +140,12 @@ assert_eq "backup-target and non-path values are ignored" "0" \
   "$(jq '[.repos_skipped[] | select(.repo == "backup-target" or .repo == "flagvalue")] | length' <<< "$out")"
 
 # --include-added brings the added symbol back.
-out2=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN" --include-added)
+out2=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN_KEY" --include-added)
 assert_eq "include-added scans the added symbol" "added" \
   "$(jq -r '.consumers[] | select(.symbol == "ExportWidgetsAsync") | .direction' <<< "$out2")"
 
 # max-symbols truncates and says so.
-out3=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN" --max-symbols 1)
+out3=$(python3 "$SCRIPT" --diff "$TMP/pr.diff" --local-paths "$TMP/local-paths" --exclude-repo "$OWN_KEY" --max-symbols 1)
 assert_eq "max-symbols caps the list" "1" "$(jq '.symbols | length' <<< "$out3")"
 assert_eq "truncation is flagged" "true" "$(jq .truncated <<< "$out3")"
 
