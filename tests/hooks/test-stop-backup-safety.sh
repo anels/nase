@@ -60,7 +60,7 @@ out=$(cd "$repo" && PATH="$omitbin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup rejects an archive that omits a source file" 1 "$rc" "$out"
 assert_contains "incomplete archive rejection is explicit" "$out" "does not match its source manifest"
-if ! find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  incomplete archive creates no external backup\n'
   pass=$((pass + 1))
 else
@@ -152,7 +152,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup succeeds with only backup-target configured" 0 "$rc" "$out"
-if find "$target" -name 'nase-backup-*.zip' -print -quit | grep -q .; then
+if has_archive "$target"; then
   printf 'PASS  backup archive created without repo path entries\n'
   pass=$((pass + 1))
 else
@@ -175,7 +175,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "safe runtime credential expressions do not block backup" 0 "$rc" "$out"
-if find "$target" -name 'nase-backup-*.zip' -print -quit | grep -q .; then
+if has_archive "$target"; then
   printf 'PASS  runtime-reference backup archive created\n'
   pass=$((pass + 1))
 else
@@ -199,7 +199,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup rejects workspace symlink before archive" 1 "$rc" "$out"
 assert_contains "symlink rejection names the security preflight" "$out" "workspace security preflight failed"
-if ! find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  symlink rejection creates no archive\n'
   pass=$((pass + 1))
 else
@@ -229,7 +229,7 @@ out=$(cd "$repo" && RACE_OUTSIDE="$outside" PATH="$racebin:$SYSPATH" bash .claud
 rc=$?
 assert_exit "backup rejects symlink inserted after live preflight" 1 "$rc" "$out"
 assert_contains "raced snapshot rejection is explicit" "$out" "private workspace snapshot changed during archive creation"
-if ! find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  raced symlink creates no external archive\n'
   pass=$((pass + 1))
 else
@@ -255,7 +255,7 @@ else
   printf 'FAIL  the advisory warning is missing from .backup-status\n' >&2
   fail=$((fail + 1))
 fi
-if find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if has_archive "$target" 2>/dev/null; then
   printf 'PASS  quoted plaintext credential is advisory and the archive is created\n'
   pass=$((pass + 1))
 else
@@ -273,7 +273,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup with escaped JSON credential still runs" 0 "$rc" "$out"
 assert_contains "escaped JSON credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
-if find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if has_archive "$target" 2>/dev/null; then
   printf 'PASS  escaped JSON credential is advisory and the archive is created\n'
   pass=$((pass + 1))
 else
@@ -291,7 +291,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup with triple-quoted credential still runs" 0 "$rc" "$out"
 assert_contains "triple-quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
-if find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if has_archive "$target" 2>/dev/null; then
   printf 'PASS  triple-quoted credential is advisory and the archive is created\n'
   pass=$((pass + 1))
 else
@@ -308,7 +308,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup with a short-declaration credential still runs" 0 "$rc" "$out"
 assert_contains "a short-declaration credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
-if find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if has_archive "$target" 2>/dev/null; then
   printf 'PASS  a short-declaration credential is advisory and the archive is created\n'
   pass=$((pass + 1))
 else
@@ -327,7 +327,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "backup with an overlong quoted credential still runs" 0 "$rc" "$out"
 assert_contains "an overlong quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
-if find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null | grep -q .; then
+if has_archive "$target" 2>/dev/null; then
   printf 'PASS  an overlong quoted credential is advisory and the archive is created\n'
   pass=$((pass + 1))
 else
@@ -380,7 +380,7 @@ printf 'backup-target=~/nase-backups\n' > "$repo/.local-paths"
 out=$(cd "$repo" && HOME="$home_dir" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup expands tilde target before archive" 0 "$rc" "$out"
-if find "$target" -name 'nase-backup-*.zip' -print -quit | grep -q .; then
+if has_archive "$target"; then
   printf 'PASS  tilde backup archive created under HOME\n'
   pass=$((pass + 1))
 else

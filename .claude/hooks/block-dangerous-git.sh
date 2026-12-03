@@ -112,17 +112,20 @@ scan_git_config_value() {
       ;;
   esac
 
-  if printf '%s' "$key" | grep -qi '^alias\.'; then
-    case "$value" in
-      '!'*)
-        alias_body="${value#!}"
-        ;;
-      *)
-        alias_body="git $value"
-        ;;
-    esac
-    scan_nested_command "$alias_body"
-  fi
+  # Match any line of the raw key, because BSD `tr` truncates `key_lc` at an invalid UTF-8 byte.
+  case "$key" in
+    [aA][lL][iI][aA][sS].*|*$'\n'[aA][lL][iI][aA][sS].*)
+      case "$value" in
+        '!'*)
+          alias_body="${value#!}"
+          ;;
+        *)
+          alias_body="git $value"
+          ;;
+      esac
+      scan_nested_command "$alias_body"
+      ;;
+  esac
 }
 
 scan_git_config_env_arg() {

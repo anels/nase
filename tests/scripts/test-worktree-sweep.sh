@@ -148,7 +148,8 @@ else
   report 1 "apply names why it skipped the moved worktree" "$(cat "$TMPDIR_TEST/apply.txt")"
 fi
 
-if g -C "$REPO" worktree list --porcelain | grep -q "worktree .*/merged$"; then
+if worktrees=$(g -C "$REPO" worktree list --porcelain) \
+  && grep -q "worktree .*/merged$" <<<"$worktrees"; then
   report 1 "git no longer lists the removed worktree"
 else
   report 0 "git no longer lists the removed worktree"

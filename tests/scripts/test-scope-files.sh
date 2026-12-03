@@ -147,7 +147,7 @@ rm "$UNI/unstaged-gone.txt"
 printf 'more\n' >> "$UNI/niño.txt"
 printf 'new\n' > "$UNI/ünt.txt"
 
-has_line() { printf '%s\n' "$1" | grep -qxF -- "$2"; }
+has_line() { grep -qxF -- "$2" <<<"$1"; }
 assert_scope_paths() {
   local desc="$1" args="$2" present="$3" absent="$4" out p
   out=$(cd "$UNI" && bash "$SCRIPT" "$args")

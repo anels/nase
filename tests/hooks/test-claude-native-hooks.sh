@@ -100,7 +100,7 @@ slack_allowed_tools="slack_create_canvas slack_update_canvas slack_send_message_
 slack_matcher=$(jq -r '[.hooks.PreToolUse[] | select(.hooks[].command | contains("slack-send-guard.sh")) | .matcher] | first // ""' "$settings")
 for t in $slack_write_tools; do
   full="mcp__plugin_slack_slack__$t"
-  if printf '%s' "$full" | grep -Eq "$slack_matcher"; then
+  if grep -Eq "$slack_matcher" <<<"$full"; then
     pass_msg "settings matcher covers $t"
   else
     fail_msg "settings matcher covers $t"
@@ -115,7 +115,7 @@ for t in $slack_write_tools; do
 done
 for t in $slack_allowed_tools; do
   full="mcp__plugin_slack_slack__$t"
-  if printf '%s' "$full" | grep -Eq "$slack_matcher"; then
+  if grep -Eq "$slack_matcher" <<<"$full"; then
     fail_msg "settings matcher leaves $t alone"
   else
     pass_msg "settings matcher leaves $t alone"
@@ -127,7 +127,7 @@ done
 
 for hook in post-edit-shellcheck.sh post-edit-ruff.sh; do
   post_matcher=$(jq -r --arg h "$hook" '[.hooks.PostToolUse[] | select(.hooks[].command | contains($h)) | .matcher] | first // ""' "$settings")
-  if printf 'MultiEdit' | grep -Eq "^($post_matcher)$"; then
+  if grep -Eq "^($post_matcher)$" <<<'MultiEdit'; then
     pass_msg "PostToolUse $hook matches MultiEdit"
   else
     fail_msg "PostToolUse $hook matches MultiEdit (matcher '$post_matcher')"
