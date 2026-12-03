@@ -22,6 +22,11 @@ check() {
   fi
 }
 
+blank_before_beta() {
+  local context
+  context=$(grep -B1 '^## Beta' "$1") && [[ -z "${context%%$'\n'*}" ]]
+}
+
 KB="$FIXTURE/kb.md"
 cat > "$KB" <<'EOF'
 # Title
@@ -74,10 +79,10 @@ check "append-under lands after the section end" "$(awk '/child body/{c=NR} /app
 
 printf 'new child\n' > "$FIXTURE/child.md"
 python3 "$SCRIPT" replace "$KB" "Alpha child" --content-file "$FIXTURE/child.md" --out "$FIXTURE/out3.md"
-check "replace keeps the blank line before the next heading" "$(grep -B1 '^## Beta' "$FIXTURE/out3.md" | head -1 | grep -qx '' && echo 1 || echo 0)" "$(cat "$FIXTURE/out3.md")"
+check "replace keeps the blank line before the next heading" "$(blank_before_beta "$FIXTURE/out3.md" && echo 1 || echo 0)" "$(cat "$FIXTURE/out3.md")"
 
 python3 "$SCRIPT" append-under "$KB" "Alpha" --content-file "$FIXTURE/add.md" --out "$FIXTURE/out2.md"
-check "append-under keeps the blank line before the next heading" "$(grep -B1 '^## Beta' "$FIXTURE/out2.md" | head -1 | grep -qx '' && echo 1 || echo 0)"
+check "append-under keeps the blank line before the next heading" "$(blank_before_beta "$FIXTURE/out2.md" && echo 1 || echo 0)"
 
 CRLF="$FIXTURE/crlf.md"
 printf '# T\r\n\r\n## A\r\nkeep\fmid\r\n\r\n## B\r\nb body\r\n' > "$CRLF"

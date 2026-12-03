@@ -90,7 +90,7 @@ assert_section_contains() {
     fail "$name (section '$heading' not found in $file)"
     return
   fi
-  if printf '%s\n' "$body" | grep -Fq -- "$pattern"; then
+  if grep -Fq -- "$pattern" <<<"$body"; then
     pass "$name"
   else
     fail "$name"
@@ -200,7 +200,7 @@ print(sorted(mod.domain_map_targets(pathlib.Path("."))))
 PY
 
 hygiene_out=$(cd "$tmpdir" && HYGIENE_ABS="$ROOT/$HYGIENE" python3 probe.py 2>/dev/null || true)
-if printf '%s' "$hygiene_out" | grep -Fq "workspace/kb/projects/gone.md"; then
+if grep -Fq "workspace/kb/projects/gone.md" <<<"$hygiene_out"; then
   pass "kb-hygiene-scan domain_map_targets ignores the trailing retired field"
 else
   fail "kb-hygiene-scan domain_map_targets mis-parsed a retired entry: $hygiene_out"

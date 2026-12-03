@@ -489,7 +489,7 @@ cp "$FIXTURE/workspace/config.md" "$TMPDIR_TEST/config.valid"
 collect_error() {
   local bundle="$1" needle="$2" err
   err=$(collect_bundle "$bundle" 2>&1 >/dev/null) && return 1
-  printf '%s\n' "$err" | grep -Fq -- "$needle"
+  grep -Fq -- "$needle" <<<"$err"
 }
 printf 'github_org: example\ngithub_org: other\nwork_gh_account: alice\n' > "$FIXTURE/workspace/config.md"
 assert_cmd "conflicting github_org fails closed and names the key" collect_error "$TMPDIR_TEST/conflicting-org" "config key github_org is ambiguous: conflicting-values"

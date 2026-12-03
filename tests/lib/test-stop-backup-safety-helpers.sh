@@ -139,6 +139,11 @@ SH
 chmod +x "$fakebin/zip"
 install_7z_shim "$fakebin"
 
+has_archive() {
+  local found
+  found=$(find "$1" -name 'nase-backup-*.zip' -print -quit) && [[ -n "$found" ]]
+}
+
 count_archives() {
   ls -1 "$1"/nase-backup-*.zip 2>/dev/null | wc -l | tr -d ' '
 }

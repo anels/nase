@@ -145,7 +145,8 @@ else
 fi
 jq '(.hooks.PostToolUse[] | select(.matcher == "Read|Grep|Glob|Bash|PowerShell")).matcher = "Read|Grep|Glob|Bash"' \
   "$SETTINGS" >"$SCRATCH/bash_only.json"
-if bash_only_matchers "$SCRATCH/bash_only.json" | grep -qF 'PostToolUse [Read|Grep|Glob|Bash]'; then
+if one_sided=$(bash_only_matchers "$SCRATCH/bash_only.json") \
+  && grep -qF 'PostToolUse [Read|Grep|Glob|Bash]' <<<"$one_sided"; then
   pass "mutation probe: a Bash matcher without PowerShell is reported"
 else
   fail "mutation probe: a Bash matcher without PowerShell was not reported"
@@ -153,14 +154,14 @@ fi
 
 # Mutation probes: break a matcher in a scratch copy and require the table to notice.
 mutate_probe() {
-  local name="$1" filter="$2" needle="$3" copy
+  local name="$1" filter="$2" needle="$3" copy table_out
   copy="$SCRATCH/$(printf '%s' "$name" | tr -c 'A-Za-z0-9' '_').json"
   jq "$filter" "$SETTINGS" >"$copy"
   if cmp -s "$SETTINGS" "$copy"; then
     fail "mutation probe '$name' did not change settings.json"
     return
   fi
-  if check_table "$copy" | grep -qF "$needle"; then
+  if table_out=$(check_table "$copy") && grep -qF "$needle" <<<"$table_out"; then
     pass "mutation probe: $name is detected"
   else
     fail "mutation probe: $name was not detected"

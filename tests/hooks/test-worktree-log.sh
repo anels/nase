@@ -46,7 +46,7 @@ else
 fi
 
 log=$(cat "$repo/workspace/logs/$today.md")
-if printf '%s\n' "$log" | grep -Eq '^- [0-9]{2}:[0-9]{2} \| worktree: removed `/tmp/nase-worktree`$'; then
+if grep -Eq '^- [0-9]{2}:[0-9]{2} \| worktree: removed `/tmp/nase-worktree`$' <<<"$log"; then
   pass_msg "worktree hook writes canonical daily-log entry"
 else
   fail_msg "worktree hook writes canonical daily-log entry"
