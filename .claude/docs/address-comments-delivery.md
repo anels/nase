@@ -48,6 +48,14 @@ If the last command lists any merge commit, a plain rebase would flatten them. S
 
 If `git -C {worktree_path} merge-base --is-ancestor origin/{baseRefName} HEAD` succeeds, the branch already contains the latest base. Set `rebased=false`, record the current `HEAD` as `rebase_sha`, and continue. No force-push is needed.
 
+Before the rebase, check whether the PR is stacked on a parent PR that was already merged:
+
+```bash
+git -C {worktree_path} cherry -v origin/{baseRefName} HEAD
+```
+
+Parent commits marked `-` already exist on the base by patch (the parent was amended or rebased), so a plain rebase drops them cleanly. Parent commits marked `+` mean the parent was squash-merged and the base holds no equivalent commits. A plain rebase would replay them and conflict in every file the squash touched, so run `git -C {worktree_path} rebase --onto origin/{baseRefName} {parent_tip}` instead. `{parent_tip}` is the last commit of the parent PR on this branch. Find it with `gh pr view {parent_pr} --json commits` or `git -C {worktree_path} log --oneline origin/{baseRefName}..origin/{pr_branch}`. The PR's own commits also show `+`, so identify the parent's commits before using `--onto`. Name the dropped parent commits in the Phase 8 force-push warning.
+
 Otherwise run:
 
 ```bash
@@ -134,7 +142,7 @@ Phase 7 then runs the repo's configured gates on the whole diff. Do not wait for
 
 Follow `.claude/docs/voice-profile-routing.md` with `surface=github-review-reply`. Draft a direct reply: clear reason, technical context if needed, no defensive tone.
 
-The `github-review-reply` row there owns the bot/AI no-courtesy-opener rule. Read the thread's `comments[].authorIsBot` from the dossier rather than judging the login by eye; `is_bot_login` in `.claude/scripts/pr-github-helper.py` owns that verdict and already covers the suffix-less AI reviewers.
+The `github-review-reply` row there owns the bot/AI no-courtesy-opener rule. Read the thread's `comments[].authorIsBot` from the dossier rather than judging the login by eye; `is_bot_login` in `.claude/scripts/pr-github-helper.py` owns that verdict. It covers a suffix-less org review bot only when that login is in `NASE_BOT_LOGINS`, so a `false` on a thread of automated findings means the variable is missing an entry.
 
 Example: "The current approach handles X because [reason]. Changing to Y would [specific downside]."
 
@@ -295,7 +303,7 @@ For each thread, compose the reply body based on its category:
 
 **Bulk throttle**: apply the shared throttle rule from `.claude/docs/github-queries.md → Resolve Review Threads → Shared throttle rule` whenever the total number of threads to reply to exceeds 30.
 
-Re-query `reviewThreads` live immediately before building the payload. A thread that became resolved, or gained a comment after the Phase 2 dossier, drops out of the payload and is reported to the user as changed.
+Re-query `reviewThreads` live immediately before building the payload. A thread that became resolved, or gained a comment after the Phase 2 dossier, drops out of the payload and is reported to the user as changed. A thread that is `isResolved: true` in this live read and that this run did not resolve was resolved by the reviewer. It gets no reply. Report it as resolved by the reviewer, and do not count it in `Resolved:`.
 
 Before making any GitHub reply or resolve API call, show the concrete per-thread payload:
 
@@ -360,7 +368,7 @@ Follow `.claude/docs/lessons-format.md -> Writing a lesson from a run`. A run wi
 ## Phase 11: Cleanup and Report
 
 For a worktree, follow `.claude/docs/worktree-pattern.md -> Cleanup` and consume the
-return code per its *Return codes* section. Then print:
+return code per its *Return codes* section. Reviewer bots resolve threads and open new ones after every push, so recount from live state before the report: after the last push, re-run `python3 .claude/scripts/pr-github-helper.py comment-dossiers "{pr_url}" --local-repo "{repo_path}"` once and read `threads[]` from its output. Do not write it over the Phase 2 dossier file. Do not pass `--unresolved-only`, because the recount needs resolved threads too. Count threads with `isResolved: false` as `Live unresolved`, and threads with `isResolved: true` that this run did not resolve as `Resolved by reviewer`. Then print:
 
 ```
 PR comments addressed ✓
@@ -369,7 +377,9 @@ PR comments addressed ✓
   Accepted:        {N} threads (code changed)
   Declined:        {N} threads (replied with reasoning)
   Replies:         {N} threads
-  Resolved:        {total_resolved} / {total_threads}
+  Resolved:        {total_resolved} / {total_threads}   # resolved by us
+  Live unresolved: {N} threads, read after the last push   # list the new ones when above the planned count
+  Resolved by reviewer: {N} threads   # omit when 0
   Build/test:      passed (iteration {N})
   Rebase:          {rebased onto origin/{baseRefName}, force-pushed with lease | already up to date | skipped: reason}
   Required checks: {N} fixed (local re-run passed), {M} blocked or flaky: {names}   # omit when none failed

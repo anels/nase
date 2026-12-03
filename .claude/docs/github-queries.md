@@ -104,24 +104,21 @@ python3 .claude/scripts/external-write-action.py execute --manifest "$MANIFEST" 
 
 The reply body only exists correctly if GitHub stored what you wrote, so confirm at the consumer boundary before reporting the thread as answered or resolving it.
 
-Run this as its own call and write the comment id and the reply paths (`{reply_dir}`, `{reply_file}`) as literals. The CLI guard denies a `gh` command that takes an argument from a variable captured out of `execute`, and shell variables from the reply call do not survive into this one anyway.
+Run it as two separate calls and write the comment id and the reply paths (`{reply_dir}`, `{reply_file}`) as literals. The CLI guard denies a `gh` command that takes an argument from a variable captured out of `execute`, and shell variables from the reply call do not survive into this one anyway. It also cannot parse a block that mixes `$(mktemp ...)`, a pipe and `$(cat ...)` with a `gh` call ("could not safely parse"), so keep the `gh` call plain. Do not loop over thread ids with a word-split variable in zsh. Run one thread per call.
+
+Call 1 stores the posted body in the private reply dir (see external-mutation-policy.md -> Private payload directory):
 
 ```bash
-# Private 0700 payload dir - see external-mutation-policy.md -> Private payload directory.
-POSTED_DIR=$(mktemp -d "${TMPDIR:-/tmp}/pr-reply-posted-XXXXXXXX")
-POSTED_FILE="$POSTED_DIR/posted.md"
-gh api "repos/{owner}/{repo}/pulls/comments/{new_id}" -X GET --jq .body | tr -d '\r' > "$POSTED_FILE"
-if [[ "$(cat "$POSTED_FILE")" == "$(tr -d '\r' < "{reply_file}")" ]]; then
-  printf 'reply %s verified\n' "{new_id}"
-  rm -rf "{reply_dir}" "$POSTED_DIR"
-else
-  diff "{reply_file}" "$POSTED_FILE" || true
-  printf 'POSTED BODY MISMATCH for comment %s - inspect before resolving\n' "{new_id}"
-fi
-# Clean up only after the comparison passes. On a mismatch keep both dirs for the PATCH below.
+gh api "repos/{owner}/{repo}/pulls/comments/{new_id}" -X GET --jq .body > "{reply_dir}/posted.md"
 ```
 
-`$(cat …)` strips trailing newlines on both sides and `tr -d '\r'` absorbs line-ending normalization, so this compares content only and does not fire on cosmetic differences. On mismatch, report the comment ID and the diff, do not resolve the thread, and fix the body with a gated `--method PATCH` on `repos/{owner}/{repo}/pulls/comments/{new_id}` using the same `--input` payload shape.
+Call 2 compares the two files. It does not use `diff`, because `--jq .body` and the reply file differ by a trailing newline and `diff` reports that as a mismatch:
+
+```bash
+python3 -I -c 'import sys; a, b = (open(p, encoding="utf-8").read().replace("\r", "").rstrip() for p in sys.argv[1:3]); print("verified" if a == b else "POSTED BODY MISMATCH"); sys.exit(a != b)' "{reply_file}" "{reply_dir}/posted.md"
+```
+
+On `verified`, remove `{reply_dir}`. On a mismatch, keep it, report the comment ID and the `diff` of the two files (ignore a lone trailing-newline difference), do not resolve the thread, and fix the body with a gated `--method PATCH` on `repos/{owner}/{repo}/pulls/comments/{new_id}` using the same `--input` payload shape.
 
 ### Never use `-f body=@FILE`
 
@@ -132,7 +129,7 @@ fi
 Notes:
 - `databaseId` is the integer from `reviewThreads.nodes[].comments.nodes[0].databaseId` - **not** the GraphQL opaque `id`, which is only for `resolveReviewThread`.
 - The same `--input` payload shape applies to any `gh api` write whose body is prose: PR review submissions, issue comments, comment edits.
-- Do not `trap ... EXIT` on these files. Prepare, execute, and read-back run in separate shells, so an EXIT trap deletes the payload before `execute` re-hashes it and the action fails on payload drift. Clean up the payload files after `execute` and the read-back return, with `rm -rf "$REPLY_DIR" "$POSTED_DIR"`.
+- Do not `trap ... EXIT` on these files. Prepare, execute, and read-back run in separate shells, so an EXIT trap deletes the payload before `execute` re-hashes it and the action fails on payload drift. Clean up the payload files after `execute` and the read-back return, with `rm -rf "{reply_dir}"`.
 
 ---
 

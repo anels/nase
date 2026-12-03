@@ -44,7 +44,7 @@ The first bundle line is machine-readable `fsd-artifact` JSON. It records:
 
 ## Candidate Tree
 
-The helper creates a temporary `GIT_INDEX_FILE`, runs `read-tree HEAD`, `git add -A -- .` only against that temporary index, then `git write-tree`. It never changes the real index. The resulting tree captures tracked, unstaged, untracked, deleted, renamed, and mode-changed paths while respecting ignored files.
+The helper creates a temporary `GIT_INDEX_FILE`, runs `read-tree HEAD`, `git add -A -- .` only against that temporary index, then `git write-tree`. It never changes the real index. The resulting tree captures tracked, unstaged, untracked, deleted, renamed, and mode-changed paths while respecting ignored files. A path that `.gitignore` matches and that is staged only with `git add -f` is therefore not in the candidate tree. Confirm each such path with `git ls-tree -r <candidate_tree_oid> -- <path>`, using the `candidate_tree_oid` value from the bundle identity, before the review round.
 
 All stat, name-status, changed-line, sample, and full-diff sections compare `base_oid` directly with `candidate_tree_oid`. Rename samples use the actual source and destination paths unless a path itself resembles a credential assignment, in which case the rendered path is replaced by a stable redaction marker and recorded as an evidence gap. Binary patches are represented only by redacted-safe path, mode, Git object OID, and byte size. Text diff projections are capped at 64 KiB, full diffs at 128 KiB of changed blob content, and the entire bundle at 512 KiB. Staging or committing the same content therefore preserves the reviewed identity.
 

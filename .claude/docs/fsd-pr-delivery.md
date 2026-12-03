@@ -131,7 +131,7 @@ Runs only when `open_pr = true` and Phase 8 returned a `pr_url`. "Ready for revi
 
 **1. Build the ledger.** Run the Success-Criteria Ledger and `closure_state` derivation from `fsd-closeout.md -> Phase 10` now, after Phase 8.5 produced its evidence. A wave agent already returned `closure_state`; use that value and skip this step.
 
-**2. Test the conditions.** Test Closed, Verified, and Unblocked first, all three even after one fails, so the report names every local blocker. When any of them is unmet, skip the CI check, because it would only add a wait, and report `CI not checked`.
+**2. Test the conditions.** First read the PR's live state, because someone can merge, close or mark it ready while this run works: `gh pr view {pr_number} -R {repo_owner}/{repo_name} --json state,isDraft,headRefOid`. `state` of `MERGED` or `CLOSED` stops here with `ready_state = {state}` and no mutation, whatever the conditions below would say. An open PR that is already ready (`isDraft=false`) continues, and step 3 decides its `ready_state`. Then test Closed, Verified, and Unblocked first, all three even after one fails, so the report names every local blocker. When any of them is unmet, skip the CI check, because it would only add a wait, and report `CI not checked`.
 
 | Condition | Met when |
 |---|---|
@@ -162,7 +162,7 @@ Check the buckets in this order:
 
 **3. Decide.** Any unmet condition means no mutation: set `ready_state = draft - {every unmet reason}` and stop. A PR already ready at Phase 8 with all four met is `ready_state = ready`; stop. A PR already ready with a condition unmet keeps Phase 8's re-draft offer and gets `ready_state = ready - unverified ({every unmet reason})`; stop. A PR the user re-drafted at Phase 8 stays draft: `ready_state = draft - re-drafted by user`; stop.
 
-**4. Mark ready.** All four are met, so ask the policy with `python3 .claude/scripts/autonomy-policy.py --class pr-mark-ready`. On `auto`, show the manifest below, run it without a question, and append the audit entry with `python3 .claude/scripts/daily-log-append.py autonomy "pr-mark-ready {repo_owner}/{repo_name}#{pr_number} {manifest}"`. On any other value, gate it first:
+**4. Mark ready.** All four are met. Read `state,isDraft` once more with step 2's `gh pr view` command, because the CI watch can take ten minutes. `MERGED` or `CLOSED` sets `ready_state = {state}` and runs no mutation. `isDraft=false` sets `ready_state = ready` and runs no mutation, because all four conditions are met. Only a draft that is still open continues. Then ask the policy with `python3 .claude/scripts/autonomy-policy.py --class pr-mark-ready`. On `auto`, show the manifest below, run it without a question, and append the audit entry with `python3 .claude/scripts/daily-log-append.py autonomy "pr-mark-ready {repo_owner}/{repo_name}#{pr_number} {manifest}"`. On any other value, gate it first:
 
 ```
 question: "Mark this PR ready for review?"

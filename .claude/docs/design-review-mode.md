@@ -70,6 +70,8 @@ Run in parallel:
 
   Build the list from the claims the design would collapse without: whatever the latest grill recorded as its grounded premise, plus anything a Success Criterion, Risk mitigation, or scope decision cites as *currently true*. Re-run the same query or command that established each one, and compare against the recorded value rather than re-deriving a fresh conclusion. Two failure modes matter: a premise that flipped (the design is now built on something false) and a premise that can no longer be checked (the command errors, the resource is gone, access was lost) - the second is not a pass. A flipped or uncheckable premise is a **Staleness** issue in Step 4, and if the design's core approach rests on it, that is a `Superseded` verdict rather than `Needs Revision`. Preconditions confirmed unchanged get one line in the report with the value and the timestamp, so the next review can diff against it instead of re-deriving.
 
+  For a premise attributed to a person, re-open the source thread and quote it. The doc's paraphrase is not evidence. Score each Success Criterion from the `### Success Criteria` text, not from a Lifecycle row that restates it.
+
 ## Step 2.5: Walk the Unresolved Human-Input Items
 
 Step 1b covers `## Human Input Required`, which only Auto Mode writes. Most docs carry their unresolved decisions somewhere else - `## Open Questions`, the latest grill's `### Open after grill`, leftover `[NEEDS CLARIFICATION: …]` markers - and those have historically been read, scored, and written back without ever being put to the user. A question that has sat in a doc through three reviews is not "tracked", it is stuck; the point of this step is that a review either resolves an open item or says out loud why it cannot be resolved yet.
