@@ -142,7 +142,7 @@ Phase 7 then runs the repo's configured gates on the whole diff. Do not wait for
 
 Follow `.claude/docs/voice-profile-routing.md` with `surface=github-review-reply`. Draft a direct reply: clear reason, technical context if needed, no defensive tone.
 
-The `github-review-reply` row there owns the bot/AI no-courtesy-opener rule. Read the thread's `comments[].authorIsBot` from the dossier rather than judging the login by eye; `is_bot_login` in `.claude/scripts/pr-github-helper.py` owns that verdict and already covers the suffix-less AI reviewers.
+The `github-review-reply` row there owns the bot/AI no-courtesy-opener rule. Read the thread's `comments[].authorIsBot` from the dossier rather than judging the login by eye; `is_bot_login` in `.claude/scripts/pr-github-helper.py` owns that verdict. It covers a suffix-less org review bot only when that login is in `NASE_BOT_LOGINS`, so a `false` on a thread of automated findings means the variable is missing an entry.
 
 Example: "The current approach handles X because [reason]. Changing to Y would [specific downside]."
 

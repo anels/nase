@@ -66,7 +66,7 @@ Pick `next_step` from `ready_state`:
 - `ready`: `request reviewers with /nase:request-review {pr_url}`.
 - `draft - {reasons}`: `clear {reasons}, then run /nase:prep-merge {pr_url} or mark it ready yourself`. Print every unmet condition from Phase 8.6, not only the first.
 - `ready - unverified ({reasons})`: `the PR is already ready for review but {reasons} - re-draft it or clear them before asking for review`.
-- `MERGED` or `CLOSED`: `the PR was {state} while this run worked - report who changed it and skip the review request`.
+- `MERGED` or `CLOSED`: `the PR was {state} while this run worked - report that state and skip the review request`.
 - `n/a`: `open a PR, run the Verification matrix, then mark it ready`.
 
 If Phase 8.5 produced no rows (pure docs / comments change), omit the entire "Verification matrix" block.
