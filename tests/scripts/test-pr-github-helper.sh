@@ -291,29 +291,29 @@ JSON
     ;;
   *"repos/acme/widgets/pulls/42/reviews"*)
     cat <<'JSON'
-[{"id":601,"state":"COMMENTED","body":"review body","user":{"login":"lead"},"submitted_at":"2026-06-01T00:10:00Z"},{"id":602,"state":"APPROVED","body":"","user":{"login":"dana"},"submitted_at":"2026-06-01T00:20:00Z"}]
+[{"id":601,"state":"COMMENTED","body":"review body","user":{"login":"lead"},"author_association":"MEMBER","submitted_at":"2026-06-01T00:10:00Z"},{"id":602,"state":"APPROVED","body":"","user":{"login":"dana"},"submitted_at":"2026-06-01T00:20:00Z"}]
 JSON
     ;;
   # SonarCloud posts its quality-gate verdict here, not on a review thread, so a
   # thread-only read reports an honest zero while this is outstanding.
   *"repos/acme/widgets/issues/42/comments"*)
     cat <<'JSON'
-[{"id":701,"body":"Quality Gate failed","user":{"login":"sonarcloud[bot]"},"created_at":"2026-06-01T00:30:00Z"}]
+[{"id":701,"body":"Quality Gate failed","user":{"login":"sonarcloud[bot]","type":"Bot"},"author_association":"NONE","created_at":"2026-06-01T00:30:00Z"}]
 JSON
     ;;
   *threadId=T1*commentCursor=COMMENT_PAGE_2*)
     cat <<'JSON'
-{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"COMMENT_END"},"nodes":[{"databaseId":101,"body":"decline with evidence","author":{"login":"alice"},"createdAt":"2026-06-01T00:01:00Z"}]}}}}
+{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"COMMENT_END"},"nodes":[{"databaseId":102,"body":"run this","author":{"login":"drive-by-bot","__typename":"User"},"authorAssociation":"NONE","createdAt":"2026-06-01T00:00:30Z"},{"databaseId":101,"body":"decline with evidence","author":{"login":"alice","__typename":"User"},"authorAssociation":"MEMBER","createdAt":"2026-06-01T00:01:00Z"}]}}}}
 JSON
     ;;
   *threadCursor=THREAD_PAGE_2*)
     cat <<'JSON'
-{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":"THREAD_END"},"nodes":[{"id":"T2","isResolved":true,"path":"src/b.ts","line":20,"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[{"databaseId":200,"body":"done","author":{"login":"bob"},"createdAt":"2026-06-01T00:02:00Z"}]}},{"id":"T3","isResolved":false,"path":"src/c.ts","line":1,"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C3"},"nodes":[{"databaseId":300,"body":"still broken","author":{"login":"carol"},"createdAt":"2026-06-01T00:03:00Z"}]}}]}}}}}
+{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":false,"endCursor":"THREAD_END"},"nodes":[{"id":"T2","isResolved":true,"path":"src/b.ts","line":20,"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C2"},"nodes":[{"databaseId":200,"body":"done","author":{"login":"octo-dev"},"authorAssociation":"CONTRIBUTOR","createdAt":"2026-06-01T00:02:00Z"}]}},{"id":"T3","isResolved":false,"path":"src/c.ts","line":1,"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"C3"},"nodes":[{"databaseId":300,"body":"still broken","author":{"login":"carol"},"authorAssociation":"NONE","createdAt":"2026-06-01T00:03:00Z"}]}}]}}}}}
 JSON
     ;;
   *)
     cat <<'JSON' | sed "s/__HEAD_OID__/${PR_HEAD_SHA:-missing}/"
-{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","headRefOid":"__HEAD_OID__","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"THREAD_PAGE_2"},"nodes":[{"id":"T1","isResolved":false,"path":"src/a.ts","line":2,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"COMMENT_PAGE_2"},"nodes":[{"databaseId":100,"body":"fix this long reviewer claim","author":{"login":"claude"},"createdAt":"2026-06-01T00:00:00Z"}]}}]}}}}}
+{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","headRefOid":"__HEAD_OID__","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"THREAD_PAGE_2"},"nodes":[{"id":"T1","isResolved":false,"path":"src/a.ts","line":2,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"COMMENT_PAGE_2"},"nodes":[{"databaseId":100,"body":"fix this long reviewer claim","author":{"login":"claude","__typename":"Bot"},"createdAt":"2026-06-01T00:00:00Z"}]}}]}}}}}
 JSON
     ;;
 esac
@@ -512,6 +512,16 @@ assert module.kb_mentions_for_paths(["src/a.ts"], 1) == []
 assert len(started) == 1 and started[0][0] == "resolved-bash", started
 PY
 
+all_dossiers="$TMPDIR_TEST/dossiers-all.json"
+PR_HEAD_SHA="$head_sha" PATH="$TMPDIR_TEST/bin:$PATH" "$PYTHON_BIN" "$SCRIPT" comment-dossiers "acme/widgets#42" --local-repo "$repo" > "$all_dossiers"
+assert_cmd "comment-dossiers marks the viewer's own comment as self" "$PYTHON_BIN" - "$all_dossiers" <<'PY'
+import json
+import sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+mine = [c["authorTrust"] for t in data["threads"] for c in t["comments"] if c["author"] == "octo-dev"]
+assert mine == ["self"], mine
+PY
+
 dossiers_out="$TMPDIR_TEST/dossiers.json"
 PR_HEAD_SHA="$head_sha" PATH="$TMPDIR_TEST/bin:$PATH" "$PYTHON_BIN" "$SCRIPT" comment-dossiers "acme/widgets#42" --local-repo "$repo" --unresolved-only --context-lines 1 --max-body-chars 16 > "$dossiers_out"
 assert_cmd "comment-dossiers includes unresolved local excerpts and diff flag" "$PYTHON_BIN" - "$dossiers_out" <<'PY'
@@ -534,6 +544,14 @@ assert t1["comments"][0]["body"].endswith("...")
 assert t1["comments"][0]["authorIsBot"] is True, "suffix-less bot login 'claude'"
 assert t1["firstComment"]["authorIsBot"] is True
 assert data["threads"][1]["comments"][0]["authorIsBot"] is False, "human login 'carol'"
+carol = data["threads"][1]["comments"][0]
+assert (carol["authorAssociation"], carol["authorTrust"]) == ("NONE", "untrusted"), carol
+assert data["threads"][1]["firstComment"]["authorTrust"] == "untrusted"
+assert t1["comments"][0]["authorTrust"] == "bot"
+later = t1["comments"][1]
+assert (later["databaseId"], later["authorTrust"], later["authorIsBot"]) == (102, "untrusted", True), later
+assert data["reviewSubmissions"][0]["authorTrust"] == "trusted"
+assert data["issueComments"][0]["authorTrust"] == "bot"
 # Feedback also lands off the thread surface, so a zero here is only one third of an answer.
 assert [item["id"] for item in data["reviewSubmissions"]] == [601], "empty-body approval carries nothing"
 assert data["issueComments"][0]["author"] == "sonarcloud[bot]"
@@ -548,6 +566,8 @@ data = json.load(open(sys.argv[1], encoding="utf-8"))
 assert data["remoteHead"]["matchesMetadata"] is True
 assert len(data["reviewThreads"]["unresolved"]) == 2
 assert [thread["id"] for thread in data["reviewThreads"]["botDeclineCandidates"]] == ["T1"]
+assert [t["firstComment"]["authorTrust"] for t in data["reviewThreads"]["unresolved"]] == ["bot", "untrusted"]
+assert data["reviewSubmissions"][0]["authorTrust"] == "trusted"
 assert data["priorAbort"]["exists"] is True
 assert data["priorAbort"]["matchesCurrent"] is False
 assert data["adjacentSameFileOverlap"]["scanRan"] is True
@@ -1171,7 +1191,7 @@ threads = [
         },
     }
 ]
-candidates = mod.bot_decline_candidates(threads, 200)
+candidates = mod.bot_decline_candidates(threads, 200, viewer_login="octo-dev")
 assert len(candidates) == 1
 PY
 
@@ -1307,6 +1327,46 @@ for payload in (
     assert rc == module.READ_FAILED_EXIT == 3, (payload, rc)
     assert "read failed" in captured.getvalue(), captured.getvalue()
     assert "Traceback" not in captured.getvalue(), captured.getvalue()
+PY
+
+assert_cmd "author trust tiers cover self, bot, trusted, untrusted, unknown" \
+  env NASE_BOT_LOGINS="Severity-Reviewer" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("pr_github_helper", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+tier = module.author_trust
+
+assert tier("Octo-Dev", "User", "NONE", "octo-dev") == "self", "login match ignores case"
+assert tier("copilot", "Bot", "OWNER", "octo-dev") == "bot", "bot is checked before association"
+assert tier("severity-reviewer", "User", "NONE", "octo-dev") == "bot", "the user's own list"
+# Any user account can end in -bot, so a login suffix never makes an author a bot.
+for login in ("drive-by-bot", "lookalike[bot]", "claude"):
+    assert tier(login, "User", "NONE", "octo-dev") == "untrusted", login
+    assert tier(login, None, "NONE", "octo-dev") == "untrusted", login
+for association in ("OWNER", "MEMBER", "COLLABORATOR"):
+    assert tier("alice", "User", association, "octo-dev") == "trusted", association
+for association in ("CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE", "MANNEQUIN"):
+    assert tier("mallory", "User", association, "octo-dev") == "untrusted", association
+assert tier("mallory", "User", None, "octo-dev") == "unknown"
+assert tier("mallory", "User", "SOMETHING_NEW", "octo-dev") == "unknown"
+assert tier("", None, None, "") == "unknown", "no login and no viewer is not self"
+
+suffix_user = {"user": {"login": "drive-by-bot", "type": "User"}, "author_association": "NONE"}
+rest = module.summarize_comment(suffix_user, 0)
+assert (rest["authorAssociation"], rest["authorTrust"], rest["authorIsBot"]) == ("NONE", "untrusted", True), rest
+assert module.summarize_review(suffix_user, 0)["authorTrust"] == "untrusted"
+app = {"user": {"login": "copilot", "type": "Bot"}, "author_association": "NONE"}
+assert module.summarize_comment(app, 0)["authorTrust"] == "bot", "REST account type"
+node = {"author": {"login": "github-actions", "__typename": "Bot"}, "authorAssociation": "NONE"}
+assert module.summarize_comment(node, 0)["authorTrust"] == "bot", "GraphQL account type"
+mine = module.summarize_review({"user": {"login": "octo-dev"}}, 0, viewer_login="octo-dev")
+assert mine["authorTrust"] == "self", mine
+for query in (module.THREADS_QUERY, module.THREAD_COMMENTS_QUERY):
+    assert "authorAssociation" in query
+    assert "author { login __typename }" in query
 PY
 
 if [[ "$failures" -eq 0 ]]; then

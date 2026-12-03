@@ -118,7 +118,8 @@ query($owner: String!, $repo: String!, $number: Int!, $threadCursor: String) {
               id
               databaseId
               body
-              author { login }
+              author { login __typename }
+              authorAssociation
               createdAt
             }
           }
@@ -142,7 +143,8 @@ query($threadId: ID!, $commentCursor: String) {
           id
           databaseId
           body
-          author { login }
+          author { login __typename }
+          authorAssociation
           createdAt
         }
       }
@@ -438,7 +440,49 @@ def first_value(value: dict[str, Any], *keys: str) -> Any:
     return None
 
 
-def summarize_comment(value: dict[str, Any], max_body_chars: int) -> dict[str, Any]:
+TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
+UNTRUSTED_ASSOCIATIONS = frozenset(
+    {"CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE", "MANNEQUIN"}
+)
+
+
+def author_trust(
+    login: str, account_type: str | None, association: str | None, viewer_login: str
+) -> str:
+    """`self`, `bot`, `trusted`, `untrusted`, or `unknown`, checked in that order.
+
+    The tier only adds a confirmation in the caller, so a private org member that
+    GitHub reports as `NONE` costs one question and loses nothing. Unlike
+    `is_bot_login`, a login suffix proves nothing here: any user can end in `-bot`.
+    """
+    if login and login.lower() == viewer_login.lower():
+        return "self"
+    if account_type == "Bot" or login.lower() in EXTRA_BOT_LOGINS:
+        return "bot"
+    if association in TRUSTED_ASSOCIATIONS:
+        return "trusted"
+    if association in UNTRUSTED_ASSOCIATIONS:
+        return "untrusted"
+    # Also an association this list does not know, which must not read as trusted.
+    return "unknown"
+
+
+def author_trust_fields(
+    value: dict[str, Any], author: str | None, viewer_login: str
+) -> dict[str, Any]:
+    account_type = login_from(value, "author.__typename", "user.type")
+    association = first_value(value, "authorAssociation", "author_association")
+    return {
+        "authorAssociation": association,
+        "authorTrust": author_trust(
+            author or "", account_type, association, viewer_login
+        ),
+    }
+
+
+def summarize_comment(
+    value: dict[str, Any], max_body_chars: int, *, viewer_login: str = ""
+) -> dict[str, Any]:
     author = login_from(value, "author.login", "user.login")
     return {
         "id": value.get("id"),
@@ -447,6 +491,7 @@ def summarize_comment(value: dict[str, Any], max_body_chars: int) -> dict[str, A
         # Emitted so the reviewer-facing branches in address-comments Phase 6 and Phase 9b
         # read one verdict instead of re-deriving the bot set from the login text.
         "authorIsBot": is_bot_login(author),
+        **author_trust_fields(value, author, viewer_login),
         "createdAt": first_value(value, "createdAt", "created_at", "submitted_at"),
         "path": value.get("path"),
         "line": first_value(value, "line", "original_line", "originalLine"),
@@ -455,17 +500,23 @@ def summarize_comment(value: dict[str, Any], max_body_chars: int) -> dict[str, A
     }
 
 
-def summarize_review(value: dict[str, Any], max_body_chars: int) -> dict[str, Any]:
+def summarize_review(
+    value: dict[str, Any], max_body_chars: int, *, viewer_login: str = ""
+) -> dict[str, Any]:
+    author = login_from(value, "author.login", "user.login")
     return {
         "id": value.get("id"),
         "state": value.get("state"),
-        "author": login_from(value, "author.login", "user.login"),
+        "author": author,
+        **author_trust_fields(value, author, viewer_login),
         "submittedAt": first_value(value, "submittedAt", "submitted_at"),
         "body": trunc(value.get("body"), max_body_chars),
     }
 
 
-def summarize_thread(thread: dict[str, Any], max_body_chars: int) -> dict[str, Any]:
+def summarize_thread(
+    thread: dict[str, Any], max_body_chars: int, *, viewer_login: str = ""
+) -> dict[str, Any]:
     comments = comments_connection_nodes(thread)
     first = comments[0] if comments else {}
     last = comments[-1] if comments else {}
@@ -478,8 +529,16 @@ def summarize_thread(thread: dict[str, Any], max_body_chars: int) -> dict[str, A
         "diffSide": thread.get("diffSide"),
         "subjectType": thread.get("subjectType"),
         "commentCount": len(comments),
-        "firstComment": summarize_comment(first, max_body_chars) if first else None,
-        "lastComment": summarize_comment(last, max_body_chars) if last else None,
+        "firstComment": summarize_comment(
+            first, max_body_chars, viewer_login=viewer_login
+        )
+        if first
+        else None,
+        "lastComment": summarize_comment(
+            last, max_body_chars, viewer_login=viewer_login
+        )
+        if last
+        else None,
     }
 
 
@@ -704,6 +763,8 @@ def thread_dossier(
     context_lines: int,
     max_body_chars: int,
     head_verified: bool = True,
+    *,
+    viewer_login: str = "",
 ) -> dict[str, Any]:
     path = str(thread.get("path") or "")
     line_no = first_value(thread, "line", "originalLine")
@@ -717,9 +778,9 @@ def thread_dossier(
     diff = diff_for_file(repo, base_ref, head_ref, path) if path else ""
 
     return {
-        **summarize_thread(thread, max_body_chars),
+        **summarize_thread(thread, max_body_chars, viewer_login=viewer_login),
         "comments": [
-            summarize_comment(item, max_body_chars)
+            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
             for item in comments_connection_nodes(thread)
         ],
         "headRef": head_ref,
@@ -739,7 +800,9 @@ def thread_dossier(
     }
 
 
-def other_feedback_surfaces(pr: dict[str, Any], max_body_chars: int) -> dict[str, Any]:
+def other_feedback_surfaces(
+    pr: dict[str, Any], max_body_chars: int, *, viewer_login: str
+) -> dict[str, Any]:
     """The two PR feedback surfaces that are not inline review threads.
 
     Bots split across all three: SonarCloud posts its verdict as an issue comment and
@@ -755,11 +818,15 @@ def other_feedback_surfaces(pr: dict[str, Any], max_body_chars: int) -> dict[str
     )
     reviews = flatten_json_items(raw["reviews"])
     issue_comments = flatten_json_items(raw["issue_comments"])
-    submissions = [summarize_review(item, max_body_chars) for item in reviews]
+    submissions = [
+        summarize_review(item, max_body_chars, viewer_login=viewer_login)
+        for item in reviews
+    ]
     return {
         "reviewSubmissions": [item for item in submissions if item["body"]],
         "issueComments": [
-            summarize_comment(item, max_body_chars) for item in issue_comments
+            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
+            for item in issue_comments
         ],
     }
 
@@ -874,10 +941,14 @@ def review_context(
     )
     comments = flatten_json_items(raw["comments"])
     reviews = flatten_json_items(raw["reviews"])
-    submissions = [summarize_review(item, max_body_chars) for item in reviews]
+    viewer_login = raw["viewer"].strip()
+    submissions = [
+        summarize_review(item, max_body_chars, viewer_login=viewer_login)
+        for item in reviews
+    ]
     return {
         "pr": pr,
-        "viewerLogin": raw["viewer"].strip(),
+        "viewerLogin": viewer_login,
         "metadata": metadata,
         "isDraft": bool(metadata.get("isDraft")),
         # GitHub computes this lazily, so UNKNOWN is a real answer, not a guess.
@@ -888,14 +959,15 @@ def review_context(
         "changedFilesOmitted": max(0, file_count - len(paths)),
         "diffStat": render_diff_stat(metadata),
         "reviewComments": [
-            summarize_comment(item, max_body_chars) for item in comments
+            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
+            for item in comments
         ],
         # Same empty-body filter the other two callers get from
         # other_feedback_surfaces: a body-less APPROVED carries nothing a thread
         # does not already hold, and reading it as feedback inflates the count.
         "reviewSubmissions": [item for item in submissions if item["body"]],
         "issueComments": [
-            summarize_comment(item, max_body_chars)
+            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
             for item in flatten_json_items(raw["issue_comments"])
         ],
         "kbMentions": kb_mentions_for_paths(paths, max_kb_paths),
@@ -1061,6 +1133,7 @@ def comment_dossiers(
     base_ref = f"origin/{response['baseRefName']}"
     head_ref = f"origin/{response['headRefName']}"
     head_matches_pr = ref_matches_oid(local_repo, head_ref, response["headRefOid"])
+    viewer_login = run_gh(gh_viewer_args()).strip()
     return {
         "pr": pr,
         "baseRefName": response["baseRefName"],
@@ -1078,10 +1151,11 @@ def comment_dossiers(
                 context_lines,
                 max_body_chars,
                 head_matches_pr,
+                viewer_login=viewer_login,
             )
             for thread in response["threads"]
         ],
-        **other_feedback_surfaces(pr, max_body_chars),
+        **other_feedback_surfaces(pr, max_body_chars, viewer_login=viewer_login),
     }
 
 
@@ -1119,7 +1193,7 @@ def is_bot_login(login: str | None) -> bool:
 
 
 def bot_decline_candidates(
-    threads: list[dict[str, Any]], max_body_chars: int
+    threads: list[dict[str, Any]], max_body_chars: int, *, viewer_login: str
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
     for thread in threads:
@@ -1131,7 +1205,9 @@ def bot_decline_candidates(
         first_author = login_from(comments[0], "author.login", "user.login")
         last_author = login_from(comments[-1], "author.login", "user.login")
         if is_bot_login(first_author) and not is_bot_login(last_author):
-            candidates.append(summarize_thread(thread, max_body_chars))
+            candidates.append(
+                summarize_thread(thread, max_body_chars, viewer_login=viewer_login)
+            )
     return candidates
 
 
@@ -1199,12 +1275,14 @@ def prep_state(
     pr: dict[str, Any], local_repo: Path, state_dir: Path, max_body_chars: int
 ) -> dict[str, Any]:
     # Metadata does not feed thread pagination, so the two reads can overlap.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         pending_metadata = pool.submit(run_gh, gh_metadata_args(pr, "full"))
+        pending_viewer = pool.submit(run_gh, gh_viewer_args())
         response = unresolved_threads_from_response(
             fetch_review_threads(pr), unresolved_only=False
         )
         metadata = json.loads(pending_metadata.result())
+        viewer_login = pending_viewer.result().strip()
     threads = response["threads"]
     unresolved = [thread for thread in threads if not thread.get("isResolved")]
     remote_ref = f"origin/{metadata.get('headRefName')}"
@@ -1232,11 +1310,14 @@ def prep_state(
         "reviewThreads": {
             "total": len(threads),
             "unresolved": [
-                summarize_thread(thread, max_body_chars) for thread in unresolved
+                summarize_thread(thread, max_body_chars, viewer_login=viewer_login)
+                for thread in unresolved
             ],
-            "botDeclineCandidates": bot_decline_candidates(threads, max_body_chars),
+            "botDeclineCandidates": bot_decline_candidates(
+                threads, max_body_chars, viewer_login=viewer_login
+            ),
         },
-        **other_feedback_surfaces(pr, max_body_chars),
+        **other_feedback_surfaces(pr, max_body_chars, viewer_login=viewer_login),
         "priorAbort": read_abort_state(state_dir, pr, remote_sha, base_sha),
         "adjacentSameFileOverlap": adjacent_same_file_overlap(
             local_repo,
