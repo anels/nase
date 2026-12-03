@@ -94,3 +94,9 @@ Rules for changing this repo's own commands, hooks, docs, scripts, and tests liv
 ## Skill Output Discipline
 
 Canonical rules live in `.claude/docs/skill-contract.md`. Summary: full artifact → file; chat → pointer + ≤ 5-line summary; `--verbose` opt-in for inline dump; batch `AskUserQuestion` calls; redact secrets before any command, output, or artifact reaches chat or a draft. New skills inherit automatically - do not re-document per skill.
+
+## Engineering principles
+
+The invariants for every change in this workspace live in
+`.claude/docs/principles.md`. Read it before adding or changing
+scripts, hooks, or tests.
