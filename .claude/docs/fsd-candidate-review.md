@@ -58,7 +58,7 @@ Give the reviewer exactly four things:
 3. the candidate bundle from Phase 6.1
 4. **the requirement inventory as its own file**
 
-`verify-bundle.py` binds the inventory by hash but does not render it into the bundle, so a reviewer told the inventory is "in the bundle" will correctly report it cannot enumerate the requirements. Name the inventory file in the reviewer's read-list.
+`verify-bundle.py` binds the inventory by hash but does not render it into the bundle, so a reviewer told the inventory is "in the bundle" will correctly report it cannot enumerate the requirements. Name the inventory file in the reviewer's read-list. Each inventory item's `ref` is exactly `REQ-{index:03d}` in file order (`REQ-001`, `REQ-002`), because `fsd-review-gate.py precheck` rejects any other value. Put a descriptive slug in `id`.
 
 Do not include implementation reasoning, a proposed verdict, or prior reviewer text. Persist the returned bytes as the round result. Missing or malformed output is a reducer input failure, not a product decision.
 
