@@ -15,7 +15,11 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/.claude/docs"
 cp "$ROOT/.claude/docs/pr-review-verification.md" "$TMP/.claude/docs/"
 
+# A developer shell may export the forced subagent model. Each case sets it on purpose.
+unset CLAUDE_CODE_SUBAGENT_MODEL CLAUDE_CODE_SUBAGENT_MODEL_FORCE
+
 run() { python3 "$SCRIPT" --root "$TMP" "$@"; }
+run_forced() { CLAUDE_CODE_SUBAGENT_MODEL=forced-x CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 run "$@"; }
 
 out=$(run resolve)
 assert_contains "no receipt: worker" <(printf '%s' "$out") '"role": "worker"'
@@ -33,6 +37,25 @@ out=$(run record --worker-correct 18 --lookup-correct 18 --cases 20)
 assert_contains "a tie records lookup" <(printf '%s' "$out") '"role": "lookup"'
 out=$(run resolve)
 assert_contains "a tie resolves to lookup" <(printf '%s' "$out") '"role": "lookup"'
+
+# A forced subagent model runs both arms on one model: no receipt applies or gets written.
+out=$(run_forced resolve)
+assert_contains "forced model: worker despite a lookup receipt" <(printf '%s' "$out") '"role": "worker"'
+assert_contains "forced model: reason names the model" <(printf '%s' "$out") 'forced to forced-x'
+receipt="$TMP/workspace/stats/skill-evals/trace-role.json"
+rm -f "$receipt"
+err=$(run_forced record --worker-correct 18 --lookup-correct 18 --cases 20 2>&1 >/dev/null)
+rc=$?
+if [ "$rc" = "2" ] && [ ! -e "$receipt" ]; then pass "forced model: record is refused"; else fail "forced model: record is refused (got $rc)"; fi
+assert_contains "forced model: refusal says why" <(printf '%s' "$err") 'forced'
+out=$(CLAUDE_CODE_SUBAGENT_MODEL=forced-x CLAUDE_CODE_SUBAGENT_MODEL_FORCE=0 run record --worker-correct 18 --lookup-correct 18 --cases 20)
+assert_contains "force set to 0: record is allowed" <(printf '%s' "$out") '"role": "lookup"'
+out=$(CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1 run resolve)
+rc=$?
+if [ "$rc" = "0" ]; then pass "force without a model: resolve exits 0"; else fail "force without a model: resolve exits 0 (got $rc)"; fi
+assert_contains "force without a model: receipt applies" <(printf '%s' "$out") '"reason": "eval-passed"'
+out=$(CLAUDE_CODE_SUBAGENT_MODEL=forced-x run resolve)
+assert_contains "model without force: receipt applies" <(printf '%s' "$out") '"reason": "eval-passed"'
 
 out=$(run record --worker-correct 19 --lookup-correct 18 --cases 20)
 assert_contains "a lookup loss records worker" <(printf '%s' "$out") '"role": "worker"'

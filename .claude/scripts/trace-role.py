@@ -5,6 +5,7 @@
 default; `lookup` (haiku) is cheaper and faster but is not trusted until an A/B eval
 shows it does not lose trace accuracy. This script is the gate: a missing, stale, or
 mismatched receipt resolves to `worker`, so the default cannot drift by intuition.
+While the subagent model is forced, `resolve` returns `worker` and `record` refuses.
 
 Receipt: workspace/stats/skill-evals/trace-role.json
   {"schema_version": 1, "decided_at": "...", "directive_sha256": "...",
@@ -18,13 +19,14 @@ Usage:
 
 `resolve` always exits 0 and prints {"role": ..., "reason": ...}; `record` exits 2 on
 invalid input (fewer than 20 cases, negative counts, or more correct answers than
-cases) so a bad receipt cannot be written.
+cases), or while the subagent model is forced, so a bad receipt cannot be written.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -61,7 +63,17 @@ def _die(message: str) -> NoReturn:
     raise SystemExit(2)
 
 
+def forced_model() -> str | None:
+    """Return the model every subagent is forced onto, or None when roles apply."""
+    if os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "") in ("", "0"):
+        return None
+    return os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL") or None
+
+
 def resolve(root: Path) -> dict[str, object]:
+    forced = forced_model()
+    if forced:
+        return {"role": "worker", "reason": f"subagent model forced to {forced}; a receipt does not apply"}
     path = root / RECEIPT_REL
     try:
         receipt = json.loads(path.read_text(encoding="utf-8"))
@@ -100,6 +112,13 @@ def resolve(root: Path) -> dict[str, object]:
 
 
 def record(root: Path, worker: int, lookup: int, cases: int) -> dict[str, object]:
+    forced = forced_model()
+    if forced:
+        _die(
+            f"both arms run on {forced} while the subagent model is forced; an A/B recorded now is invalid. "
+            "Rerun it in a separate session started with "
+            """`claude --settings '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL_FORCE":"0"}}'`"""
+        )
     if cases < MIN_CASES:
         _die(f"need at least {MIN_CASES} cases, got {cases}")
     if min(worker, lookup) < 0 or worker > cases or lookup > cases:

@@ -73,8 +73,8 @@ For each phase, invoke `Agent` sequentially (wait for completion before the next
 with a **fresh context window** - never reuse the previous phase's agent, and never carry its
 transcript into the next phase; each phase gets its own agent and its own brief. Route every spawn
 through the `worker` role in `.claude/roles.yaml`, passing that role's `model`, `effort`, and
-`tools` list as written there rather than a copy of it. An unrouted spawn inherits the session
-model and bills every phase at it. Prompt template:
+`tools` list as written there rather than a copy of it. An unrouted spawn runs on the session
+model unless the subagent model is forced (`.claude/docs/model-routing.md -> Precedence`). Prompt template:
 
 ```
 You are implementing Phase {X}: {phase_name} of a multi-phase feature.
