@@ -126,7 +126,7 @@ Collect remaining trace-worthy items:
 
 If none, say "No additional deep-dive candidates - auto-dive covered everything." and proceed to Step 7.
 
-Otherwise auto-run the traces - no `AskUserQuestion`. Rank the candidates by how much a trace could move the verdict and spawn Explore agents (role `worker` per `.claude/roles.yaml` - the trace-role receipt covers Step 5b only, so 6.5 stays `worker`; an unrouted spawn inherits the session model, which bills a code trace at whatever the main loop is running) for the top items in parallel (cap at 4 to bound cost; if more remain, note the ones you deferred and why). Use the same pattern as Step 5b: each spawn prompt carries `.claude/docs/pr-review-verification.md` §13 copied verbatim. Update findings with the evidence returned, then proceed to Step 7.
+Otherwise auto-run the traces - no `AskUserQuestion`. Rank the candidates by how much a trace could move the verdict and spawn Explore agents (role `worker` per `.claude/roles.yaml` - the trace-role receipt covers Step 5b only, so 6.5 stays `worker`; `.claude/docs/model-routing.md` → Precedence says which model an unrouted spawn runs on) for the top items in parallel (cap at 4 to bound cost; if more remain, note the ones you deferred and why). Use the same pattern as Step 5b: each spawn prompt carries `.claude/docs/pr-review-verification.md` §13 copied verbatim. Update findings with the evidence returned, then proceed to Step 7.
 
 ## Step 7 - Stage 3: draft automatically
 

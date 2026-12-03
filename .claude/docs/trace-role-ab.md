@@ -36,6 +36,7 @@ A tie keeps `lookup` (equal accuracy at lower cost). A lookup loss records `work
 
 ## What invalidates a run
 
+- A forced subagent model (`.claude/docs/model-routing.md` → Precedence). An A/B is invalid while the subagent model is forced, because both arms run on the same model. `resolve` returns `worker` and `record` refuses. Run the A/B in a separate session started with `claude --settings '{"env":{"CLAUDE_CODE_SUBAGENT_MODEL_FORCE":"0"}}'`, which leaves your settings files unchanged. A `VAR= claude` shell prefix is not enough when a settings file sets the variable.
 - Editing §13, including the pinned-revision or trace-shape paragraphs.
 - A model change on either role, or a new `roles.yaml` prompt prefix.
 - Case leakage: the runner saw the expected answer, or the case set is reused so often it is memorized. Rebuild from PRs merged after the last run.

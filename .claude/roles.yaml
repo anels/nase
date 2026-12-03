@@ -1,9 +1,10 @@
 # Subagent role catalog. Skills name a role (for example "lookup"); the dispatcher maps it to a
 # model, an effort tier, and a prompt_prefix from this file. Edit here to change routing.
 #
-# `model`, `effort`, `prompt_prefix`, and `tools` are advisory. A spawn site must pass `model=`
-# and `effort=` to `Agent(...)` and put the `prompt_prefix` in the prompt for them to take
-# effect. A role name alone carries none of them.
+# `model`, `effort`, `prompt_prefix`, and `tools` are advisory. A spawn site must pass `effort=`,
+# and `model=` where the tool accepts it, to `Agent(...)` and put the `prompt_prefix` in the
+# prompt for them to take effect. A role name alone carries none of them. A forced subagent model
+# makes every `model:` inert. See `.claude/docs/model-routing.md` -> Precedence.
 
 roles:
   lookup:
@@ -64,9 +65,9 @@ roles:
       - Design decisions, architecture trade-offs
       - Complex cross-repo analysis
 
-# Where named skill phases actually dispatch. A spawn that names no role inherits the
-# session model, so on an Opus session every unrouted fan-out bills at Opus for work
-# that does not need it. Name a role at every spawn site.
+# Where named skill phases actually dispatch. A spawn that names no role gets no role
+# settings: an unrouted spawn runs on the session model unless the subagent model is forced.
+# Name a role at every spawn site.
 #
 #   Skill              Phase / work                                  Role
 #   ----------------   -------------------------------------------   --------
@@ -131,6 +132,17 @@ roles:
 #   Manual-only: never wire an automated effort/model downgrade without a quality eval gate
 #   proving the routing is correct (a cheaper misroute is silently wrong).
 #
+# When a role's output is wrong, change things in this order:
+#   1. Check that the prompt gives the agent a way to verify its own answer: a command to run,
+#      a file to read back, or a fixed list of allowed answers.
+#   2. Raise `effort` one tier (cap: high).
+#   3. Only then change `model`, by hand, and only after an A/B on that role's own task shows the
+#      new model loses no accuracy. This is an edit to the role definition. The per-spawn "Effort
+#      scaling" block above still never changes the model, and its "Manual-only" line still
+#      forbids an automated downgrade.
+#   Source: KB `general/llm.md`, "2026-12-02 - Choosing a Claude model and effort level".
+#   It is one post's guidance.
+#
 # Tool whitelist enforcement:
 #   The only enforced whitelist is a persisted agent's `tools:` frontmatter in
 #   `.claude/agents/*.md`. The `tools:` lists above are advisory, because this Claude Code
@@ -149,3 +161,4 @@ roles:
 #   checker rests on one A/B. Sonnet 5.5 and Haiku 5.5 gave the same state on 29 of 29 claims
 #   from one PR. Haiku never answered CONFIRMED on a false claim. Spend was not measured and
 #   the sample is one PR. Do not extend checker to a gate on this evidence.
+#   This A/B compared Sonnet 5.5 with Haiku 5.5. It says nothing while the subagent model is forced.

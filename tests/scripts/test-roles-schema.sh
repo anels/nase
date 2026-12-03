@@ -57,6 +57,21 @@ assert_cmd "roles.yaml documents Effort scaling rule" grep -q "Effort scaling" "
 assert_cmd "roles.yaml gates automated downgrade on eval" grep -qi "eval gate" "$ROLES"
 assert_cmd "roles.yaml escalates effort upward only on a failed re-run" grep -q "re-running a check that just failed" "$ROLES"
 assert_cmd "roles.yaml keeps the failure re-run upward only" grep -q "failure re-run is upward only" "$ROLES"
+assert_cmd "roles.yaml orders the fixes for a wrong role output" grep -q "When a role's output is wrong" "$ROLES"
+assert_cmd "roles.yaml scopes the checker A/B to an unforced model" grep -q "says nothing while the subagent model is forced" "$ROLES"
+assert_cmd "model-routing.md has a Precedence section" grep -q '^## Precedence' .claude/docs/model-routing.md
+for doc in .claude/commands/nase/simplify.md .claude/commands/nase/discuss-pr.md \
+  .claude/docs/fsd-phase-decomposition.md .claude/docs/discuss-pr-output.md; do
+  assert_cmd "$doc points at Precedence" grep -q 'Precedence' "$doc"
+done
+absent() { ! grep -qF -- "$1" "$2"; }
+assert_cmd "roles.yaml drops the billing claim" absent 'bills at Opus' "$ROLES"
+assert_cmd "discuss-pr-output.md drops the inherit claim" absent 'inherits the session model' .claude/docs/discuss-pr-output.md
+assert_cmd "discuss-pr.md drops the inherit claim" absent 'An unrouted spawn inherits the session model' .claude/commands/nase/discuss-pr.md
+assert_cmd "fsd-phase-decomposition.md drops the billing claim" absent 'bills every phase at it' .claude/docs/fsd-phase-decomposition.md
+assert_cmd "simplify.md drops the billing claim" absent 'bills the whole pass at Opus' .claude/commands/nase/simplify.md
+assert_cmd "doctor checks for a forced subagent model" grep -qF "grep '^CLAUDE_CODE_SUBAGENT_MODEL'" .claude/commands/nase/doctor.md
+assert_cmd "trace-role-ab.md names the forced-model invalid case" grep -q 'invalid while the subagent model is forced' .claude/docs/trace-role-ab.md
 assert_cmd "architecture.md role table has Effort column" grep -q "| Role | Model | Effort |" "$ARCH"
 assert_cmd "architecture.md documents verifier role" grep -q '| `verifier` | `sonnet` | `medium` |' "$ARCH"
 assert_cmd "architecture.md documents checker role" grep -q '| `checker` | `haiku` | `medium` |' "$ARCH"

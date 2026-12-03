@@ -35,6 +35,7 @@ Report each item as pass, warning, or fail with one concrete remediation.
       echo "run: git config core.hooksPath .githooks"
     fi
     ```
+13. Run `env | grep '^CLAUDE_CODE_SUBAGENT_MODEL'`, because macOS `printenv` takes only one name. When `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is non-empty and not `0` and `CLAUDE_CODE_SUBAGENT_MODEL` is set, warn "All subagents run on {model}. `roles.yaml` and agent `model:` fields are inert.", adding "`architect` is not Opus, and `lookup` and `checker` are not Haiku." only when {model} contains `sonnet`, and otherwise report pass.
 
 ## Output
 

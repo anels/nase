@@ -85,7 +85,7 @@ first that is actually available and hold it as `$SIMPLIFIER_AGENT`:
 Never guess a name that is not in the list; an unavailable `subagent_type` fails the call
 outright rather than degrading, which costs a round trip mid-workflow.
 
-When spawning the resolved simplifier, pass `model="sonnet"` and `effort="medium"` explicitly; otherwise it inherits the session model and an Opus session bills the whole pass at Opus.
+When spawning the resolved simplifier, pass `model="sonnet"` and `effort="medium"` explicitly, so the pass does not run on the session model. A forced subagent model overrides `model` (`.claude/docs/model-routing.md → Precedence`).
 
 If neither is available, fall back to self-review:
 - Check each file against the cleanup targets in Step 3, including the comment pass against `.claude/docs/code-comment-policy.md`.
