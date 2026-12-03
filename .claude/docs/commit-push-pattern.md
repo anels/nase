@@ -2,6 +2,12 @@
 
 Shared sequence used by `fsd`, `address-comments`, and `prep-merge`.
 
+## Contents
+
+- [Base Sequence](#base-sequence)
+- [Rules That Apply to All Skills](#rules-that-apply-to-all-skills)
+- [Deviations by Skill](#deviations-by-skill)
+
 ---
 
 ## Base Sequence
@@ -60,6 +66,22 @@ git -C {repo_or_worktree} rev-list --count {base}..HEAD   # must be >= 1
 ```
 
 Confirm the HEAD SHA changed from the pre-commit SHA. Never chain `commit && push --force-with-lease` in one unverified block.
+
+**Read the PR immediately before every push**, plain or forced. PR state drifts within a session, so a value read earlier in the run does not count:
+
+```bash
+gh pr view {branch} --repo {owner}/{repo} --json state,headRefOid,autoMergeRequest \
+  --jq '{state, headRefOid, autoMerge: (.autoMergeRequest != null), method: .autoMergeRequest.mergeMethod}'
+```
+
+Apply these in order:
+
+- A non-zero exit that says "no pull requests found" means the branch has no PR yet. Push as before. Any other non-zero exit (auth, network) stops the push and is reported, because the PR state is unknown.
+- Run `git -C {repo_or_worktree} merge-base --is-ancestor {headRefOid} {local_head}`. `{local_head}` is `HEAD`, or, when this run rebased or squashed the branch, the head SHA recorded before the first rewrite. A non-zero exit means the PR found belongs to another branch of the same name. Say so and treat the branch as having no PR.
+- A `state` other than `OPEN` stops the push.
+- `autoMerge: true` does not stop the push. You MUST state it before pushing, in these words: "Auto-merge ({method}) is on. This push can merge the PR as soon as required checks pass." A caller that already asks a confirmation before the push puts the sentence in that question. A caller with no confirmation prints it in chat before the push command and repeats it in the final report.
+
+Push as soon as the read, and any confirmation that carries it, is done. Do not read a second time.
 
 ```bash
 git -C {repo_or_worktree} push origin {branch}

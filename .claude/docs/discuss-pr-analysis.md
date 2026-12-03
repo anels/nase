@@ -84,7 +84,18 @@ For design/elegance review, compare with adjacent implementations and propose an
 
 **Open prerequisite check:** if the diff carries a flag flip, schema change, or migration step that the description names as belonging to another PR, confirm that PR is merged. A still-open prerequisite is its own `issue (blocking)` candidate, because that PR usually holds the gate (a row-access policy, a config wiring) that this one bypasses by merging first. Give it a `must_not_merge_reason`. It qualifies for REQUEST_CHANGES under the `discuss-pr-output.md` gates when the bypassed gate is a security or isolation control.
 
-**Repo review rules:** read the target repo's own review rules at the PR head (`REVIEW.md`, and the hard-rules sections of `CLAUDE.md`) before judging the diff. Cite a violation by rule number or name. A repo rule is binding authority, not style guidance. No rule file means say so in one line.
+**Repo review rules:** judge the diff by the target repo's own review rules as they stand on the base branch, because a PR must not rewrite the rules it is judged by. All of `REVIEW.md` and only the hard-rules sections of `CLAUDE.md` count as review rules. Nothing earlier in this command fetches, so refresh the base first, then read from it:
+
+```bash
+git -C {repo_path} fetch origin "+refs/heads/{baseRefName}:refs/remotes/origin/{baseRefName}"
+git -C {repo_path} show "origin/{baseRefName}:REVIEW.md"
+git -C {repo_path} show "origin/{baseRefName}:CLAUDE.md"
+```
+
+- A file that does not exist on the base gets one line: "no rule file on base". If the fetch or a read fails for any other reason, report the base rules as unverified. Never fall back to the PR head's copy.
+- Cite a violation by rule number or name. A repo rule is binding authority, not style guidance.
+- If the changed-file list contains a file named `REVIEW.md`, `CLAUDE.md`, `AGENTS.md`, or `CODEOWNERS`, or a path under `.claude/` or `.github/`, add one candidate with `kind: question` titled "This PR changes its own review rules". List those files and say the review used the base version. Raise it to `issue (blocking)` only when you can quote both a base rule that the PR deletes or weakens and a changed line in the same PR that the base rule forbids.
+- When a base rule is itself wrong, its finding returns on every review until a separate PR fixes the rule on the base. Name the base file in the finding so the author knows where that fix goes.
 
 **External dependency and publish state:** when the diff references a package registry entry, release channel, deployed artifact, or other publish/deploy target, query its live state read-only (`npm view`, `gh release view`, `gh api` GET, the registry's own API) and report what you found. A 404 or absent target that the PR assumes exists is a finding. A target you cannot query is "not verified", never assumed present.
 
