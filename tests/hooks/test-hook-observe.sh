@@ -38,7 +38,7 @@ for name in probe.sh $GUARDS; do
   write_hook "$name"
 done
 
-PAYLOAD='{"tool_name":"Bash","tool_input":{"command":"echo sentinel-secret"}}'
+PAYLOAD='{"tool_name":"Bash","session_id":"sess-1","tool_use_id":"toolu_1","tool_input":{"command":"echo sentinel-secret"}}'
 
 # jq_true FILTER FILE, with the absolute jq so a fake on PATH cannot answer the check.
 REAL_JQ=$(command -v jq)
@@ -70,34 +70,38 @@ dispatch "" probe.sh
 assert_cmd "unlisted hook that exits 2 still blocks" test "$status" -eq 2
 assert_cmd "unlisted hook writes no observe line" test "$(log_lines)" -eq 0
 
-dispatch "other.sh, probe.sh" probe.sh first second
+FIXTURE_REASON=stderr-marker dispatch "other.sh, probe.sh" probe.sh first second
 assert_cmd "observed hook that exits 2 gives exit 0" test "$status" -eq 0
 assert_cmd "observed hook that exits 2 appends one line" test "$(log_lines)" -eq 1
-assert_cmd "observe line has ts, hook, tool_name, reason" jq_true '
+assert_cmd "observe line has exactly ts, hook, tool_name, session_id, tool_use_id" jq_true '
   (.ts | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
   and .hook == "probe.sh" and .tool_name == "Bash"
-  and (.reason | startswith("fixture-reason"))
-  and (keys == ["hook", "reason", "tool_name", "ts"])' "$LOG"
+  and .session_id == "sess-1" and .tool_use_id == "toolu_1"
+  and (keys == ["hook", "session_id", "tool_name", "tool_use_id", "ts"])' "$LOG"
+assert_cmd "observe line leaves out stderr" bash -c '! grep -q stderr-marker "$1"' _ "$LOG"
 assert_cmd "observe line leaves out the tool input" bash -c '! grep -q sentinel-secret "$1"' _ "$LOG"
 assert_cmd "observed hook receives stdin unchanged" cmp -s "$FIX/seen-stdin" <(printf '%s\n' "$PAYLOAD")
 assert_contains "observed hook receives its arguments" "$FIX/seen-args" "first second"
 assert_contains "observed hook stdout passes through" "$SCRATCH/out" "fixture-stdout"
-assert_cmd "would-block stderr is not re-emitted" bash -c '! grep -q fixture-reason "$1"' _ "$SCRATCH/err"
+assert_cmd "would-block stderr is not re-emitted" bash -c '! grep -q stderr-marker "$1"' _ "$SCRATCH/err"
 
-FIXTURE_REASON=$(printf 'x%.0s' $(seq 1 500)) dispatch "probe.sh" probe.sh
-assert_cmd "reason is cut to 300 characters" jq_true '.reason | length == 300' "$LOG"
+PAYLOAD='{"tool_name":"Bash"}' dispatch "probe.sh" probe.sh
+assert_cmd "an absent id is logged as empty" jq_true \
+  '.tool_name == "Bash" and .session_id == "" and .tool_use_id == ""' "$LOG"
 
 for code in 0 1; do
-  FIXTURE_EXIT=$code dispatch "probe.sh" probe.sh
+  FIXTURE_EXIT=$code FIXTURE_REASON=$'first line\n\nlast line\n' dispatch "probe.sh" probe.sh
   assert_cmd "observed hook exit $code passes through" test "$status" -eq "$code"
   assert_cmd "observed hook exit $code writes no line" test "$(log_lines)" -eq 0
-  assert_contains "observed hook exit $code keeps its stderr" "$SCRATCH/err" "fixture-reason"
+  assert_cmd "observed hook exit $code keeps its stderr byte for byte" \
+    cmp -s "$SCRATCH/err" <(printf '%s\n' $'first line\n\nlast line\n')
   assert_contains "observed hook exit $code keeps its stdout" "$SCRATCH/out" "fixture-stdout"
 done
 
 for guard in $GUARDS; do
-  dispatch "probe.sh,$guard" "$guard"
+  FIXTURE_REASON="marker-$guard" dispatch "probe.sh,$guard" "$guard"
   assert_cmd "guard $guard in the list still exits 2" test "$status" -eq 2
+  assert_contains "guard $guard in the list keeps its stderr" "$SCRATCH/err" "marker-$guard"
   assert_cmd "guard $guard in the list writes no line" test "$(log_lines)" -eq 0
 done
 
@@ -111,22 +115,26 @@ assert_cmd "a partial name match does not observe" test "$status" -eq 2
 
 # A regular file where the log directory belongs makes the write fail on every OS and user.
 rm -rf "$FIX/workspace"
-: >"$FIX/workspace"
+mkdir -p "$FIX/workspace"
+: >"$FIX/workspace/stats"
 printf '%s\n' "$PAYLOAD" |
   NASE_ROOT="$FIX" NASE_HOOK_OBSERVE=probe.sh bash "$DISPATCH" probe.sh >/dev/null 2>"$SCRATCH/err"
 status=$?
-rm -f "$FIX/workspace"
+rm -rf "$FIX/workspace"
 assert_cmd "unwritable log directory still exits 0" test "$status" -eq 0
-assert_contains "unwritable log directory is reported" "$SCRATCH/err" "could not write the observe log"
+assert_cmd "unwritable log directory prints one notice and nothing else" \
+  cmp -s "$SCRATCH/err" <(echo "hook-dispatch: could not write the observe log for probe.sh")
 
 # A jq that fails stands in for a missing one: the line must still be valid JSON.
 mkdir -p "$SCRATCH/bin"
 printf '#!/usr/bin/env bash\nexit 127\n' >"$SCRATCH/bin/jq"
 chmod +x "$SCRATCH/bin/jq"
-FIXTURE_REASON='quote " backslash \ done' PATH="$SCRATCH/bin:$PATH" dispatch "probe.sh" probe.sh
+FIXTURE_REASON=stderr-marker PATH="$SCRATCH/bin:$PATH" dispatch "probe.sh" probe.sh
 assert_cmd "without jq the observed hook still exits 0" test "$status" -eq 0
-assert_cmd "without jq the line is valid JSON with an empty tool_name" jq_true \
-  '.tool_name == "" and .reason == "quote \" backslash \\ done"' "$LOG"
+assert_cmd "without jq the line keeps all five fields, with empty ids" jq_true '
+  .hook == "probe.sh" and .tool_name == "" and .session_id == "" and .tool_use_id == ""
+  and (keys == ["hook", "session_id", "tool_name", "tool_use_id", "ts"])' "$LOG"
+assert_cmd "without jq the line leaves out stderr" bash -c '! grep -q stderr-marker "$1"' _ "$LOG"
 
 if [ "$failures" -eq 0 ]; then
   printf '\nhook observe tests passed.\n'

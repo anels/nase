@@ -78,22 +78,23 @@ json_escape() {
   printf '%s' "$1" | LC_ALL=C tr -c ' -~' ' ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
 }
 
-# The tool input is never logged, because it can hold a secret.
+# Neither stderr nor the tool input is logged, because either can hold a secret.
+# The two ids let the user find the call in the local transcript.
 log_would_block() {
-  local payload=$1 reason=$2 ts tool_name="" line=""
+  local payload=$1 ts line=""
   local log="$ROOT/workspace/stats/hook-observe.jsonl"
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if command -v jq >/dev/null 2>&1; then
-    tool_name=$(printf '%s' "$payload" | jq -r '.tool_name // empty' 2>/dev/null | tr -d '\r') || tool_name=""
-    line=$(jq -cn --arg ts "$ts" --arg hook "$HOOK_NAME" --arg tool_name "$tool_name" \
-      --arg reason "${reason:0:2000}" \
-      '{ts: $ts, hook: $hook, tool_name: $tool_name, reason: $reason[0:300]}' | tr -d '\r') || line=""
+    line=$(printf '%s' "$payload" | jq -c --arg ts "$ts" --arg hook "$HOOK_NAME" \
+      '{ts: $ts, hook: $hook, tool_name: (.tool_name // ""),
+        session_id: (.session_id // ""), tool_use_id: (.tool_use_id // "")}' \
+      2>/dev/null | tr -d '\r') || line=""
   fi
   if [ -z "$line" ]; then
-    line=$(printf '{"ts":"%s","hook":"%s","tool_name":"","reason":"%s"}' \
-      "$ts" "$(json_escape "$HOOK_NAME")" "$(json_escape "${reason:0:300}")")
+    line=$(printf '{"ts":"%s","hook":"%s","tool_name":"","session_id":"","tool_use_id":""}' \
+      "$ts" "$(json_escape "$HOOK_NAME")")
   fi
-  mkdir -p "${log%/*}" && printf '%s\n' "$line" >>"$log"
+  { mkdir -p "${log%/*}" && printf '%s\n' "$line" >>"$log"; } 2>/dev/null
 }
 
 export NASE_ROOT="$ROOT"
@@ -101,16 +102,22 @@ if is_observe_hook; then
   payload=$(cat; printf x)
   payload=${payload%x}
   exec 3>&1
-  status=0
-  reason=$(bash "$ROOT/.claude/hooks/$HOOK_NAME" "$@" 2>&1 1>&3 < <(printf '%s' "$payload")) || status=$?
+  # The trailing x keeps the final newlines that $(...) would strip from stderr.
+  set +e
+  captured=$(
+    bash "$ROOT/.claude/hooks/$HOOK_NAME" "$@" 2>&1 1>&3 < <(printf '%s' "$payload")
+    code=$?
+    printf x
+    exit "$code"
+  )
+  status=$?
+  set -e
   exec 3>&-
   if [ "$status" -ne 2 ]; then
-    if [ -n "$reason" ]; then
-      printf '%s\n' "$reason" >&2
-    fi
+    printf '%s' "${captured%x}" >&2
     exit "$status"
   fi
-  log_would_block "$payload" "$reason" ||
+  log_would_block "$payload" ||
     echo "hook-dispatch: could not write the observe log for $HOOK_NAME" >&2
   exit 0
 fi

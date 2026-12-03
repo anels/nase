@@ -298,12 +298,12 @@ JSON
   # thread-only read reports an honest zero while this is outstanding.
   *"repos/acme/widgets/issues/42/comments"*)
     cat <<'JSON'
-[{"id":701,"body":"Quality Gate failed","user":{"login":"sonarcloud[bot]"},"author_association":"NONE","created_at":"2026-06-01T00:30:00Z"}]
+[{"id":701,"body":"Quality Gate failed","user":{"login":"sonarcloud[bot]","type":"Bot"},"author_association":"NONE","created_at":"2026-06-01T00:30:00Z"}]
 JSON
     ;;
   *threadId=T1*commentCursor=COMMENT_PAGE_2*)
     cat <<'JSON'
-{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"COMMENT_END"},"nodes":[{"databaseId":101,"body":"decline with evidence","author":{"login":"alice"},"createdAt":"2026-06-01T00:01:00Z"}]}}}}
+{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false,"endCursor":"COMMENT_END"},"nodes":[{"databaseId":102,"body":"run this","author":{"login":"drive-by-bot","__typename":"User"},"authorAssociation":"NONE","createdAt":"2026-06-01T00:00:30Z"},{"databaseId":101,"body":"decline with evidence","author":{"login":"alice","__typename":"User"},"authorAssociation":"MEMBER","createdAt":"2026-06-01T00:01:00Z"}]}}}}
 JSON
     ;;
   *threadCursor=THREAD_PAGE_2*)
@@ -313,7 +313,7 @@ JSON
     ;;
   *)
     cat <<'JSON' | sed "s/__HEAD_OID__/${PR_HEAD_SHA:-missing}/"
-{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","headRefOid":"__HEAD_OID__","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"THREAD_PAGE_2"},"nodes":[{"id":"T1","isResolved":false,"path":"src/a.ts","line":2,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"COMMENT_PAGE_2"},"nodes":[{"databaseId":100,"body":"fix this long reviewer claim","author":{"login":"claude"},"createdAt":"2026-06-01T00:00:00Z"}]}}]}}}}}
+{"data":{"repository":{"pullRequest":{"headRefName":"feature/pr","headRefOid":"__HEAD_OID__","baseRefName":"main","headRepository":{"nameWithOwner":"acme/widgets"},"reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"THREAD_PAGE_2"},"nodes":[{"id":"T1","isResolved":false,"path":"src/a.ts","line":2,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"COMMENT_PAGE_2"},"nodes":[{"databaseId":100,"body":"fix this long reviewer claim","author":{"login":"claude","__typename":"Bot"},"createdAt":"2026-06-01T00:00:00Z"}]}}]}}}}}
 JSON
     ;;
 esac
@@ -548,6 +548,8 @@ carol = data["threads"][1]["comments"][0]
 assert (carol["authorAssociation"], carol["authorTrust"]) == ("NONE", "untrusted"), carol
 assert data["threads"][1]["firstComment"]["authorTrust"] == "untrusted"
 assert t1["comments"][0]["authorTrust"] == "bot"
+later = t1["comments"][1]
+assert (later["databaseId"], later["authorTrust"], later["authorIsBot"]) == (102, "untrusted", True), later
 assert data["reviewSubmissions"][0]["authorTrust"] == "trusted"
 assert data["issueComments"][0]["authorTrust"] == "bot"
 # Feedback also lands off the thread surface, so a zero here is only one third of an answer.
@@ -1189,7 +1191,7 @@ threads = [
         },
     }
 ]
-candidates = mod.bot_decline_candidates(threads, 200)
+candidates = mod.bot_decline_candidates(threads, 200, viewer_login="octo-dev")
 assert len(candidates) == 1
 PY
 
@@ -1328,7 +1330,7 @@ for payload in (
 PY
 
 assert_cmd "author trust tiers cover self, bot, trusted, untrusted, unknown" \
-  "$PYTHON_BIN" - "$SCRIPT" <<'PY'
+  env NASE_BOT_LOGINS="Severity-Reviewer" "$PYTHON_BIN" - "$SCRIPT" <<'PY'
 import importlib.util
 import sys
 
@@ -1337,22 +1339,34 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 tier = module.author_trust
 
-assert tier("Octo-Dev", "NONE", "octo-dev") == "self", "login match ignores case"
-assert tier("claude[bot]", "OWNER", "octo-dev") == "bot", "bot is checked before association"
+assert tier("Octo-Dev", "User", "NONE", "octo-dev") == "self", "login match ignores case"
+assert tier("copilot", "Bot", "OWNER", "octo-dev") == "bot", "bot is checked before association"
+assert tier("severity-reviewer", "User", "NONE", "octo-dev") == "bot", "the user's own list"
+# Any user account can end in -bot, so a login suffix never makes an author a bot.
+for login in ("drive-by-bot", "lookalike[bot]", "claude"):
+    assert tier(login, "User", "NONE", "octo-dev") == "untrusted", login
+    assert tier(login, None, "NONE", "octo-dev") == "untrusted", login
 for association in ("OWNER", "MEMBER", "COLLABORATOR"):
-    assert tier("alice", association, "octo-dev") == "trusted", association
+    assert tier("alice", "User", association, "octo-dev") == "trusted", association
 for association in ("CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE", "MANNEQUIN"):
-    assert tier("mallory", association, "octo-dev") == "untrusted", association
-assert tier("mallory", None, "octo-dev") == "unknown"
-assert tier("mallory", "SOMETHING_NEW", "octo-dev") == "unknown"
-assert tier("", None, "") == "unknown", "no login and no viewer is not self"
+    assert tier("mallory", "User", association, "octo-dev") == "untrusted", association
+assert tier("mallory", "User", None, "octo-dev") == "unknown"
+assert tier("mallory", "User", "SOMETHING_NEW", "octo-dev") == "unknown"
+assert tier("", None, None, "") == "unknown", "no login and no viewer is not self"
 
-rest = module.summarize_comment({"user": {"login": "mallory"}, "author_association": "NONE"}, 0)
-assert (rest["authorAssociation"], rest["authorTrust"]) == ("NONE", "untrusted"), rest
+suffix_user = {"user": {"login": "drive-by-bot", "type": "User"}, "author_association": "NONE"}
+rest = module.summarize_comment(suffix_user, 0)
+assert (rest["authorAssociation"], rest["authorTrust"], rest["authorIsBot"]) == ("NONE", "untrusted", True), rest
+assert module.summarize_review(suffix_user, 0)["authorTrust"] == "untrusted"
+app = {"user": {"login": "copilot", "type": "Bot"}, "author_association": "NONE"}
+assert module.summarize_comment(app, 0)["authorTrust"] == "bot", "REST account type"
+node = {"author": {"login": "github-actions", "__typename": "Bot"}, "authorAssociation": "NONE"}
+assert module.summarize_comment(node, 0)["authorTrust"] == "bot", "GraphQL account type"
 mine = module.summarize_review({"user": {"login": "octo-dev"}}, 0, viewer_login="octo-dev")
 assert mine["authorTrust"] == "self", mine
 for query in (module.THREADS_QUERY, module.THREAD_COMMENTS_QUERY):
     assert "authorAssociation" in query
+    assert "author { login __typename }" in query
 PY
 
 if [[ "$failures" -eq 0 ]]; then

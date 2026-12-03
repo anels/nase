@@ -118,7 +118,7 @@ query($owner: String!, $repo: String!, $number: Int!, $threadCursor: String) {
               id
               databaseId
               body
-              author { login }
+              author { login __typename }
               authorAssociation
               createdAt
             }
@@ -143,7 +143,7 @@ query($threadId: ID!, $commentCursor: String) {
           id
           databaseId
           body
-          author { login }
+          author { login __typename }
           authorAssociation
           createdAt
         }
@@ -446,15 +446,18 @@ UNTRUSTED_ASSOCIATIONS = frozenset(
 )
 
 
-def author_trust(login: str, association: str | None, viewer_login: str) -> str:
+def author_trust(
+    login: str, account_type: str | None, association: str | None, viewer_login: str
+) -> str:
     """`self`, `bot`, `trusted`, `untrusted`, or `unknown`, checked in that order.
 
     The tier only adds a confirmation in the caller, so a private org member that
-    GitHub reports as `NONE` costs one question and loses nothing.
+    GitHub reports as `NONE` costs one question and loses nothing. Unlike
+    `is_bot_login`, a login suffix proves nothing here: any user can end in `-bot`.
     """
     if login and login.lower() == viewer_login.lower():
         return "self"
-    if is_bot_login(login):
+    if account_type == "Bot" or login.lower() in EXTRA_BOT_LOGINS:
         return "bot"
     if association in TRUSTED_ASSOCIATIONS:
         return "trusted"
@@ -467,10 +470,13 @@ def author_trust(login: str, association: str | None, viewer_login: str) -> str:
 def author_trust_fields(
     value: dict[str, Any], author: str | None, viewer_login: str
 ) -> dict[str, Any]:
+    account_type = login_from(value, "author.__typename", "user.type")
     association = first_value(value, "authorAssociation", "author_association")
     return {
         "authorAssociation": association,
-        "authorTrust": author_trust(author or "", association, viewer_login),
+        "authorTrust": author_trust(
+            author or "", account_type, association, viewer_login
+        ),
     }
 
 
@@ -795,7 +801,7 @@ def thread_dossier(
 
 
 def other_feedback_surfaces(
-    pr: dict[str, Any], max_body_chars: int, viewer_login: str
+    pr: dict[str, Any], max_body_chars: int, *, viewer_login: str
 ) -> dict[str, Any]:
     """The two PR feedback surfaces that are not inline review threads.
 
@@ -1149,7 +1155,7 @@ def comment_dossiers(
             )
             for thread in response["threads"]
         ],
-        **other_feedback_surfaces(pr, max_body_chars, viewer_login),
+        **other_feedback_surfaces(pr, max_body_chars, viewer_login=viewer_login),
     }
 
 
@@ -1187,7 +1193,7 @@ def is_bot_login(login: str | None) -> bool:
 
 
 def bot_decline_candidates(
-    threads: list[dict[str, Any]], max_body_chars: int, viewer_login: str = ""
+    threads: list[dict[str, Any]], max_body_chars: int, *, viewer_login: str
 ) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
     for thread in threads:
@@ -1308,10 +1314,10 @@ def prep_state(
                 for thread in unresolved
             ],
             "botDeclineCandidates": bot_decline_candidates(
-                threads, max_body_chars, viewer_login
+                threads, max_body_chars, viewer_login=viewer_login
             ),
         },
-        **other_feedback_surfaces(pr, max_body_chars, viewer_login),
+        **other_feedback_surfaces(pr, max_body_chars, viewer_login=viewer_login),
         "priorAbort": read_abort_state(state_dir, pr, remote_sha, base_sha),
         "adjacentSameFileOverlap": adjacent_same_file_overlap(
             local_repo,
