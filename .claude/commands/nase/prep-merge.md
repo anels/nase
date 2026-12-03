@@ -43,7 +43,7 @@ python3 .claude/scripts/pr-github-helper.py prep-state "$PR_URL" --local-repo "{
    body in a later gate, because different bytes break the hash the approved manifest bound.
    Gate 12 deletes it.
 
-9. Show the exact commit, target branch, force-push ref, PR title, and body. Then gate with one `AskUserQuestion` immediately before any history rewrite, push, or GitHub edit (per `external-mutation-policy.md` → the gate must be the last step before the side-effect, not a generic earlier "should we proceed?"):
+9. Run the PR read in `.claude/docs/commit-push-pattern.md` §5 with `{local_head}` = `{verified_head}`, and put its auto-merge sentence in the question below. Show the exact commit, target branch, force-push ref, PR title, and body. Then gate with one `AskUserQuestion` immediately before any history rewrite, push, or GitHub edit (per `external-mutation-policy.md` → the gate must be the last step before the side-effect, not a generic earlier "should we proceed?"):
 
 ```
 question: "Ready to squash, force-push, and update PR metadata for {repo}#{number}?"
