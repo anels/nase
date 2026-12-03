@@ -69,6 +69,8 @@ Hooks are registered in `.claude/settings.json`. Every registration calls `.clau
 | `SubagentStop` | Subagent completed | `track-subagent.sh` | Appends a bounded subagent summary to `workspace/stats/subagent-usage.jsonl` without storing assistant message text |
 | `WorktreeRemove` | Worktree lifecycle | `worktree-log.sh` | Appends a timestamped removal entry to today's daily log |
 
+A hook named in `NASE_HOOK_OBSERVE` runs in observe mode. The dispatcher runs it, appends one line to `workspace/stats/hook-observe.jsonl` when it exits 2, and then exits 0. The line holds the time, hook name, tool name, and the first 300 characters of stderr. The six guard hooks in `is_guard_hook` ignore the list. The rollout rule is in `.claude/rules/workspace-maintenance.md`.
+
 `WorktreeCreate` is intentionally not wired. In Claude Code that hook replaces the default worktree creation behavior and must print the created path; NASE only logs removals.
 
 ### `block-dangerous-git.sh` rejection scope
