@@ -21,5 +21,10 @@ Callers own inferring the slug; the three parts above own status names and lifec
 edits. This file is an index and owns no rule of its own, so cite a part, never this
 file, when a pointer needs a section.
 
+Offline validation of a whole efforts tree against these vocabularies is
+`.claude/scripts/validate_effort.py`: it checks field presence, closed-set values,
+stage/status agreement, and terminal delivery evidence, and it reads the contract
+from `effort-state.py` rather than restating it.
+
 All full-file writes go through `.claude/docs/workspace-write-guard.md`; each part
 above restates that rule at its point of use.

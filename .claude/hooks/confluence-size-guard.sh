@@ -92,6 +92,8 @@ esac
 # One jq pass for every fact the checks below need. This runs before each guarded
 # tool call, so each extra subprocess is on the interactive path. @tsv escapes any
 # tab or newline inside a value, keeping the record on one line.
+# `tr` drops the CR a Windows jq prints: left on, it lands on the trailing
+# size field and the integer comparison below fails open.
 if ! GUARD_FACTS=$(printf '%s' "$INPUT" | jq -r '
       (.tool_input // {}) as $i
       | ($i.body // $i.value) as $b
@@ -105,7 +107,7 @@ if ! GUARD_FACTS=$(printf '%s' "$INPUT" | jq -r '
          else ($b | tostring) end) as $text
       | [(if $b == null then "0" else "1" end), $format, ($text | utf8bytelength)]
       | @tsv
-' 2>/dev/null); then
+' 2>/dev/null | tr -d '\r'); then
   block "could not parse Confluence content body"
 fi
 # Split by expansion, not `read -r`: bash treats a tab in IFS as IFS-whitespace and
