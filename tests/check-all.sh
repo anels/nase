@@ -113,6 +113,8 @@ RUFF_BIN=$(command -v ruff 2>/dev/null || true)
 RUFF_SKIP='SKIP: ruff is not installed locally (pipx install ruff==0.17.5, the version CI pins); GitHub Actions still runs this gate.'
 VERMIN_BIN=$(command -v vermin 2>/dev/null || true)
 VERMIN_SKIP='SKIP: vermin is not installed locally (pipx install vermin==1.9.2, the version CI pins); GitHub Actions still runs this gate.'
+PYTEST_BIN=$(command -v pytest 2>/dev/null || true)
+PYTEST_SKIP='SKIP: pytest is not installed locally (pip install pytest==9.2.0, the version CI pins); GitHub Actions still runs this gate.'
 
 # Per-test wall-clock cap. A hung fixture used to block the whole batch forever
 # (CI only stops at GitHub's 6-hour job limit). `python3` is the timeout carrier
@@ -168,7 +170,6 @@ SCRIPT_TESTS=(tests/scripts/test-*.sh workspace/skills/scripts/test-*.sh)
 # The longest files, longest first. They start ahead of the rest of the pool, so the run
 # does not end waiting on one long file that started late.
 SLOW_TESTS_FIRST=(
-  tests/scripts/test-skill-doctrine-mutation.sh
   tests/hooks/test-stop-backup-safety.sh
   tests/hooks/test-external-cli-shell-reading-2.sh
   tests/hooks/test-stop-backup-archive.sh
@@ -420,7 +421,7 @@ Major gate groups:
   lint: ruff over Python, vermin for the 3.10 floor, shellcheck over every shell file, actionlint - each when installed
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
-  docs: shared-doc reference integrity, KB domain-map contract, skill doctrine, and advisory skill trigger overlap
+  docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
   regressions: hook tests and script tests
   links: lychee markdown link check (part of --full when lychee is installed)
 EOF
@@ -700,7 +701,12 @@ run_effort_pointer_integrity() {
 
 run_skill_doctrine() {
   section "skill doctrine"
-  run_gate "check-skill-doctrine.sh" bash tests/check-skill-doctrine.sh
+  if [[ -z "$PYTEST_BIN" ]]; then
+    printf '%s\n' "$PYTEST_SKIP"
+    return 0
+  fi
+  run_gate "pytest-doctrine-security" env PYTHONDONTWRITEBYTECODE=1 \
+    "$PYTEST_BIN" tests/py -q -p no:cacheprovider
 }
 
 run_subagent_dispatch() {
