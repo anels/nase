@@ -43,7 +43,7 @@ tell whether a missing value is a skipped step or a dropped one.
 | 7 | This entrypoint plus `commit-push-pattern.md`. | - |
 | 8-8.6 | Read `.claude/docs/fsd-pr-delivery.md` at Phase 8; skip all when `open_pr = false`. | `pr_url`, `verification_in_body`, `ready_state` |
 | 8c | `fsd-pr-delivery.md -> Phase 8c`, read on **every** run. | - |
-| 8b | `effort-transitions.md -> FSD Update`. | - |
+| 8b | `effort-lifecycle.md -> Per-Skill Edits`. | - |
 | 9-10 | This entrypoint owns Phase 9 worktree quarantine; `.claude/docs/fsd-closeout.md` owns Phase 10 closeout, closure ledger, report, logging, and error handling. Phase 8.6 already read it when it ran. | `worktree_report` |
 
 ## Phase 0: Input Guard
@@ -96,7 +96,7 @@ Follow `.claude/docs/fsd-pr-delivery.md`. Phase 8 creates the draft PR, Phase 8.
 
 ## Phase 8b: Effort Doc Update
 
-Follow `.claude/docs/effort-transitions.md → FSD Update`. If $ARGUMENTS contains a slug that matches `workspace/efforts/{slug}.md`, stage the lifecycle/status edit with the workspace write guard. If the slug cannot be inferred, skip silently - not every fsd invocation comes from a design doc.
+Follow `.claude/docs/effort-lifecycle.md -> Per-Skill Edits`. If $ARGUMENTS contains a slug that matches `workspace/efforts/{slug}.md`, stage the lifecycle/status edit with the workspace write guard. If the slug cannot be inferred, skip silently - not every fsd invocation comes from a design doc.
 
 ## Phase 8c: KB Update
 

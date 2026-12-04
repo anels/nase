@@ -66,12 +66,6 @@ class SubprocessDecoding(unittest.TestCase):
             self.assertEqual(done.stdout.strip(), UNDECODABLE_IN_CP1252)
             self.assertIsInstance(nase_git.run("log", "-1", repo=repo).stdout, bytes)
 
-    def test_pr_sweep_survives_missing_stdout(self):
-        sweep = load("effort-pr-sweep")
-        sweep.run = lambda args: subprocess.CompletedProcess(args, 0, None, "")
-        _, state = sweep.read_pr(("o", "r", 1))
-        self.assertEqual(state["state"], "UNREADABLE")
-
     def test_tmp_prune_grep_failures_are_a_failed_scan(self):
         prune = load("tmp-prune")
         real = subprocess.run

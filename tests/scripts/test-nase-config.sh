@@ -219,7 +219,6 @@ while IFS='|' read -r file needle; do
 done <<'PAIRS'
 .claude/scripts/external_write/account.py|re.search(rf"(?m)^{re.escape(key)}
 .claude/scripts/autonomy-policy.py|LEVEL_RE
-.claude/scripts/effort-rollup-evidence.py|def config_values
 .claude/scripts/confluence-publish.py|baseUrl:\s*
 .claude/hooks/session-start.sh|in_language
 .claude/hooks/stop-backup.sh|s/^backup_

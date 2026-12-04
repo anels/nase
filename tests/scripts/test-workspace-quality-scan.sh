@@ -43,7 +43,7 @@ mkdir -p \
   "$FIXTURE/workspace/tasks" \
   "$FIXTURE/workspace/tmp"
 
-cat > "$FIXTURE/.claude/docs/effort-model.md" <<'EOF'
+cat > "$FIXTURE/.claude/docs/effort-lifecycle.md" <<'EOF'
 ## Status Vocabulary
 
 **Active**
@@ -372,7 +372,7 @@ SESSFIX=$(mktemp -d)
 mkdir -p "$SESSFIX/.claude/docs" "$SESSFIX/workspace/logs" "$SESSFIX/workspace/tasks" \
   "$SESSFIX/workspace/kb" "$SESSFIX/workspace/stats" "$SESSFIX/workspace/tmp" \
   "$SESSFIX/workspace/efforts"
-cp "$FIXTURE/.claude/docs/effort-model.md" "$SESSFIX/.claude/docs/effort-model.md"
+cp "$FIXTURE/.claude/docs/effort-lifecycle.md" "$SESSFIX/.claude/docs/effort-lifecycle.md"
 printf '# Tasks\n' > "$SESSFIX/workspace/tasks/todo.md"
 
 long_entry="- 09:05 | fsd: $(python3 -c 'print("x" * 600)')"

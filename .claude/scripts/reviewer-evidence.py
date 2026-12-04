@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from functools import partial
 from pathlib import Path
@@ -33,11 +34,37 @@ from nase_script import load_script, utf8_stdio
 PR_HELPER = load_script(
     "pr_github_helper", Path(__file__).resolve().with_name("pr-github-helper.py")
 )
-# Pages the REST file listing and counts both sides of a rename. `gh pr view --json files`
-# stops at 100 paths without saying so.
-PR_SWEEP = load_script(
-    "effort_pr_sweep", Path(__file__).resolve().with_name("effort-pr-sweep.py")
-)
+FILES_API_CAP = 3000
+
+
+def pr_files(owner: str, repo: str, number: int) -> dict:
+    """Every path a merged PR changed, including the old path of a rename.
+
+    `gh pr view --json files` stops at 100 paths without saying so, so the REST
+    listing is paged instead. That endpoint caps at 3000 files, and a listing that
+    reaches the cap is reported truncated rather than complete. A rename counts
+    both paths: moving `src/a.ts` to `tests/a.ts` still edits shipped code.
+    """
+    proc = subprocess.run(
+        [
+            "gh",
+            "api",
+            "-X",
+            "GET",
+            f"repos/{owner}/{repo}/pulls/{number}/files",
+            "-F",
+            "per_page=100",
+            "--paginate",
+            "--jq",
+            r'.[] | [.filename, (.previous_filename // "")] | @tsv',
+        ],
+        check=False, capture_output=True, text=True,
+    )
+    if proc.returncode != 0:
+        return {"files": None, "files_truncated": False}
+    entries = [line for line in proc.stdout.splitlines() if line]
+    paths = sorted({path for line in entries for path in line.split("\t") if path})
+    return {"files": paths, "files_truncated": len(entries) >= FILES_API_CAP}
 
 GH_TIMEOUT_SECONDS = 60
 # GitHub resolves CODEOWNERS from the first of these that exists.
@@ -662,7 +689,7 @@ def build_report(args: argparse.Namespace) -> dict[str, Any]:
                     "baseRefName,author",
                 ],
             ),
-            "files": partial(PR_SWEEP.pr_files, owner, repo, pr["number"]),
+            "files": partial(pr_files, owner, repo, pr["number"]),
             "viewer": partial(gh_read, PR_HELPER.gh_viewer_args()),
         }
     )

@@ -214,10 +214,11 @@ Default to `worker`; do not use `architect` for `lookup` work. Each role also ca
 ## Effort lifecycle
 
 An effort is one file, `workspace/efforts/{slug}.md`. `/nase:design` creates it, later skills
-edit it in place, and `.claude/scripts/effort-state.py` is the only classifier allowed to decide
-what stage it is in. `.claude/docs/effort-lifecycle.md` indexes the full rules, split across
-`effort-model.md` (vocabulary and invariants), `effort-drift.md` (live-state
-reconciliation), and `effort-transitions.md` (per-skill edits).
+edit it in place, and the state is the file: frontmatter `status:` plus the checked
+`## Lifecycle` rows are the record, with no live sync loop.
+`.claude/docs/effort-lifecycle.md` owns the vocabularies, the stage mapping, the
+per-skill edits, and the terminal destination; `.claude/scripts/validate_effort.py`
+is the offline gate over the whole efforts tree.
 
 ### Who does what
 
@@ -233,11 +234,11 @@ hand-off rather than in it: `/nase:request-review` stages the reviewer DM after 
 
 ![Effort lifecycle states: planned, in-progress, merge-ready, awaiting-deploy and completed on the main path, with return paths through needs-revision and blocked.](assets/effort-states.svg)
 
-- The forward path is deterministic: `/nase:today` and `/nase:efforts` run the Drift Auto-Sync rule
-  and take `transition.action` and `transition.status` from `effort-state.py` verbatim.
-- An effort leaves `workspace/efforts/` only on a terminal transition. `transition.destination_dir`
-  picks the target, so `tracking_only: true` efforts skip `done/` and file straight into
-  `archive/{YYYY}/` instead of inflating the delivery record.
+- The state is the file: the skills write frontmatter `status:` and tick `## Lifecycle` rows as
+  work happens; `validate_effort.py` is the offline gate that checks the vocabulary, the
+  stage/status agreement, and terminal delivery evidence. There is no live reconciliation loop.
+- An effort leaves `workspace/efforts/` only on a terminal move. `tracking_only: true` skips
+  `done/` and files straight into `archive/{YYYY}/` instead of inflating the delivery record.
 - `/nase:effort-rollup` reads `done/` as the month's delivery, which is why an effort must not be
   closed before its post-deploy validation rows are checked.
 

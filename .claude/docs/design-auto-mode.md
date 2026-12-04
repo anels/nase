@@ -175,15 +175,15 @@ This is the single point where auto mode talks to the user.
 
 Finalize the in-memory effort doc with all changes from Steps 3-4.5. Follow `.claude/docs/workspace-write-guard.md`: stage the final content, show its diff, and apply it with the fresh guard metadata to `workspace/efforts/{slug}.md`. Do not write or overwrite the target directly.
 
-Run two mechanical checks against the **staged** content, before apply. Both catch defects that are cheap here and invisible later - `.claude/docs/effort-doc-audit.md` notes that a doc with no canonical rows falls back silently to frontmatter, so nothing downstream surfaces a missing `## Lifecycle` block or an invalid `partial_delivery`.
+Run two mechanical checks against the **staged** content, before apply. Both catch defects that are cheap here and invisible later: a doc with no canonical rows falls back silently to frontmatter, so nothing downstream surfaces a missing `## Lifecycle` block or an invalid `partial_delivery`. `validate_effort.py`'s `missing-lifecycle-section` and `invalid-partial-delivery` catch both.
 
 ```bash
 python3 .claude/scripts/citation-validator.py "{staged_path}" \
   --root nase="$(git rev-parse --show-toplevel)" --repo-root {alias}="{repo_path}" --format json
-python3 .claude/scripts/effort-state.py --file "{staged_path}" --evaluate-transition
+python3 .claude/scripts/validate_effort.py "{staged_path}"
 ```
 
-`citation-validator.py` is the mechanical half of the Grounding criterion and of `design-research.md`'s *Cite or gap* rule: exit `1` means a cited PR, Jira key, or `path:line` does not resolve - fix or `gap`-mark it before applying. Exit `2` is `UNKNOWN` (Confluence needs MCP); record it, do not treat it as a pass. Exit `3` or `4` means the validator checked nothing at all, so there is no verdict to record; fix the invocation and rerun. Full contract: `.claude/docs/citation-validator.md → Result and exit semantics`. `effort-state.py` failing to classify the doc means its structure is wrong, not that the classifier is.
+`citation-validator.py` is the mechanical half of the Grounding criterion and of `design-research.md`'s *Cite or gap* rule: exit `1` means a cited PR, Jira key, or `path:line` does not resolve - fix or `gap`-mark it before applying. Exit `2` is `UNKNOWN` (Confluence needs MCP); record it, do not treat it as a pass. Exit `3` or `4` means the validator checked nothing at all, so there is no verdict to record; fix the invocation and rerun. Full contract: `.claude/docs/citation-validator.md → Result and exit semantics`. `validate_effort.py` failing the doc means its structure is wrong, not that the checker is.
 
 ### 5b. Append `## Human Input Required`
 

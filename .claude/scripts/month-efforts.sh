@@ -10,7 +10,7 @@
 #   month-efforts.sh 2026-06 workspace/efforts/archive/2026
 #
 # Terminal `tracking_only: true` efforts close into archive/<YYYY>/ rather than done/
-# (.claude/docs/effort-model.md -> Terminal Destination), so a month sweep that
+# (.claude/docs/effort-lifecycle.md -> Terminal Destination), so a month sweep that
 # reads only done/ misses them. The emitted frontmatter carries tracking_only so the
 # caller can exclude another owner's delivery from its counts.
 #
@@ -18,9 +18,8 @@
 # and every PR URL/number + Jira key referenced in the body. Feed this to the
 # extraction subagent so it reads only the in-scope docs.
 #
-# Clock: months are bucketed in UTC, never local time. effort-rollup-evidence.py
-# buckets mtime and PR mergedAt in UTC, so a doc touched at 23:30 local on the last
-# day of a month must land in the same month here or the two disagree.
+# Clock: months are bucketed in UTC, never local time - a doc touched at 23:30
+# local on the last day of a month must land in one month, never both.
 set -euo pipefail
 export TZ=UTC
 

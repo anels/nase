@@ -76,7 +76,7 @@ assert_contains "request-review uses owner scanner" ".claude/commands/nase/reque
 assert_contains "request-review main thread owns Slack" ".claude/commands/nase/request-review.md" "main thread owns Slack lookup, recipient confirmation, and draft staging"
 
 assert_contains "today uses workspace scanner" ".claude/commands/nase/today.md" "nase-workspace-state-scanner"
-assert_contains "today uses PR metadata reader" ".claude/commands/nase/today.md" "nase-pr-metadata-reader"
+assert_contains "today reads open delivery PRs in the main thread" ".claude/commands/nase/today.md" "gh pr view"
 assert_contains "today keeps MCP in main thread" ".claude/commands/nase/today.md" "Slack/Jira MCP queries stay in the main thread"
 
 assert_contains "recap uses workspace scanner" ".claude/commands/nase/recap.md" "nase-workspace-state-scanner"
@@ -101,12 +101,12 @@ assert_contains "kb-review references the lifecycle layers doc" ".claude/command
 assert_contains "lifecycle layers refuse to guess a status" ".claude/docs/kb-lifecycle-layers.md" "MUST NOT pick a status when verification fails"
 assert_contains "lifecycle layers state a MUST NOT be written rule" ".claude/docs/kb-lifecycle-layers.md" "MUST NOT be written"
 assert_contains "lifecycle layers keep the unknown valid-time fallback" ".claude/docs/kb-lifecycle-layers.md" "true since unknown"
-assert_contains "effort model points to stable kb-review section" ".claude/docs/effort-model.md" 'Deep review -> Authoritative state'
+assert_contains "effort lifecycle points to stable kb-review section" ".claude/docs/effort-lifecycle.md" 'Deep review -> Authoritative state'
 assert_contains "kb relationship graph points to stable kb-review section" ".claude/docs/kb-relationship-graph.md" 'Deep review -> Content and relationships'
 assert_contains "kb staleness points to stable kb-review section" ".claude/docs/kb-staleness.md" 'Deep review -> Content and relationships'
 assert_contains "kb write routing points to stable kb-review section" ".claude/docs/kb-write-routing.md" 'Deep review -> Content and relationships'
 assert_contains "lesson promotion points to stable kb-review section" ".claude/docs/lessons-format.md" 'Deep review -> Content and relationships'
-assert_not_contains "effort model has no removed kb-review step" ".claude/docs/effort-model.md" '/nase:kb-review` Step'
+assert_not_contains "effort lifecycle has no removed kb-review step" ".claude/docs/effort-lifecycle.md" '/nase:kb-review` Step'
 assert_not_contains "kb relationship graph has no removed kb-review step" ".claude/docs/kb-relationship-graph.md" '/nase:kb-review` Step'
 assert_not_contains "kb staleness has no removed kb-review steps" ".claude/docs/kb-staleness.md" '/nase:kb-review` (Steps'
 assert_not_contains "kb write routing has no removed kb-review step" ".claude/docs/kb-write-routing.md" '/nase:kb-review` Step'

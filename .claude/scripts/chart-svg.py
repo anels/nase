@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Emit static SVG chart fragments for self-contained HTML reports.
 
-Why this exists: `/nase:effort-rollup`'s HTML edition draws every metric pair as
-a CSS paired bar, which is correct and needs no library. What CSS cannot draw is
+Why this exists: monthly delivery reports and Confluence pages draw every metric
+pair as a CSS paired bar, which is correct and needs no library. What CSS cannot draw is
 non-rectangular geometry - a treemap of merged PRs by repo, a time-axis line of
 merges per day. Reaching for a JavaScript chart library to get those is a trap:
 `confluence-publish.py` captures with `--disable-javascript`, so a chart drawn at

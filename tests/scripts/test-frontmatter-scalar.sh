@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Regression tests for .claude/scripts/frontmatter_scalar.py
 #
-# effort-state.py, workspace-quality-scan.py and effort-rollup-evidence.py all branch
+# workspace-quality-scan.py and validate_effort.py both branch
 # on the validity flag rather than the value alone. The flag is the contract, and it
 # says the frontmatter was unambiguous. Were it ever True for a duplicated or empty
 # key, an effort's status would be decided by line order and nothing would report it.
@@ -148,7 +148,7 @@ for raw in ("\"true\"", "'"'"'true'"'"'", "yes", "1", "on", "", "   ", "maybe"):
 
 # --- the contract the consumers actually rely on ---------------------------
 
-if grep -q "extract_frontmatter_scalar" "$ROOT/.claude/scripts/effort-state.py" \
+if grep -q "extract_frontmatter_scalar" "$ROOT/.claude/scripts/validate_effort.py" \
   && grep -q "extract_frontmatter_scalar" "$ROOT/.claude/scripts/workspace-quality-scan.py"; then
   ok "the consumers this contract protects still import it"
 else
