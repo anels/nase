@@ -231,6 +231,33 @@ expect_rc "confluence large html body still blocked" .claude/hooks/confluence-si
 expect_rc "confluence read (markdown) allowed" .claude/hooks/confluence-size-guard.sh "$confluence_read" 0
 expect_rc "confluence malformed JSON blocked" .claude/hooks/confluence-size-guard.sh "{" 2 "could not parse"
 
+# Windows jq prints CRLF. Left on the trailing size field, the integer comparison
+# below never sees an integer, so the guard strips the CR before splitting. This
+# fake jq reproduces that output for the guard's facts call only (its filter is
+# the only one that emits @tsv) and passes every other call to the real jq, so
+# the input parse and the format gate stay on the path a normal run takes.
+crlf_bin="$TMP_ROOT/bin-crlf-jq"
+mkdir -p "$crlf_bin"
+REAL_JQ=$(command -v jq)
+cat > "$crlf_bin/jq" <<JQ
+#!/usr/bin/env bash
+if [[ "\$*" != *@tsv* ]]; then
+  exec "$REAL_JQ" "\$@"
+fi
+out=\$("$REAL_JQ" "\$@") || exit \$?
+printf '%s\r' "\$out"
+JQ
+chmod +x "$crlf_bin/jq"
+set +e
+OUTPUT=$(printf '%s' "$large_confluence" | env PATH="$crlf_bin:$PATH" NASE_ROOT="$TMP_ROOT" bash .claude/hooks/confluence-size-guard.sh 2>&1)
+RC=$?
+set -e
+if [ "$RC" -eq 2 ] && [[ "$OUTPUT" == *"body is"*"bytes"* ]]; then
+  report 1 "confluence CRLF-emitting jq still blocks oversize"
+else
+  report 0 "confluence CRLF-emitting jq still blocks oversize" "rc=$RC output=$OUTPUT"
+fi
+
 # The current Atlassian MCP renamed these tools to *ConfluenceContent and moved
 # the format inside body:{format,value}. Matching only the older *ConfluencePage
 # spelling made the guard exit 0 on every real write.
