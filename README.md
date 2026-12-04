@@ -287,8 +287,8 @@ python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.js
 
 | Command | Purpose |
 |---------|---------|
-| `/nase:effort-rollup` | Build a monthly delivery report from live PR and Jira state. Use for effort rollup, impact report, month in review, or what did I ship. |
-| `/nase:efforts` | Reconcile active efforts with live PR and Jira state. Use for effort status, sync efforts, stalled work, or what am I working on. |
+| `/nase:effort-rollup` | Build a monthly delivery report from effort docs and git history. Use for effort rollup, impact report, month in review, or what did I ship. |
+| `/nase:efforts` | Inventory active efforts and validate them offline. Use for effort status, effort audit, stalled work, or what am I working on. |
 | `/nase:estimate-eta` | Estimate effort and ETA for a task or feature. Use for how long will this take, when can we ship, or estimate this. |
 | `/nase:publish-confluence` | Publish a local Markdown or HTML artifact to Confluence with tables, code, charts. Use for publish to Confluence. |
 | `/nase:recap` | Generate a weekly or monthly work recap with improvement suggestions. Use for recap, review my work, or summarize a period. |

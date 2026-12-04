@@ -3,10 +3,9 @@
 
 One command answers "is this effort doc well-formed" without inferring anything
 live: frontmatter fields exist, their values come from the closed vocabularies in
-`.claude/docs/effort-model.md`, the derived stage agrees with the status, and a
-terminal status carries the delivery evidence the transition that wrote it
-required. Structural classification itself stays in `effort-state.py` - this
-script reads the same contract instead of restating it.
+`.claude/docs/effort-lifecycle.md`, the derived stage agrees with the status, and a
+terminal status carries the delivery evidence its close required. State is the
+file: this script is the offline gate, not a live reconciliation.
 
 Checks (error unless marked warning):
   missing-frontmatter / missing-status        the one-file rule needs a header
@@ -39,24 +38,118 @@ from frontmatter_scalar import (  # underscore module name, importable directly
     extract_frontmatter_scalar,
     normalize_scalar,
 )
-from nase_script import load_script, utf8_stdio
+from nase_script import utf8_stdio
 
-# `effort-state.py` owns the contract; the hyphenated file name needs load_script.
-effort_state = load_script(
-    "nase_effort_state", Path(__file__).resolve().parent / "effort-state.py"
+# The contract helpers below encode the shapes
+# `.claude/docs/effort-lifecycle.md` states in prose; this file owns them and
+# `validate_effort.py` is their only consumer.
+DELIVERY_PR_KEY_RE = re.compile(r"(?i)^(pr|prs|phase_[\w-]*_pr)\s*:")
+PR_REFERENCE_RE = re.compile(
+    r"https://github\.com/[^/\s]+/[^/\s]+/pull/[1-9]\d*|\b[^/\s]+/[^#\s]+#[1-9]\d*"
 )
-DELIVERY_PR_KEY_RE = effort_state.DELIVERY_PR_KEY_RE
-PR_REFERENCE_RE = effort_state.PR_REFERENCE_RE
-REPO_FULL_NAME_RE = effort_state.REPO_FULL_NAME_RE
-frontmatter_lines = effort_state.frontmatter_lines
-frontmatter_span = effort_state.frontmatter_span
-frontmatter_status = effort_state.frontmatter_status
-lifecycle_line_ranges = effort_state.lifecycle_line_ranges
-repo_tokens = effort_state.repo_tokens
-stage_from_status = effort_state.stage_from_status
-tracking_only_state = effort_state.tracking_only_state
+REPO_FULL_NAME_RE = re.compile(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+REPO_KEY_RE = re.compile(r"(?i)^repo\s*:\s*(.+?)\s*$")
+LIFECYCLE_HEADING_RE = re.compile(r"^(#{2,6})\s+Lifecycle\s*$", re.IGNORECASE)
+HEADING_RE = re.compile(r"^(#{1,6})\s+\S")
 
-# Authoritative vocabularies, `.claude/docs/effort-model.md` -> Status Vocabulary
+
+def frontmatter_status(text: str) -> str:
+    raw = extract_frontmatter_scalar(text, "status")[0]
+    return "" if raw is None else normalize_scalar(raw)
+
+
+def tracking_only_state(text: str) -> tuple[bool, bool]:
+    """Return the ownership flag and whether its scalar is canonical.
+
+    Terminal docs file under `archive/{year}/` instead of `done/`, so `done/`
+    keeps meaning "work this workspace delivered". The flag is deliberately
+    separate from `status: tracked`: status is overwritten by transitions,
+    ownership is not.
+    """
+    raw, singleton = extract_frontmatter_scalar(text, "tracking_only")
+    if not singleton:
+        return False, False
+    return canonical_bool(raw)
+
+
+def frontmatter_lines(text: str) -> list[str]:
+    """The frontmatter body as a list of lines, or [] when absent."""
+    match = re.match(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", text, re.DOTALL)
+    return match.group(1).splitlines() if match else []
+
+
+def frontmatter_span(lines: list[str]) -> tuple[int, int]:
+    """1-indexed [start, end) span of the frontmatter body, or (1, 1) when absent."""
+    if not lines or lines[0].strip() != "---":
+        return 1, 1
+    for index in range(2, len(lines) + 1):
+        if lines[index - 1].strip() == "---":
+            return 2, index
+    return 1, 1
+
+
+def repo_token(value: str) -> str:
+    """The repository identifier in a `repo:` value, ignoring any trailing prose.
+
+    Real effort docs annotate the key (`repo: acme/widget (live; was greenfield)`),
+    so only the first token is the identifier. Reading the whole value instead
+    rejects both as malformed, which fails the doc closed on a shape the
+    frontmatter contract allows.
+    """
+    fields = value.split()
+    return fields[0].strip("'\"") if fields else ""
+
+
+def repo_tokens(lines: list[str]) -> list[str]:
+    """Every frontmatter `repo:` identifier, trailing prose dropped."""
+    start, end = frontmatter_span(lines)
+    return [
+        repo_token(match.group(1))
+        for line in lines[start - 1 : end - 1]
+        if (match := REPO_KEY_RE.match(line))
+    ]
+
+
+def section_line_ranges(
+    lines: list[str], heading_re: re.Pattern[str]
+) -> list[tuple[int, int]]:
+    """1-indexed [start, end) spans of every section whose heading matches."""
+    ranges: list[tuple[int, int]] = []
+    for index, line in enumerate(lines, 1):
+        match = heading_re.match(line)
+        if not match:
+            continue
+        start = index + 1
+        section_level = len(match.group(1))
+        end = len(lines) + 1
+        for next_index in range(start, len(lines) + 1):
+            heading = HEADING_RE.match(lines[next_index - 1])
+            if heading and len(heading.group(1)) <= section_level:
+                end = next_index
+                break
+        ranges.append((start, end))
+    return ranges
+
+
+def lifecycle_line_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """1-indexed [start, end) spans of every `## Lifecycle` section."""
+    return section_line_ranges(lines, LIFECYCLE_HEADING_RE)
+
+
+def stage_from_status(status: str, text: str) -> str:
+    if status in {"proposed", "planned", "tracked"}:
+        return "planning"
+    if status in {"in-progress", "needs-revision", "blocked"}:
+        return "implementing"
+    if status in {"in-review", "merge-ready", "ready"}:
+        return "in_review"
+    if status in {"merged", "awaiting-deploy"}:
+        return "awaiting_deploy"
+    if PR_REFERENCE_RE.search(text):
+        return "in_review"
+    return "planning"
+
+# Authoritative vocabularies, `.claude/docs/effort-lifecycle.md` -> Status Vocabulary
 # and Scope Vocabulary. `proposed` predates the published list; `stage_from_status`
 # still accepts it, so the validator keeps accepting it but says so.
 EFFORT_STATUSES = frozenset(

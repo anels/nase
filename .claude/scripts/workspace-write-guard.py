@@ -465,7 +465,7 @@ def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:
     try:
         shutil.copyfile(staged, tmp_destination)
         os.chmod(tmp_destination, source_mode)
-        # `month-efforts.sh` and `effort-rollup-evidence.py` read an effort's terminal
+        # `month-efforts.sh` reads an effort's terminal
         # month off the doc mtime, so a pure relocation must not re-date it.
         if preserve_mtime_ns is not None:
             os.utime(tmp_destination, ns=(preserve_mtime_ns, preserve_mtime_ns))

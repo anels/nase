@@ -101,14 +101,6 @@ expected = b"{\"a\":[1,2.5,null,true],\"b\":1,\"\\u00e9\":\"\\u65e5\\u672c\\u8a9
 assert module.sha256(VALUE) == hashlib.sha256(expected).hexdigest()
 '
 
-run_case "effort-rollup evidence is written UTF-8 with one trailing newline" "$PRELUDE"'
-import tempfile
-module = nase_script.load_script("er", SCRIPTS / "effort-rollup-evidence.py")
-with tempfile.TemporaryDirectory() as tmp:
-    target = pathlib.Path(tmp) / "out.json"
-    module.atomic_json(target, VALUE)
-    assert target.read_bytes() == nase_json.canonical_bytes(VALUE) + b"\n"
-'
 
 # --- nase_time.utc_now_iso --------------------------------------------------
 
@@ -181,8 +173,7 @@ assert nase_script.stream_secret_kind(scanner, pem_header) == "private-key"
 
 run_case "consumers share one scan result for the same bytes" "$PRELUDE"'
 data = b"password=hunter2hunter2xx"
-for name, script, attr in (("er", "effort-rollup-evidence.py", "secret_kind"),
-                           ("cv", "citation-validator.py", "secret_kind"),
+for name, script, attr in (("cv", "citation-validator.py", "secret_kind"),
                            ("sk", "skill-eval-run.py", "scan_bytes")):
     module = nase_script.load_script(name, SCRIPTS / script)
     assert getattr(module, attr)(data) == "credential-assignment", script

@@ -6,9 +6,9 @@
 pointer". Until this gate existed the contract was prompt-only, and it drifted: on
 2026-09-06 todo.md held 17 open pointers to efforts that had already reached a terminal
 directory, and omitted 5 active efforts including one `in-progress`. Neither direction is
-visible to any other check - `effort-state.py`, `effort-pr-sweep.py`, `kb-hygiene-scan.py`,
-`workspace-quality-scan.py` and `workspace-data-scan.py` all read effort files without ever
-asking whether the queue points at them.
+visible to any other check - `kb-hygiene-scan.py`, `workspace-quality-scan.py` and
+`workspace-data-scan.py` all read effort files without ever asking whether the queue
+points at them.
 
 Three assertions, each catching a drift the others cannot see:
 
@@ -25,7 +25,7 @@ Three assertions, each catching a drift the others cannot see:
      to a cleanup file under `workspace/tasks/archive/`, not to a checkbox left ticked.
 
 Assertion B keys on **location**, not on `status:`, because location is what
-*Terminal Destination* in `.claude/docs/effort-model.md` makes authoritative. A root
+*Terminal Destination* in `.claude/docs/effort-lifecycle.md` makes authoritative. A root
 file whose `status:` is already terminal is therefore reported as its own finding rather
 than being silently exempted from B - otherwise this gate would demand a queue pointer for
 an effort that should have been moved out.
@@ -129,8 +129,8 @@ def main() -> int:
     if terminal_at_root:
         failures.append(
             f"{len(terminal_at_root)} effort(s) carry a terminal status while still living "
-            f"directly in workspace/efforts/; move them to the destination "
-            f"effort-state.py reports:\n    " + "\n    ".join(terminal_at_root)
+            f"directly in workspace/efforts/; move them to the Terminal Destination "
+            f"`.claude/docs/effort-lifecycle.md` names:\n    " + "\n    ".join(terminal_at_root)
         )
 
     # --- C. no checked items --------------------------------------------------------
