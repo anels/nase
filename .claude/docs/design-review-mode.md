@@ -116,10 +116,10 @@ Also run the `Reconcile derived sections` paragraph of `design-grill-mode.md` St
 Then run the structural half, which prose cleanup cannot reach:
 
 ```bash
-python3 .claude/scripts/effort-state.py --file {effort_path}
+python3 .claude/scripts/validate_effort.py {effort_path}
 ```
 
-Apply `.claude/docs/effort-doc-audit.md → Part 1` to the `structure` block and to `pr_references`. Review is where these belong: it is the only pass that reads one doc closely, and every defect there is a doc that the lifecycle machinery will later mis-read in silence - a design with no `## Lifecycle` block can never be contradicted by evidence, and a `Target PR count` above 1 with no row per deliverable auto-closes the moment its single row is ticked. Both are cheap to fix while the design is being written and expensive to notice a month later from a status rollup.
+Audit the doc's structure directly: a missing `## Lifecycle` block, an invalid `partial_delivery`, and a `Target PR count` above 1 with no row per deliverable. Review is where these belong: it is the only pass that reads one doc closely, and every defect there is a doc that the lifecycle machinery will later mis-read in silence - a design with no `## Lifecycle` block can never be contradicted by evidence, and a `Target PR count` above 1 with no row per deliverable auto-closes the moment its single row is ticked. Both are cheap to fix while the design is being written and expensive to notice a month later from a status rollup.
 
 Repair what that doc routes to *repair without asking* and fold it into the same guarded write as the prose cleanup. Everything it routes to a human becomes a **Specificity** or **Readiness** issue in Step 4, named by line.
 
@@ -165,11 +165,11 @@ An issue that is itself a user decision - an ownership boundary, a scope call, a
 
 ### Superseded
 
-Requirements changed enough to warrant a fresh design (e.g., the target repo was replaced, the feature scope is fundamentally different). Archive the old doc to the canonical terminal destination in `.claude/docs/effort-model.md → Terminal Destination` - `workspace/efforts/archive/{YYYY}/{slug}.md`. A renamed file left in `workspace/efforts/` is still an active effort to `/nase:efforts`, `/nase:today`, and the effort sweep.
+Requirements changed enough to warrant a fresh design (e.g., the target repo was replaced, the feature scope is fundamentally different). Archive the old doc to the canonical terminal destination in `.claude/docs/effort-lifecycle.md -> Terminal Destination` - `workspace/efforts/archive/{YYYY}/{slug}.md`. A renamed file left in `workspace/efforts/` is still an active effort to `/nase:efforts` and `/nase:today`.
 
-The year is the current one. Do not reach for `effort-state.py` here: its terminal classifier only routes a `tracking_only` effort to the archive and sends everything else to `workspace/efforts/done/`, which is the record of what this workspace delivered - a superseded design delivered nothing.
+The year is the current one. Do not reach for a lifecycle helper here: a superseded design delivered nothing, so it belongs in the archive rather than `workspace/efforts/done/`, which is the record of what this workspace delivered.
 
-Move the file with the guard's **`apply-move`**, not `apply`: `apply` writes staged content to `--target` and never touches the source, so it would leave the original in `workspace/efforts/` beside the new archive copy - the duplicate this section exists to prevent. `.claude/docs/effort-drift.md` states the rule under *Drift Auto-Sync*: for terminal transitions use `apply-move`, never `apply` followed by `mv`. It also notes `apply-move` creates the destination parent, so a first-of-year archive folder needs no separate `mkdir`. Stage, show the diff, then `apply-move` with `--target workspace/efforts/{slug}.md` (the source it removes) and `--destination workspace/efforts/archive/{YYYY}/{slug}.md`, plus the recorded mtime/hash/staged hash. `--target` is the doc being moved, not where it lands.
+Move the file with the guard's **`apply-move`**, not `apply`: `apply` writes staged content to `--target` and never touches the source, so it would leave the original in `workspace/efforts/` beside the new archive copy - the duplicate this section exists to prevent. `.claude/docs/effort-lifecycle.md -> Terminal Destination` states the rule: for terminal transitions use `apply-move`, never `apply` followed by `mv`; `apply-move` creates the destination parent, so a first-of-year archive folder needs no separate `mkdir`. Stage, show the diff, then `apply-move` with `--target workspace/efforts/{slug}.md` (the source it removes) and `--destination workspace/efforts/archive/{YYYY}/{slug}.md`, plus the recorded mtime/hash/staged hash. `--target` is the doc being moved, not where it lands.
 
 Then remove the effort's row from `workspace/tasks/todo.md` in a **second** guarded write - each guard invocation takes exactly one `--target`, so the effort doc and `todo.md` cannot move in the same one. A superseded doc that stays listed under `## Pending` points at a path that no longer exists there, and `bash tests/check-effort-pointer-integrity.sh` fails on it.
 

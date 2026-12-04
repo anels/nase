@@ -128,7 +128,7 @@ uses the same failure gate as `BROKEN`.
 
 - `/nase:recap` for saved weekly or monthly recaps
 - `/nase:tech-debt-audit` when citing tickets, PRs, or files
-- `/nase:effort-rollup` per `.claude/docs/effort-rollup-integrity.md → Render and validate`
+- `/nase:effort-rollup` before report promotion
 - reporting skills that produce shared artifacts
 - `/nase:onboard` only for new Jira, PR, or Confluence references not already
   covered by its existing live local-path checks

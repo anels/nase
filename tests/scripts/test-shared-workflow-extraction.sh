@@ -70,7 +70,7 @@ assert_contains "readiness rule makes unknown blockers not ready" .claude/docs/p
 assert_contains "wave doc keeps shared-file writes on the main thread" .claude/docs/fsd-parallel-prs.md 'Only the main thread writes shared files'
 assert_contains "wave asks once when a legacy plan is silent on readiness" .claude/docs/fsd-parallel-prs.md 'silent on `Depends on` or `External blockers`'
 assert_contains "wave persists KB before cleaning up worktrees" .claude/docs/fsd-parallel-prs.md 'Runs Phase 9 for each PR'
-assert_contains "effort transitions flips per-PR rows after a wave" .claude/docs/effort-transitions.md 'Each PR that has a planned row flips it'
+assert_contains "effort lifecycle flips per-PR rows after a wave" .claude/docs/effort-lifecycle.md 'Each planned PR row flips to'
 assert_contains "readiness prefixes paths when the plan spans repos" .claude/docs/pr-plan-readiness.md 'prefix each path with its repo'
 assert_contains "wave never runs two agents in one checkout" .claude/docs/fsd-parallel-prs.md 'Never run two agents in one checkout'
 assert_contains "wave opens a draft PR only on the shared answer" .claude/docs/fsd-parallel-prs.md 'a draft PR only when `open_pr` is true'
@@ -208,8 +208,7 @@ assert_contains "repo task flow covers mutation gates" .claude/docs/repo-task-fl
 
 # design writes the initial doc, so it needs the model and the per-skill procedure, not
 # the index. Same reasoning as the fsd assertion below.
-assert_contains "design uses the effort model doc" .claude/commands/nase/design.md 'effort-model\.md'
-assert_contains "design uses the effort transitions doc" .claude/commands/nase/design.md 'effort-transitions\.md'
+assert_contains "design uses the effort lifecycle doc" .claude/commands/nase/design.md 'effort-lifecycle\.md'
 assert_contains "design has PR economy default" .claude/commands/nase/design.md 'Default to one PR'
 assert_contains "design records target PR count" .claude/commands/nase/design.md 'Target PR count'
 assert_contains "design gates multi-PR splits" .claude/commands/nase/design.md 'Split into multiple PRs only when'
@@ -277,9 +276,9 @@ assert_contains "auto design uses full research ladder" .claude/docs/design-auto
 assert_not_contains "auto design has no stale five-source ladder" .claude/docs/design-auto-mode.md 'all 5 sources'
 assert_not_contains "auto design has no stale four-source ladder" .claude/docs/design-auto-mode.md 'all four research sources'
 assert_contains "auto design respects higher-priority flags" .claude/docs/design-auto-mode.md 'routes `--grill` / `--review` to Grill/Review Mode before Auto Mode'
-# fsd needs only the per-skill procedure, so it points at effort-transitions.md rather
+# fsd needs only the per-skill procedure, so it points at effort-lifecycle.md rather
 # than at the index. Asserting the index here would reward pointing at 500 lines.
-assert_contains "fsd uses the effort transitions doc" .claude/commands/nase/fsd.md 'effort-transitions\.md'
+assert_contains "fsd uses the effort lifecycle doc" .claude/commands/nase/fsd.md 'Per-Skill Edits'
 assert_contains "fsd consumes design PR plan" .claude/commands/nase/fsd.md 'design_pr_plan'
 assert_contains "fsd intake preserves one-PR default" .claude/docs/fsd-intake-and-setup.md 'Default to the design PR plan'
 assert_contains "FSD delivery gates draft PR create" .claude/docs/fsd-pr-delivery.md 'Create this draft PR\?'
@@ -314,7 +313,7 @@ assert_contains "gate skips the CI wait when a local condition is unmet" .claude
 assert_contains "gate rechecks the worktree before marking ready" .claude/docs/fsd-pr-delivery.md 'worktree changed after review'
 assert_contains "fsd conditional closure excludes blockers" .claude/docs/fsd-closeout.md 'conditional.*waiver reasons named'
 assert_not_contains "fsd conditional wording does not admit blockers" .claude/docs/fsd-closeout.md 'waivers/blockers named'
-assert_contains "prep-merge uses the effort transitions doc" .claude/commands/nase/prep-merge.md 'effort-transitions\.md'
+assert_contains "prep-merge uses the effort lifecycle doc" .claude/commands/nase/prep-merge.md 'Per-Skill Edits'
 assert_contains "prep-merge uses shared repo task flow" .claude/commands/nase/prep-merge.md 'repo-task-flow\.md'
 assert_contains "address-comments uses shared repo task flow" .claude/commands/nase/address-comments.md 'repo-task-flow\.md'
 assert_contains "discuss-pr loads analysis on demand" .claude/commands/nase/discuss-pr.md 'discuss-pr-analysis\.md'
@@ -326,64 +325,27 @@ assert_contains "security specialist starts with bypass paths" .claude/docs/pr-r
 assert_contains "security specialist checks removed composite headers" .claude/docs/pr-review-verification.md 'removed composite security header'
 assert_contains "security specialist revalidates SSRF redirects" .claude/docs/pr-review-verification.md 'every redirect hop'
 assert_contains "discuss-pr analysis loads security specialist contract" .claude/docs/discuss-pr-analysis.md 'Security Specialist Contract'
-assert_contains "effort model covers merge-ready" .claude/docs/effort-model.md 'merge-ready'
-assert_contains "effort lifecycle defines PR reference resolution" .claude/docs/effort-drift.md 'PR Reference Resolution'
-assert_contains "effort lifecycle requires structured delivery PRs" .claude/docs/effort-drift.md 'pr`, `prs`, and `phase_\*_pr` frontmatter'
-assert_contains "effort lifecycle rejects body PRs as delivery evidence" .claude/docs/effort-drift.md 'Other body PR references are'
-assert_contains "effort lifecycle preserves unresolved blockers" .claude/docs/effort-drift.md 'Any unresolved `blocked-by` referent'
-assert_contains "effort lifecycle handles merged plus closed PRs" .claude/docs/effort-drift.md 'closed superseded siblings do not block it'
-assert_contains "effort lifecycle handles all-closed PRs" .claude/docs/effort-drift.md 'all readable delivery PRs are `CLOSED`'
-assert_contains "effort lifecycle requires deploy evidence" .claude/docs/effort-drift.md 'checked `Deployed` evidence'
-assert_contains "effort lifecycle documents automatic awaiting-deploy" .claude/docs/effort-model.md 'awaiting-deploy` is set by the Drift Auto-Sync rule'
-assert_contains "effort lifecycle uses wontfix terminal status" .claude/docs/effort-drift.md 'status: wontfix'
-assert_not_contains "effort lifecycle never emits invalid closed status in effort-model.md" .claude/docs/effort-model.md 'status: closed'
-assert_not_contains "effort lifecycle never emits invalid closed status in effort-drift.md" .claude/docs/effort-drift.md 'status: closed'
-assert_not_contains "effort lifecycle never emits invalid closed status in effort-transitions.md" .claude/docs/effort-transitions.md 'status: closed'
-assert_contains "effort lifecycle uses guarded move" .claude/docs/effort-drift.md 'apply-move'
-assert_contains "effort lifecycle uses executable transition decision" .claude/docs/effort-drift.md 'transition\.action'
-assert_contains "effort model owns terminal destination" .claude/docs/effort-model.md 'Terminal Destination'
-assert_contains "effort lifecycle archives tracking-only efforts" .claude/docs/effort-model.md 'workspace/efforts/archive/\{current year\}'
-assert_contains "effort drift publishes the move destination" .claude/docs/effort-drift.md 'transition\.destination_dir'
-
-# effort-lifecycle.md is an index that owns no section, so citing a section of it
-# resolves to nothing. No existing gate reads section names, so the suite stayed green
-# through the split while six such pointers went dead. Match the two arrow forms the
-# repo uses and fail on either. This file is excluded from its own scan, so a dead
-# pointer written here is not caught - the trade is that the pattern can be spelled
-# in the comment above.
-index_section_pointer='effort-lifecycle\.md.{0,2}(->|→)'
-index_section_hits=$(grep -rnE "$index_section_pointer" \
-  .claude CLAUDE.md README.md docs tests 2>/dev/null \
-  | grep -v '^tests/scripts/test-shared-workflow-extraction\.sh:' || true)
-if [[ -z "$index_section_hits" ]]; then
-  pass "no pointer cites a section of the effort-lifecycle index"
-else
-  fail "no pointer cites a section of the effort-lifecycle index"
-  printf '%s\n' "$index_section_hits" >&2
-  printf '  cite effort-model.md, effort-drift.md, or effort-transitions.md instead\n' >&2
-fi
+assert_contains "effort lifecycle covers merge-ready" .claude/docs/effort-lifecycle.md 'merge-ready'
+assert_contains "effort lifecycle defines PR reference syntax" .claude/docs/effort-lifecycle.md '## PR References'
+assert_contains "effort lifecycle requires structured delivery PRs" .claude/docs/effort-lifecycle.md 'pr`, `prs`, and `phase_\*_pr` frontmatter'
+assert_contains "effort lifecycle rejects body PRs as delivery evidence" .claude/docs/effort-lifecycle.md 'Other body PR references are'
+assert_contains "effort lifecycle preserves unresolved blockers" .claude/docs/effort-lifecycle.md 'Any unresolved `blocked-by` referent'
+assert_contains "effort lifecycle requires deploy evidence" .claude/docs/effort-lifecycle.md 'checked `Deployed` evidence'
+assert_contains "effort lifecycle documents hand-recorded awaiting-deploy" .claude/docs/effort-lifecycle.md 'awaiting-deploy` is set by hand'
+assert_contains "effort lifecycle uses wontfix terminal status" .claude/docs/effort-lifecycle.md '`wontfix`'
+assert_not_contains "effort lifecycle never emits invalid closed status" .claude/docs/effort-lifecycle.md 'status: closed'
+assert_contains "effort lifecycle uses guarded move" .claude/docs/effort-lifecycle.md 'apply-move'
+assert_contains "effort lifecycle owns terminal destination" .claude/docs/effort-lifecycle.md 'Terminal Destination'
+assert_contains "effort lifecycle archives tracking-only efforts" .claude/docs/effort-lifecycle.md 'workspace/efforts/archive/\{current year\}'
 
 assert_contains "efforts keeps dependency PRs separate" .claude/commands/nase/efforts.md 'Keep delivery, report-only, and dependency PR sets separate'
-assert_contains "efforts calls executable transition decision" .claude/commands/nase/efforts.md 'effort-state\.py.*Drift Auto-Sync'
-assert_contains "efforts honours the helper move destination" .claude/commands/nase/efforts.md 'transition\.destination_dir'
-assert_contains "efforts points at the shared next-actions rules" .claude/commands/nase/efforts.md 'effort-drift\.md → Next actions'
-assert_contains "efforts asks through the batched skill contract" .claude/commands/nase/efforts.md 'skill-contract\.md.*AskUserQuestion'
+assert_contains "effort lifecycle states state-as-file" .claude/docs/effort-lifecycle.md 'State is the file'
+assert_contains "efforts validates offline" .claude/commands/nase/efforts.md 'validate_effort.py workspace/efforts'
+assert_contains "effort rollup uses git history" .claude/commands/nase/effort-rollup.md 'git history'
+assert_contains "today validates efforts offline" .claude/commands/nase/today.md 'validate_effort.py'
 assert_contains "efforts never runs a Jira transition or PR write" .claude/commands/nase/efforts.md 'No Jira transition or PR write'
-assert_contains "effort drift states the --json-out failure contract" .claude/docs/effort-drift.md 'prints the payload on stdout and exits 1'
-assert_contains "effort drift says a Validation heavy suite does not block the close" .claude/docs/effort-drift.md 'under `## Validation` does not block the close'
-assert_contains "effort drift names its known limits" .claude/docs/effort-drift.md '\*\*Known limits\.\*\*'
-assert_contains "effort drift says env-prefixed commands never auto-run" .claude/docs/effort-drift.md 'env prefix .* is never auto-run'
-assert_contains "effort drift owns the next-actions section" .claude/docs/effort-drift.md '^## Next actions'
-assert_contains "effort drift states the auto-close evidence rule" .claude/docs/effort-drift.md 'Auto-close evidence rule'
-assert_contains "effort drift names the read-only allowlist" .claude/docs/effort-drift.md 'Read-only allowlist'
-assert_contains "effort drift names the next-actions boundary" .claude/docs/effort-drift.md 'never runs a Jira transition or any PR write'
-assert_contains "effort drift prints the command for approved Jira or PR actions" .claude/docs/effort-drift.md 'prints the exact command or owning skill'
 assert_contains "effort rollup excludes tracking-only delivery" .claude/commands/nase/effort-rollup.md 'Exclude `tracking_only: true` efforts'
-assert_contains "effort rollup loads integrity contract" .claude/commands/nase/effort-rollup.md 'effort-rollup-integrity.md'
-assert_contains "effort rollup invokes evidence collector" .claude/docs/effort-rollup-integrity.md 'effort-rollup-evidence.py collect'
-assert_contains "effort rollup revalidates rendered markdown" .claude/docs/effort-rollup-integrity.md 'effort-rollup-evidence.py validate'
-assert_contains "effort rollup invokes citation validator" .claude/docs/effort-rollup-integrity.md 'citation-validator.py'
-assert_contains "effort rollup keeps partial coverage visible" .claude/docs/effort-rollup-integrity.md 'coverage=partial'
+assert_contains "effort rollup invokes citation validator" .claude/commands/nase/effort-rollup.md 'citation-validator.py'
 assert_contains "effort rollup keeps PR volume supporting" .claude/commands/nase/effort-rollup.md 'Merged-PR volume is supporting evidence'
 assert_contains "recap remains session grounded" .claude/commands/nase/recap.md 'session'
 assert_contains "today checks normalized PR references" .claude/commands/nase/today.md 'unique normalized PR reference'

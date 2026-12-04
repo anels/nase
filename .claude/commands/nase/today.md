@@ -23,21 +23,32 @@ python3 .claude/scripts/today-stats.py --date "{resolved_date}"
 
 It prints `total_invocations=` and `unique_skills=`, then one `skill <name> <count>` line per skill, and exits 0 with zeros for a date that has no telemetry. Hold that output for Step 2. Leave the scanner to tasks, efforts, and lessons, which need judgment rather than counting.
 
-### 1. Live status sync
+### 1. Effort and todo sync
 
-Normalize every structured effort/todo PR field into a unique normalized PR reference. Keep the three PR sets separate: delivery, report-only, and dependency. Do not treat arbitrary body URLs as delivery evidence.
+Normalize every structured effort/todo PR field into a unique normalized PR reference.
+Keep the three PR sets separate: delivery, report-only, and dependency. Do not treat
+arbitrary body URLs as delivery evidence; only `pr`, `prs`, and `phase_*_pr` frontmatter
+plus checked canonical `PR opened` lifecycle rows are delivery evidence
+(`.claude/docs/effort-lifecycle.md -> PR References`).
 
-Batch the live reads for effort-file PRs in one pass instead of one agent per PR:
+State is the file: frontmatter `status:` and the checked `## Lifecycle` rows are the
+record, so surface drift instead of reconciling it live:
 
 ```bash
-python3 .claude/scripts/effort-pr-sweep.py --format json
+python3 .claude/scripts/validate_effort.py workspace/efforts
 ```
 
-Top-level `live` is the PR-state source for every PR cited by `workspace/efforts/*.md`: a map keyed by PR reference carrying state, reviewDecision, mergedAt, mergeCommit, and failing/pending checks. Each `efforts[]` entry also carries an `invisible` list; handle it per `.claude/docs/effort-drift.md → Classifier Blind Spots`, which owns the rule for which hints are actionable.
+For each open delivery PR cited by an active effort, one read-only
+`gh pr view {n} --repo {owner}/{repo} --json state,reviewDecision,statusCheckRollup,mergedAt`
+in the main thread feeds the Step 4 attention scan (failing or pending checks,
+requested reviews). A merged PR is recorded in the effort doc by the person or skill
+that watched it land; never re-derive a merge from a live read here or flip a row from
+one.
 
-The sweep globs effort files only, so a PR cited solely by `workspace/tasks/todo.md` appears in neither `live` nor the unreadable set. For those, and for any PR the sweep reports as unreadable, run the `gh` query in the main thread and hand the result to `nase-pr-metadata-reader` to read - it is `Read, Grep, Glob` with no Bash, and its own contract states the main thread performs every CLI/API query. With no active effort files the sweep exits 0 having written nothing to stdout, so treat empty output as "no efforts to sync" rather than parsing it.
-
-Read failures stay visible and block automatic lifecycle changes for the affected item. Apply `.claude/docs/effort-drift.md → Drift Auto-Sync` and `.claude/scripts/effort-state.py`; route any local update through `.claude/docs/workspace-write-guard.md`.
+Validation findings, and any doc whose rows contradict its `status:`, go into the plan
+as attention items with the exact edit to make. Route any local update through
+`.claude/docs/workspace-write-guard.md`; closing or moving an effort is a human
+decision, applied after the underlying work is verifiably done.
 
 ### 2. Maintenance and context
 
