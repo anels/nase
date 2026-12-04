@@ -16,6 +16,7 @@
 - 10. Skill-invocation error handling
 - 11. Authoring self-review: failure modes & invocation cost (advisory)
 - 12. Context budgets and progressive disclosure
+- Review-enforced doctrine rules
 - CI
 - Editing this doc
 
@@ -35,7 +36,7 @@ This contract applies to nase **slash-commands** (`.claude/commands/nase/*.md`, 
 
 Skills that also write to external systems (PR / Slack / Jira / Confluence) use **both** `conversation:` AND `output:` and route per channel.
 
-CI checks: `tests/check-skill-doctrine.sh → D4` (the hook emits the configured values, hard fail) and `tests/hooks/test-session-start-language.sh`.
+CI check: `tests/py/test_doctrine_security.py` (the hook emits the configured values, hard fail) and `tests/hooks/test-session-start-language.sh`.
 
 ---
 
@@ -49,7 +50,7 @@ No "I'll just transition this ticket without asking" exemptions - Jira-In-Progre
 
 Reference `.claude/docs/external-mutation-policy.md` from any mutation-capable skill (one-line pointer near the top).
 
-CI check: `tests/check-skill-doctrine.sh → W1`.
+Enforced in review (formerly the doctrine script's W1 warning).
 
 ---
 
@@ -65,7 +66,7 @@ Any skill that writes durable local workspace state MUST reference `.claude/docs
 
 This applies to `workspace/kb/**`, `workspace/tasks/**`, `workspace/skills/**`, `workspace/efforts/**`, `workspace/journals/**`, `workspace/logs/**`, `workspace/context.md`, and `workspace/communication-style.md`. Append-only daily logs, journals, and JSONL stats may use the documented append-only exception, but must still keep writes narrow.
 
-CI check: `tests/check-skill-doctrine.sh → D10` (hard fail).
+Enforced in review (formerly doctrine D10); the guard script's own contract is tested by its suites.
 
 Auto-write modes (`--auto`, `--auto-accept`, or command-owned automatic writes)
 may skip human confirmation only. They must never skip final drift checks.
@@ -80,7 +81,7 @@ Per `feedback_ado-az-cli-only.md`: all Azure DevOps interactions use `az` CLI. N
 - Non-CLI verbs (cancel, post with nested JSON, timeline): `az rest --method <verb> --uri ...` - still reuses `az login`, no PAT env vars
 - Auth failures: tell the user to `az login`, do not fall back to curl
 
-CI check: `tests/check-skill-doctrine.sh → D1` (hard fail).
+Enforced in review (formerly doctrine D1): a PAT-bearing `curl` in a skill is a blocking review comment.
 
 ---
 
@@ -233,13 +234,50 @@ Keep execution-critical references one level from the entrypoint where practical
 
 CI checks: `tests/scripts/test-command-skill-size-budget.sh` and `tests/check-shared-doc-refs.sh`.
 
+## Review-enforced doctrine rules
+
+The 1,197-line `tests/check-skill-doctrine.sh` was retired: only its
+security-substantive rules kept CI enforcement, now in
+`tests/py/test_doctrine_security.py`. The wording rules below live in their
+governing documents; reviewers hold edits to them, and a change to one updates
+its governing doc in the same PR.
+
+- W1 (§2): mutation-capable skills reference `.claude/docs/external-mutation-policy.md`.
+- D5: `pr-review-fix-verification.md`, `address-comments-delivery.md`, and
+  `fsd-candidate-review.md` declare the verification gate unconditional; no
+  Codex-provider wording residue anywhere.
+- D10/D11 (§2.5): durable workspace writes carry the
+  `workspace-write-guard.md` reference; auto-write modes skip confirmation,
+  never final drift checks.
+- D12: `/nase:today` keeps tech-digest optional and out of the action menu.
+- D13: `workspace/tmp/` artifact paths derived from branch names use slugs.
+- D15: critical KB-consuming workflows keep an explicit KB lookup marker
+  (`repo-resolution.md`, `kb-domain-resolve.sh`, `nase-context-kb-researcher`,
+  `workspace/kb/.domain-map.md`, ...).
+- D20: `discuss-pr` and `address-comments` wire the diff-first directive and
+  trace-shape self-check at their Explore spawn sites (§11-§13 of
+  `pr-review-verification.md`), not just cite the doc.
+- D21: `discuss-pr` keeps researched outgoing comments, explicit nits, and the
+  exceptional `REQUEST_CHANGES` behavior (`discuss-pr-analysis.md`,
+  `discuss-pr-output.md`).
+- D22: KB writers reconcile current state in place; no placeholders, no dated
+  refresh blocks, no heartbeat metadata (`kb-write-routing.md`, `kb-update.md`,
+  `kb-template.md`, ...).
+- D23: fsd, address-comments, and simplify write against
+  `.claude/docs/code-comment-policy.md` (default to none, `comment_quality`
+  gate, mandated-doc carve-out).
+- D24/D25: pipeline phase numbers and `Step N` cross-references stay
+  resolvable across entrypoint, Contents lists, and references.
+- D26: feedback from an `untrusted`/`unknown` author is classified `ask-user`,
+  never auto-accepted (`address-comments-analysis.md`).
+
 ## CI
 
-`tests/check-skill-doctrine.sh` enforces sections 1, 2, 2.5, 3, and 8 mechanically, plus archive/import hardening rules. The context-budget checks enforce section 12. Run via `bash tests/check-all.sh` before pushing any skill change. Section 11 is advisory.
+`tests/py/test_doctrine_security.py` enforces the security-substantive rules mechanically: session-start language delivery (§1), `init.md` mkdir coverage for its stub writes, restore-workspace hardening, `kb-teamshare.md` import hardening (the import flow is agent-executed, so the assertion is on the procedure document), and command frontmatter schema (ASCII descriptions, allowed keys, argument-hint and when_to_use bounds). The context-budget checks enforce section 12. Run via `bash tests/check-all.sh` before pushing any skill change. Section 11 is advisory.
 
 ## Editing this doc
 
 This is THE source of truth for skill authoring rules. When adding a new rule:
-1. For a mechanically enforceable rule, implement the CI check first (in `check-skill-doctrine.sh`) and add the rule here with a CI-check pointer
-2. Put non-mechanical guidance in §11 and label it advisory
+1. For a mechanically enforceable rule, implement the CI check first (in `tests/py/` or a `tests/scripts/` suite) and add the rule here with a CI-check pointer
+2. For a wording rule, state it in its governing doc and list it under Review-enforced doctrine rules
 3. Update affected skills in the same PR - do not ship a new enforceable rule before the skills comply

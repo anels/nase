@@ -71,6 +71,10 @@ jobs:
           # The PyPI package 0.11.0.1 bundles the 0.11.0 binary.
           pipx install shellcheck-py==0.11.0.1
           shellcheck --version
+          # Pinned for the same reason as ruff: the pytest gate skips locally when
+          # pytest is absent, so CI is where it is guaranteed to run.
+          pipx install pytest==9.2.0
+          pytest --version
 
       - name: Verify runtime prerequisites
         # Tests that need zip or a headless Chrome skip or degrade when it is missing,
