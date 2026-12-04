@@ -107,8 +107,8 @@ Skill-specific outputs:
    # Private 0700 payload dir - see external-mutation-policy.md -> Private payload directory.
    PR_BODY_DIR=$(mktemp -d "${TMPDIR:-/tmp}/fsd-pr-body-XXXXXXXX")
    PR_BODY_FILE="$PR_BODY_DIR/body.md"
-   gh pr view {pr_number} -R {owner}/{repo} --json body --jq .body > "$PR_BODY_FILE"
-   # Append the Verification section to the file, then:
+   gh pr view {pr_number} -R {owner}/{repo} --json body --jq .body > "$PR_BODY_FILE" && grep -q '[^[:space:]]' "$PR_BODY_FILE" || { echo "PR body read failed or empty, not editing" >&2; exit 1; }
+   # The edit replaces the whole live body. Append the Verification section to the file, then:
    MANIFEST=$(python3 .claude/scripts/external-write-action.py prepare \
      --system github --summary "append verification to PR {owner}/{repo}#{pr_number}" -- \
      gh pr edit {pr_number} -R {owner}/{repo} --body-file "$PR_BODY_FILE" | jq -r .manifest)
