@@ -44,7 +44,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3 jq ripgrep p7zip-full zip unzip
+          sudo apt-get install -y python3 jq ripgrep p7zip-full zip unzip bats
           # Pinned release binary with checksum verification against the release's
           # actionlint_${ACTIONLINT_VERSION}_checksums.txt: no Go toolchain, no compile.
           ACTIONLINT_VERSION=1.7.12
