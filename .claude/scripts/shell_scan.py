@@ -239,6 +239,7 @@ class Invocation:
     stdin: str = ""
     script_stdin: bool = False
     function_call: bool = False
+    function_inert: bool = False
 
     @property
     def name(self) -> str:
@@ -264,7 +265,7 @@ class Invocation:
         defined is one too, because its body may forward `"$@"` to the program.
         """
         name = self.name
-        if name.lower() == program or self.function_call:
+        if name.lower() == program or (self.function_call and not self.function_inert):
             return True
         if self.glob and self.glob[0] and fnmatch.fnmatchcase(program, name):
             return True
@@ -285,6 +286,7 @@ class Invocation:
             "stdin": self.stdin,
             "script_stdin": self.script_stdin,
             "function_call": self.function_call,
+            "function_inert": self.function_inert,
         }
 
 
@@ -2110,11 +2112,51 @@ class _Parser:
             self.ctx.cwds = tuple(merged)
 
 
+def _function_args_may_reach_git(state: _Scan) -> bool:
+    """True when a function call's arguments could end up in a git command line.
+
+    The scanner keeps function bodies as ordinary invocations, not as separate units, so
+    it cannot say which function holds which command. It asks the whole command instead:
+    can any command here be git with a word the call could supply? That is a head the
+    scanner cannot read (`"$@"`, `$c`), a git word with a variable in it (`git "$1"`,
+    `git $c`), or text the scanner cannot follow (`eval`, `source`, `alias`, a parse
+    failure). A literal `git status` next to a helper does not count, because no argument
+    of the helper can change it. A literal git word among a call's own arguments counts,
+    since `r() { find -exec "$@" ; }; r git push` hands it over.
+    """
+    if state.unparseable or any(kind in {"eval", "source", "alias"} for kind, _ in state.events):
+        return True
+    for inv in state.invocations:
+        if inv.function_call:
+            if any(_GIT_WORD_RE.search(word) for word in inv.argv[1:]):
+                return True
+            continue
+        if "function-call" in inv.via:
+            continue
+        if inv.may_be("git") and (inv.dynamic or any(inv.glob)):
+            return True
+    return False
+
+
+def _drop_inert_function_calls(state: _Scan) -> None:
+    """Stop reading a function call as a possible git call when nothing can forward to git.
+
+    Without this, `w() { cat > "$1"; }; w $n <<'EOF' ...` is judged as `git $n`, because
+    a call to any function the command defines may be the program its body forwards to.
+    """
+    if not state.functions or _function_args_may_reach_git(state):
+        return
+    state.invocations = [inv for inv in state.invocations if "function-call" not in inv.via]
+    for inv in state.invocations:
+        inv.function_inert = inv.function_call
+
+
 def scan(command: str) -> ScanResult:
     """Parse a bash command string into the programs it would run."""
     state = _Scan()
     parser = _Parser(command, state, _Ctx(), 0, (), True)
     parser.parse_list()
+    _drop_inert_function_calls(state)
     cuts = sorted(state.cuts)
     visible: list[str] = []
     cursor = 0

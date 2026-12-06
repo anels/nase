@@ -81,10 +81,11 @@ substitution, heredocs, here-strings, and the left side of a pipe into a shell. 
 1. **Unbindable target, guarded name present.** A `$(...)`, a backtick, `eval`, `alias`,
    `source`, or a command that cannot be lexed leaves a program the parser cannot bind. That
    blocks only when one of the four names appears in the command text. Reading the text
-   rather than the parsed invocations is what catches a name the parser cannot place:
-   `echo "count: $(gh pr list)"` has it inside a substitution. Drop the name -
-   `echo "count: $(date)"` - and it is allowed. A command that cannot be lexed also counts
-   a shell name as reach, because it can hide a `| bash`.
+   rather than the parsed invocations is what catches a name the parser cannot place, such
+   as `echo "$(gh $v pr list)"`. A guarded CLI inside a substitution that the parser does
+   bind (`echo "count: $(gh pr list)"`) is judged like one at the top level: a read passes
+   and `echo "$(gh pr merge 1)"` blocks as a mutation under check 2. A command that cannot
+   be lexed also counts a shell name as reach, because it can hide a `| bash`.
 2. **Mutation.** A statically bound guarded invocation that mutates: `gh pr create`,
    `terraform apply`, `kubectl delete`, wherever the parser finds it - behind a wrapper,
    inside a loop body, a function body, a substitution, an unquoted heredoc, a here-string,
@@ -94,12 +95,17 @@ substitution, heredocs, here-strings, and the left side of a pipe into a shell. 
    enumerated at all. A dynamic program (`$X pr create`, `$(printf 'g''h') pr create`),
    `eval`, `source`, `alias`, a shell reading its script from a pipe or a here-string, and
    a substitution inside a nested `bash -c` script are all in the second class, so
-   `eval "ls -la"` and `echo hi | bash` block with no guarded name anywhere.
+   `eval "ls -la"` and `echo hi | bash` block with no guarded name anywhere. One shape is
+   carved out: `bash -c "$line"` where the script is one named variable, the command text
+   names no guarded CLI, and no substitution builds text. It is the same position as
+   `bash deploy.sh` (see "What this guard cannot see" below), so a loop over `uip` commands
+   runs. `bash -c "$@"`, `bash -c "$line pr merge"`, `bash -c "$(...)"`, and the same loop
+   with `gh` named anywhere in the text still block.
 
 So a dynamic construct alone does not block, and a guarded name is not what decides it in
 every case: check 1 needs the name, check 3 does not. A `$(git rev-parse HEAD)` inside an
 `echo` reaches none of them, which is the point - blocking every command the parser cannot
-bind blocked the read-only majority for nothing. One narrow exception to check 1: a substitution that only fills an argument of a literal `gh` read (`gh pr view $(git branch --show-current)`) does not block, because the noun and verb are fixed and the verb has no write flag. A substitution in the program, noun, or verb, around `gh api`, `gh auth`, or any other guarded CLI, or holding a guarded command itself still blocks. Kubernetes and Terraform global flags (`-n`, `--context=`, `-chdir=`) are skipped before the verb is read, so `kubectl -n prod get pods` is a read and `kubectl -n prod delete pod x` is still a mutation. Three consequences worth knowing:
+bind blocked the read-only majority for nothing. One narrow exception to check 1: a substitution that only fills an argument of a literal `gh` read (`gh pr view $(git branch --show-current)`) does not block, because the noun and verb are fixed and the verb has no write flag. A substitution in the program, noun, or verb, or a dynamic argument of `gh api`, `gh auth`, or any other guarded CLI, still blocks, and so does a substitution that holds a guarded mutation. Kubernetes and Terraform global flags (`-n`, `--context=`, `-chdir=`) are skipped before the verb is read, so `kubectl -n prod get pods` is a read and `kubectl -n prod delete pod x` is still a mutation. Three consequences worth knowing:
 
 - **Heredoc bodies are data, not commands.** `cat > file <<EOF` writes prose; its lines are
   not parsed as invocations, so a guarded verb sitting in that prose does not block the
@@ -137,7 +143,11 @@ literally (`$BRANCH`, `{main,}`, `refs/heads/*:refs/heads/*`), and on a bare `gi
 whose repository directory it cannot resolve (`cd`/`pushd`/`-C` with a variable, `GIT_DIR`,
 `--git-dir`, `--work-tree`): name the branch, or use `git -C <literal path>`. A call to a
 function the same command defines is read as a possible git call, and its arguments are also
-read as a command, so `g() { git "$@"; }; g push origin main` blocks. Wrappers outside the
+read as a command, so `g() { git "$@"; }; g push origin main` blocks. That reading stops
+when nothing in the command can pass an argument to git: no git invocation or program name
+with a variable in it, no `eval`, `source`, or `alias`, and no git word among the call's own
+arguments. Then `w() { cat > "$1"; }; w $n <<'EOF'` is a file write, not `git $n`. A literal
+`git status` next to the helper does not count, and a heredoc body is data either way. Wrappers outside the
 parser's table (for example `strace`, `parallel`, `ssh host`) and programs that run a git
 command from their own script text (`python3 -c`, `awk system(...)`) are not seen; extend
 the table in `shell_scan.py` rather than adding a pattern to either guard.

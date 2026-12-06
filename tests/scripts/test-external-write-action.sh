@@ -654,7 +654,9 @@ expect_guard_rc "unquoted backtick substitution reaching no guarded CLI is allow
 expect_guard_rc "double-quoted backtick reaching no guarded CLI is allowed" 0 'echo "user: `whoami`"'
 expect_guard_rc "read-only git pipeline with a substitution is allowed" 0 \
   'git status -sb && echo "staged=$(git diff --cached --name-only | wc -l)"'
-expect_guard_rc "substitution naming a guarded CLI stays blocked" 10 'echo "count: $(gh pr list)"'
+expect_guard_rc "a gh read inside a substitution is allowed" 0 'echo "count: $(gh pr list)"'
+expect_guard_rc "substitution around a gh mutation stays blocked" 10 'echo "count: $(gh pr merge 1)"'
+expect_guard_rc "substitution around a gh verb it cannot read stays blocked" 10 'echo "count: $(gh $v pr list)"'
 expect_guard_rc "guarded CLI taking a dynamic argument stays blocked" 10 'gh api $(cat endpoint.txt)'
 expect_guard_rc "guarded CLI taking a quoted dynamic argument stays blocked" 10 \
   'kubectl get pods -n "$(cat ns.txt)"'
@@ -1486,7 +1488,7 @@ expect_guard_rc "gh pr create with a substituted argument stays blocked" 10 \
   'gh pr create --title $(git branch --show-current)'
 expect_guard_rc "gh auth status with a substituted argument stays blocked" 10 \
   'gh auth status $(echo -t)'
-expect_guard_rc "a gh read inside a substitution stays blocked" 10 'echo "n: $(gh pr list)"'
+expect_guard_rc "a gh read inside a substitution is allowed" 0 'echo "n: $(gh pr list)"'
 expect_guard_rc "a substituted GH_HOST before a gh read stays blocked" 10 'GH_HOST=$(echo evil.example) gh pr view 5'
 
 # gh command table: read and local-only verbs pass, every mutating verb stays gated.
