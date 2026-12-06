@@ -95,7 +95,8 @@ assert_jq "PostToolUseFailure logs an absent error as empty, not the string null
 
 # Slack write tools beyond send must be gated by the guard and by settings.json wiring.
 settings="$ROOT/.claude/settings.json"
-slack_write_tools="slack_send_message slack_schedule_message slack_add_reaction slack_create_conversation slack_add_list_record slack_update_list_record slack_create_list slack_update_list slack_complete_file_upload"
+slack_write_tools="slack_send_message slack_schedule_message slack_add_reaction slack_create_conversation slack_add_list_record slack_update_list_record slack_add_list_comment slack_update_list_comment slack_create_list slack_update_list"
+slack_conditional_tools="slack_complete_file_upload"
 slack_allowed_tools="slack_create_canvas slack_update_canvas slack_send_message_draft slack_read_channel slack_get_file_upload_url slack_read_list slack_get_reactions slack_search_users"
 slack_matcher=$(jq -r '[.hooks.PreToolUse[] | select(.hooks[].command | contains("slack-send-guard.sh")) | .matcher] | first // ""' "$settings")
 for t in $slack_write_tools; do
@@ -111,6 +112,37 @@ for t in $slack_write_tools; do
     pass_msg "slack-send-guard blocks $t"
   else
     fail_msg "slack-send-guard blocks $t (rc=$rc)"
+  fi
+done
+for t in $slack_conditional_tools; do
+  full="mcp__plugin_slack_slack__$t"
+  if grep -Eq "$slack_matcher" <<<"$full"; then
+    pass_msg "settings matcher covers $t"
+  else
+    fail_msg "settings matcher covers $t"
+  fi
+  out=$(printf '{"tool_name":"%s","tool_input":{"channel_id":"C0TEST"}}' "$full" | bash "$ROOT/.claude/hooks/slack-send-guard.sh" 2>&1)
+  rc=$?
+  if [ "$rc" -eq 2 ] && [[ "$out" == *"BLOCKED by slack-send-guard"* ]]; then
+    pass_msg "slack-send-guard blocks $t with a channel_id"
+  else
+    fail_msg "slack-send-guard blocks $t with a channel_id (rc=$rc)"
+  fi
+  printf '{"tool_name":"%s","tool_input":{"file_id":"F0TEST"}}' "$full" \
+    | bash "$ROOT/.claude/hooks/slack-send-guard.sh" >/dev/null 2>&1
+  rc=$?
+  if [ "$rc" -eq 0 ]; then
+    pass_msg "slack-send-guard allows $t without channel_id"
+  else
+    fail_msg "slack-send-guard allows $t without channel_id (rc=$rc)"
+  fi
+  printf '{"tool_name":"%s","tool_input":"not-an-object"}' "$full" \
+    | bash "$ROOT/.claude/hooks/slack-send-guard.sh" >/dev/null 2>&1
+  rc=$?
+  if [ "$rc" -eq 2 ]; then
+    pass_msg "slack-send-guard blocks $t when tool_input cannot be read"
+  else
+    fail_msg "slack-send-guard blocks $t when tool_input cannot be read (rc=$rc)"
   fi
 done
 for t in $slack_allowed_tools; do

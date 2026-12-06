@@ -99,9 +99,21 @@ A doc with no stated stage and a PR reference reads as `in_review`; without one,
 ## Lifecycle Block
 
 Every non-umbrella effort doc carries one `## Lifecycle` section; its checked rows
-are the effort's own delivery record. `/nase:design` writes the initial block:
+are the effort's own delivery record. `/nase:design` writes it directly under a
+`## TL;DR` section, and both come first, right after the effort title, so the state
+reads without scrolling. `## TL;DR` has three bullets, each one short sentence:
+`Now:`, `Blocker:` (or `none`), and `Next:`. A guarded write that changes `status:`,
+ticks a Lifecycle row, or adds or clears a blocker adds or refreshes those bullets in
+the same write, because a stale TL;DR misleads faster than no TL;DR. A doc written
+before this rule gains the block on its next guarded write, not by a bulk retrofit.
+`/nase:design` writes the initial block:
 
 ```markdown
+## TL;DR
+- Now: Design approved, no code written yet.
+- Blocker: none.
+- Next: Run `/nase:fsd {slug}` to build PR 1.
+
 ## Lifecycle
 - [x] Design approved - {YYYY-MM-DD}
 - [ ] Implementation started
@@ -127,20 +139,22 @@ rows - a long row can carry the real blocker in prose past the reassuring label.
 ## Per-Skill Edits
 
 - **`/nase:design` (creation)**: write the frontmatter (`status: planned`, `created:`,
-  `scope:`, `repo:`) and the initial block above, then append the matching pending
-  task to `workspace/tasks/todo.md`:
+  `scope:`, `repo:`) and the initial `## TL;DR` and `## Lifecycle` blocks above, then
+  append the matching pending task to `workspace/tasks/todo.md`:
   `- [ ] **{Title}** - {one-line summary} -> workspace/efforts/{slug}.md`.
 - **`/nase:fsd` (Phase 8b)**, when `$ARGUMENTS` contains a slug matching
   `workspace/efforts/{slug}.md`: tick `Implementation started` with the date, tick
   `PR opened` with the PR URL or branch name when one exists, set
-  `status: in-progress`. Skip silently when no slug can be inferred.
+  `status: in-progress`, and add or refresh `## TL;DR` in the same edit. Skip silently
+  when no slug can be inferred.
 - **Parallel PR waves** (`.claude/docs/fsd-parallel-prs.md`): the main thread makes
-  one edit after the join. Each planned PR row flips to
+  one edit after the join and adds or refreshes `## TL;DR` in it. Each planned PR row flips to
   `- [x] PR{n} - {scope} - {PR URL or branch}`; the generic `PR opened` row is filled
   by the first PR to open and only while it is unchecked. A deferred PR, or an agent
   that returned neither a `pr_url` nor a pushed branch, keeps its row unchecked.
 - **`/nase:prep-merge`**: tick `Review passed` with the date, set
-  `status: merge-ready`. Do not mark `Merged`; the merge is a human action on GitHub.
+  `status: merge-ready`, and add or refresh `## TL;DR`. Do not mark `Merged`; the merge
+  is a human action on GitHub.
 - **`/nase:wrap-up`**: may summarize active efforts but never invents lifecycle state.
 
 ## Terminal Destination

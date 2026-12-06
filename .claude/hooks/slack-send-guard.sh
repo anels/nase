@@ -2,9 +2,11 @@
 # PreToolUse guard: hard-block direct Slack API sends.
 # Slack drafts are allowed; direct sends are irreversible from the model side.
 # slack_schedule_message is the same send with a delay, so it is blocked too -
-# the draft path substitutes for it exactly. Reactions, conversations, lists and
-# file-upload completion also publish to Slack with no draft path. Canvases are
-# allowed by the owner's decision: a canvas you create stays private until shared.
+# the draft path substitutes for it exactly. Reactions, conversations, list records,
+# list comments and file-upload completion with a channel_id also publish to Slack
+# with no draft path. Canvases and channel-less uploads are allowed by the owner's
+# decision: a canvas is private until someone shares it, and an upload without a
+# channel_id is never shared.
 set -euo pipefail
 
 block() {
@@ -17,6 +19,21 @@ block() {
     echo ""
     echo "If slack_send_message_draft fails, show the message in chat for"
     echo "manual sending. Never fall back to slack_send_message."
+    echo ""
+    echo "Policy source: .claude/docs/external-mutation-policy.md"
+  } >&2
+  exit 2
+}
+
+# A file share has no draft path: slack_send_message_draft cannot attach an already
+# finalized file, so the guidance differs from a message send.
+block_file_share() {
+  {
+    echo "BLOCKED by slack-send-guard: slack_complete_file_upload with channel_id"
+    echo "shares a file to Slack with no draft path."
+    echo ""
+    echo "Ask the user to share the file from Slack, or drop channel_id to keep the"
+    echo "upload private."
     echo ""
     echo "Policy source: .claude/docs/external-mutation-policy.md"
   } >&2
@@ -56,9 +73,19 @@ fi
 case "$TOOL" in
   *__slack_add_reaction | *__slack_create_conversation | \
     *__slack_add_list_record | *__slack_update_list_record | \
-    *__slack_create_list | *__slack_update_list | \
-    *__slack_complete_file_upload)
+    *__slack_add_list_comment | *__slack_update_list_comment | \
+    *__slack_create_list | *__slack_update_list)
     block "${TOOL##*__} writes to Slack with no draft path"
+    ;;
+  *__slack_complete_file_upload)
+    # An upload with no channel_id stays private to the user, like a new canvas. A
+    # channel_id shares it to other people, which is a send with no draft path.
+    if ! CHANNEL=$(printf '%s' "$INPUT" | jq -r '.tool_input.channel_id // ""' 2>/dev/null | tr -d '\r'); then
+      block "could not read channel_id from tool input"
+    fi
+    if [[ -n "$CHANNEL" ]]; then
+      block_file_share
+    fi
     ;;
 esac
 

@@ -45,7 +45,7 @@ When every H-row is resolved:
 
 - Delete the empty `## Human Input Required` heading entirely (leave only `### Resolved Decisions`).
 - Update frontmatter: add `human_input_resolved: {YYYY-MM-DD}` and, if `status: needs-revision`, flip to `status: ready`.
-- Add a `Lifecycle` entry: `- [x] Human Input resolved — {YYYY-MM-DD} ({short summary of each H decision})`.
+- Add a `Lifecycle` entry: `- [x] Human Input resolved — {YYYY-MM-DD} ({short summary of each H decision})`, and add or refresh the `## TL;DR` bullets in the same write.
 
 Then proceed to Step 2. If the section is absent or empty, skip this step entirely.
 
@@ -99,7 +99,7 @@ Skip this step only when all three sources are empty.
 
 Score **every** criterion in `.claude/commands/nase/design.md → Quality criteria` - one row each. Do not re-list them here and do not silently score a subset: a criterion this step omits can never fail a review, because the verdict below judges only the rows that were scored.
 
-Use `PASS` / `WEAK` / `FAIL`, plus `N/A` for the two criteria that are conditional by construction - `Root cause` on work that is not a bug, and `Risk` where the design carries none of the listed surfaces. `N/A` needs the one-line reason it does not apply, and does not count toward the APPROVED bar either way. Reach for it only on those two; anywhere else, a criterion you cannot score is a `WEAK`.
+Use `PASS` / `WEAK` / `FAIL`, plus `N/A` for the three criteria that are conditional by construction - `Root cause` on work that is not a bug, `Risk` where the design carries none of the listed surfaces, and `ETA` when the doc's `### ETA Estimate` section reads `Not requested.`. `N/A` needs the one-line reason it does not apply, and does not count toward the APPROVED bar either way. Reach for it only on those three; anywhere else, a criterion you cannot score is a `WEAK`. A missing `### ETA Estimate` section is not `Not requested.`, so it scores `WEAK`.
 
 **Who scores.** Step 2 edits the doc on the main thread, so the main thread must not also score its own edits. Spawn the persisted `nase-verifier` (`.claude/docs/review-modes.md → Default pattern`) with one fresh `Agent` call. Pass the absolute path of the doc as it stands after Step 2, a pointer to `design.md → Quality criteria` and `design.md → Approval bar` for the verifier to read, and the scoring scale above. Ask it to label each `WEAK` blocking or non-blocking and to name the rule it applied. Do not pass what Step 2 changed or why. The verifier scores every criterion with a one-line reason each, and the main thread records those rows unchanged as the scorecard that Step 4 judges. The main thread never edits a verifier row, and the staleness check below can only add an issue, never clear a `FAIL` or `WEAK` row. On an empty or malformed result, follow `review-modes.md → Error handling`; a second failure stops the review with `scoring: not run` instead of a verdict.
 
@@ -119,7 +119,7 @@ Then run the structural half, which prose cleanup cannot reach:
 python3 .claude/scripts/validate_effort.py {effort_path}
 ```
 
-Audit the doc's structure directly: a missing `## Lifecycle` block, an invalid `partial_delivery`, and a `Target PR count` above 1 with no row per deliverable. Review is where these belong: it is the only pass that reads one doc closely, and every defect there is a doc that the lifecycle machinery will later mis-read in silence - a design with no `## Lifecycle` block can never be contradicted by evidence, and a `Target PR count` above 1 with no row per deliverable auto-closes the moment its single row is ticked. Both are cheap to fix while the design is being written and expensive to notice a month later from a status rollup.
+Audit the doc's structure directly: a missing `## TL;DR` block, a missing `## Lifecycle` block, an invalid `partial_delivery`, and a `Target PR count` above 1 with no row per deliverable. Review is where these belong: it is the only pass that reads one doc closely, and every defect there is a doc that the lifecycle machinery will later mis-read in silence - a design with no `## Lifecycle` block can never be contradicted by evidence, and a `Target PR count` above 1 with no row per deliverable auto-closes the moment its single row is ticked. Each is cheap to fix while the design is being written and expensive to notice a month later from a status rollup.
 
 Repair what that doc routes to *repair without asking* and fold it into the same guarded write as the prose cleanup. Everything it routes to a human becomes a **Specificity** or **Readiness** issue in Step 4, named by line.
 
@@ -135,7 +135,7 @@ Report the pinned default-branch OID, shipping commit, merged PR, and path-level
 
 ### APPROVED
 
-No `FAIL`, no blocking `WEAK`, and no unresolved staleness or freshness blocker remains, per `.claude/commands/nase/design.md → Approval bar`. The number of `WEAK` rows does not matter. An `N/A` row is outside the scoring, which is why only `Root cause` and `Risk` may take it. Add each non-blocking `WEAK` under `### Implementation notes` in the effort doc, in the guarded write that records this verdict. The design holds.
+No `FAIL`, no blocking `WEAK`, and no unresolved staleness or freshness blocker remains, per `.claude/commands/nase/design.md → Approval bar`. The number of `WEAK` rows does not matter. An `N/A` row is outside the scoring, which is why only `Root cause`, `Risk`, and `ETA` may take it. Add each non-blocking `WEAK` under `### Implementation notes` in the effort doc, in the guarded write that records this verdict. The design holds.
 
 Present the scorecard to the user, then ask via `AskUserQuestion`:
 
@@ -159,7 +159,7 @@ Any `FAIL`, blocking `WEAK`, unresolved staleness, or freshness blocker. List on
 - **Staleness**: {what changed - e.g., "KB added caching constraint in auth domain, not reflected in design"}
 ```
 
-Update the effort doc's `## Open Questions` with the issues. Set `status: needs-revision` in frontmatter. Tell the user to address the issues and re-run `/nase:design --review {slug}`.
+Update the effort doc's `## Open Questions` with the issues. Set `status: needs-revision` in frontmatter, and add or refresh `## TL;DR` in the same write. Tell the user to address the issues and re-run `/nase:design --review {slug}`.
 
 An issue that is itself a user decision - an ownership boundary, a scope call, a park-or-pursue - should have been put to the user in Step 2.5 rather than written down and deferred. Only file an issue here when it needs work the user cannot do at the prompt: a design rewrite, evidence that has to be gathered, or an answer that is genuinely someone else's.
 

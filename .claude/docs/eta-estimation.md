@@ -1,8 +1,13 @@
 # ETA Estimation
 
-Shared estimation contract for `/nase:estimate-eta` (standalone estimate) and `/nase:design` (an `### ETA Estimate` section appended to the effort doc). Both turn a subtask breakdown into a rough effort picture; this doc owns the lane model, the size scale, and the confidence-range format so the two stay aligned instead of drifting.
+Shared estimation contract for `/nase:estimate-eta` (standalone estimate) and `/nase:design` (an `### ETA Estimate` section appended to the effort doc). In `/nase:design` the ETA is optional: the user is asked at the start, and a skipped ETA leaves the section as the single line `Not requested.`. Both turn a subtask breakdown into a rough effort picture; this doc owns the lane model, the size scale, and the confidence-range format so the two stay aligned instead of drifting.
 
 The point is **not** a precise number. AI now writes code fast, so total build-time is a misleading single blob. The useful signal is *where the time actually goes* - which subtasks AI can do well, which are gated by environment, which need a human, and which need verification. Estimate by **execution lane**, not by lines of code.
+
+## Asking
+A new `/nase:design` (`--auto`, `--interactive`, or no flag) asks once through `AskUserQuestion`, before any research, whether to include an ETA. Give each option a `description` that explains it, and put `Skip the ETA (Recommended)` first, then `Include an ETA estimate`. Skip the question when the request already says "with ETA" or "no ETA". `--grill` and `--review` never ask, because they do not start a design.
+
+Record the answer in the effort doc. The `### ETA Estimate` section holds the estimate, or the single line `Not requested.`, which review mode scores `N/A`.
 
 ## Estimation Principles
 - Estimates improve with familiarity - explore the codebase before classifying subtasks.

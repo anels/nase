@@ -269,6 +269,8 @@ Skill-specific outputs:
 - If §4 reports "no plan at all" for any non-trivial change: emit a medium-severity `suggestion (non-blocking)` under Testability tagged `Verification gap`, with the full matrix pasted into the inline-comment draft so the author can lift it into the PR body verbatim.
 - Strictness ceiling: medium severity and non-blocking. Reviewers decide whether to gate.
 
+**Durable-execution surface:** when the matrix detects one (`verification-matrix.md` §1), render its Workflow replay row and, when the diff changes signal, timer, or command interleaving, its Event order row. A row with no `control` is a medium-severity `suggestion (non-blocking)` tagged `Verification gap (no control)`, under the same strictness ceiling.
+
 **Rewrite-of-correctness-critical-impl flag (differential-oracle gate):** when the PR *replaces* an existing correctness-critical implementation (parser, query translator, serializer, EF-query builder, aggregation/pricing fn, protocol codec) - especially AI-authored or a port across languages - new unit tests are not a sufficient bar. Ask: "where is the differential oracle?" If the legacy impl still exists and the PR does not diff new-vs-old over a generated/replayed corpus (and, for high-traffic read paths, run shadow-mode with a zero-divergence gate before cutover), emit a medium-severity `suggestion (non-blocking)` under Testability tagged `Verification gap (no differential oracle)`. Source: `workspace/kb/general/llm.md §2026-06-24 - Differential-oracle harness`. The strictness ceiling stays medium severity and non-blocking.
 
 ## Step 5.7 - Doubt cycle
@@ -284,6 +286,8 @@ For each in-scope finding:
 3. **DOUBT** - run one bounded independent pass. Return `DOUBT_RESULT` and `CONTRACT_GAPS`.
 4. **RECONCILE** - classify results in this order: contract misread, valid/actionable, valid trade-off, noise. Fix an incomplete contract and re-loop.
 5. **STOP** - stop when only trivial/already-considered results remain, after 3 cycles, or when the user says to proceed. Escalate before a fourth cycle.
+
+A counterexample that comes only from a model checker, proof, or simulation is `model-only`. Keep it at `question (needs-answer)` until a test reproduces it against the real code.
 
 Run the DOUBT pass as `Mode: finding-doubt` - read `.claude/docs/review-mode-finding-doubt.md` plus the shared contract in `.claude/docs/review-modes.md` in a fresh-context read-only subagent, passing only `ARTIFACT + CONTRACT`. Omitting the claim and the severity is the whole mechanism: a reviewer that already knows the expected answer cannot independently doubt it.
 
