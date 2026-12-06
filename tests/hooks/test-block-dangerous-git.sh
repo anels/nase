@@ -17,7 +17,7 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 source "$ROOT/tests/lib/test-block-dangerous-git-helpers.sh"
 
 test_missing_jq() {
-  local desc="missing jq fails closed"
+  local desc="missing python3 fails closed"
   local cmd="g""it sta""tus"
   local json tmp rc out
 
@@ -27,7 +27,7 @@ test_missing_jq() {
   rc=$?
   rm -rf "$tmp"
 
-  if [[ "$rc" == "2" && "$out" == *"jq is required"* ]]; then
+  if [[ "$rc" == "2" && "$out" == *"python3 is required"* ]]; then
     printf 'PASS  [block] %-30s rc=%s\n' "$desc" "$rc"
     pass=$((pass+1))
   else
@@ -71,6 +71,7 @@ test_unexpected_error_fails_closed() {
     return
   fi
   cp "$ROOT"/.claude/scripts/external-write-action.py "$ROOT"/.claude/scripts/shell_scan.py "$dir/.claude/scripts/" 2>/dev/null || true
+  cp "$ROOT"/.claude/hooks/block-dangerous-git.py "$dir/.claude/hooks/" 2>/dev/null || true
   out=$(printf '%s' "$input" | NASE_ROOT="$dir" bash "$dir/.claude/hooks/$guard" 2>&1)
   rc=$?
   rm -rf "$dir"
@@ -298,7 +299,7 @@ test_case "xcrun sdk reset"      "xc""run --sdk macosx g""it res""et --hard"   b
 test_case "xcrun short sdk reset" "xc""run -sdk macosx g""it res""et --hard"   block
 test_case "sudo bash reset"      "su""do b""ash -c 'g""it res""et --hard'"     block
 
-test_unexpected_error_fails_closed block-dangerous-git.sh 's/^block() {$/false\nblock() {/'
+test_unexpected_error_fails_closed block-dangerous-git.sh 's/^python3 /false\npython3 /'
 # shellcheck disable=SC2016 # A sed pattern, not a shell expansion.
 INJECT_AFTER_INPUT='s/^INPUT=\$(cat)$/INPUT=$(cat)\nfalse/'
 test_unexpected_error_fails_closed confluence-size-guard.sh "$INJECT_AFTER_INPUT"
