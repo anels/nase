@@ -16,6 +16,7 @@ import os
 import re
 import subprocess
 import sys
+from typing import ClassVar
 
 HOOK_LABEL = "block-dangerous-git.sh"  # messages keep the historical hook name
 
@@ -26,20 +27,19 @@ SCANNER_DIR = os.path.normpath(
 
 def block_without_command(msg):
     sys.stderr.write(
-        "BLOCKED: %s\nThe user has prevented this operation. Ask before retrying.\n" % msg
+        f"BLOCKED: {msg}\nThe user has prevented this operation. Ask before retrying.\n"
     )
     sys.exit(2)
 
 
 def block(msg):
     sys.stderr.write(
-        "BLOCKED: %s\nCommand: %s\nThe user has prevented this operation. Ask before retrying.\n"
-        % (msg, S.CMD)
+        f"BLOCKED: {msg}\nCommand: {S.CMD}\nThe user has prevented this operation. Ask before retrying.\n"
     )
     sys.exit(2)
 
 
-class S(object):
+class S:
     """Working state.
 
     apply_command_string and apply_scanned_invocation save and restore the fields
@@ -49,26 +49,26 @@ class S(object):
 
     CMD = ""  # the command string under review (the outermost one)
     # scanner-output frame (local to apply_command_string in the original)
-    SCAN_FIELDS = []
+    SCAN_FIELDS: ClassVar[list] = []
     SCAN_IDX = 0
     SCAN_VAL = ""
     # per-invocation frame (local to apply_scanned_invocation in the original)
-    INV_CWDS = []
-    INV_ARGS = []
-    INV_DYN = []
-    INV_ENV = []
-    INV_ENV_DYN = []
+    INV_CWDS: ClassVar[list] = []
+    INV_ARGS: ClassVar[list] = []
+    INV_DYN: ClassVar[list] = []
+    INV_ENV: ClassVar[list] = []
+    INV_ENV_DYN: ClassVar[list] = []
     NORM_CMD = ""
-    NORM_ARGS = []
-    NORM_DYN = []
+    NORM_ARGS: ClassVar[list] = []
+    NORM_DYN: ClassVar[list] = []
     C_CHAIN = ""
     C_DYNAMIC = 0
     GITDIR_OVERRIDE = ""
     GITDIR_DYNAMIC = 0
     WORKTREE_OVERRIDE = 0
-    CANDIDATE_DIRS = []
+    CANDIDATE_DIRS: ClassVar[list] = []
     # written by collect_push_positionals (globals in the original)
-    PUSH_REFSPECS = []
+    PUSH_REFSPECS: ClassVar[list] = []
     PUSH_UNVERIFIABLE = ""
 
 
@@ -83,14 +83,14 @@ def run_scanner(command_string):
         input=command_string.encode("utf-8", "surrogateescape"),
         stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
+        check=False,
     )
     out = proc.stdout.decode("utf-8", "replace")
-    segs = out.split("\0")[:-1]  # drop the trailing NUL, like `read -d ''` does
-    return segs
+    return out.split("\0")[:-1]  # drop the trailing NUL, like `read -d ''` does
 
 
 def scan_next():
-    if S.SCAN_IDX >= len(S.SCAN_FIELDS):
+    if len(S.SCAN_FIELDS) <= S.SCAN_IDX:
         block("shell scanner output was truncated (failing closed)")
     S.SCAN_VAL = S.SCAN_FIELDS[S.SCAN_IDX]
     S.SCAN_IDX += 1
@@ -130,20 +130,17 @@ def scan_git_config_value(config_value):
     if key_lc == "include.path" or (
         key_lc.startswith("includeif.") and key_lc.endswith(".path")
     ):
-        block("git config %s (hidden config include can bypass git safety checks)" % key)
+        block(f"git config {key} (hidden config include can bypass git safety checks)")
     if key_lc == "core.hookspath":
         block("git config core.hooksPath (changes hook path)")
     if re.match(r"remote\..*\.push$", key_lc):
-        block("git config %s (rewrites the refspec a push sends, hiding the target branch)" % key)
+        block(f"git config {key} (rewrites the refspec a push sends, hiding the target branch)")
     if key_lc in ("commit.gpgsign", "tag.gpgsign") and value_lc in ("false", "no", "off", "0"):
-        block("git config %s=false (bypassing signing)" % key)
+        block(f"git config {key}=false (bypassing signing)")
 
     # Match any line of the raw key, because a multi-line key can hide the alias.
     if re.match(r"alias\.", key, re.IGNORECASE) or re.search(r"\nalias\.", key, re.IGNORECASE):
-        if value.startswith("!"):
-            alias_body = value[1:]
-        else:
-            alias_body = "git " + value
+        alias_body = value[1:] if value.startswith("!") else "git " + value
         scan_nested_command(alias_body)
 
 
@@ -153,15 +150,15 @@ def scan_git_config_env_arg(config_env):
     if key_lc == "include.path" or (
         key_lc.startswith("includeif.") and key_lc.endswith(".path")
     ):
-        block("git --config-env %s (hidden config include can bypass git safety checks)" % key)
+        block(f"git --config-env {key} (hidden config include can bypass git safety checks)")
     if re.match(r"alias\.", key_lc):
         block("git --config-env alias.* (hidden alias body can bypass git safety checks)")
     if key_lc == "core.hookspath":
         block("git --config-env core.hooksPath (hidden hook path can bypass hooks)")
     if re.match(r"remote\..*\.push$", key_lc):
-        block("git --config-env %s (hidden push refspec can bypass protected-branch checks)" % key)
+        block(f"git --config-env {key} (hidden push refspec can bypass protected-branch checks)")
     if key_lc in ("commit.gpgsign", "tag.gpgsign"):
-        block("git --config-env %s (hidden signing config can bypass signing)" % key)
+        block(f"git --config-env {key} (hidden signing config can bypass signing)")
 
 
 def scan_git_env_assignment(assignment):
@@ -170,7 +167,7 @@ def scan_git_env_assignment(assignment):
     key, value = assignment.split("=", 1)
     key_lc = key.lower()
     if key_lc in ("git_config_global", "git_config_system"):
-        block("git environment %s (hidden config file override)" % key)
+        block(f"git environment {key} (hidden config file override)")
     if key_lc == "git_config_parameters":
         value_lc = value.lower()
         unsafe = (
@@ -183,7 +180,7 @@ def scan_git_env_assignment(assignment):
             or re.search(r"remote\..*\.push", value_lc)
         )
         if unsafe:
-            block("git environment %s (hidden unsafe config)" % key)
+            block(f"git environment {key} (hidden unsafe config)")
     if re.match(r"git_config_key_[0-9]", key_lc):
         scan_git_config_env_arg(value + "=GIT_CONFIG_VALUE")
 
@@ -258,7 +255,7 @@ def apply_scanned_invocation():
         "NORM_CMD", "NORM_ARGS", "NORM_DYN", "C_CHAIN", "C_DYNAMIC",
         "GITDIR_OVERRIDE", "GITDIR_DYNAMIC", "WORKTREE_OVERRIDE", "CANDIDATE_DIRS",
     )
-    saved = dict((k, getattr(S, k)) for k in keys)
+    saved = {k: getattr(S, k) for k in keys}
     try:
         S.INV_CWDS = []
         S.INV_ARGS = []
@@ -430,9 +427,7 @@ def positional_forward_is_resolved(subcmd):
         r"(^|[^A-Za-z0-9_])(function\s+[A-Za-z0-9_]+|[A-Za-z0-9_]+\s*\(\))", S.CMD
     ):
         return False
-    if re.search(r"(^|[;&|(\{\s])set\s", S.CMD):
-        return False
-    return True
+    return not re.search(r"(^|[;&|(\{\s])set\s", S.CMD)
 
 
 # A flag assembled from a variable (`-$F`, `--$F`) cannot be read, so block it.
@@ -445,13 +440,13 @@ def guard_dynamic_flag_words(subcmd):
         arg = S.NORM_ARGS[idx]
         if re.match(r"^-+[$`]", arg):
             block(
-                "git %s flag '%s' uses a variable or substitution this guard cannot"
-                " verify (use a literal flag)" % (subcmd, arg)
+                f"git {subcmd} flag '{arg}' uses a variable or substitution this guard cannot"
+                " verify (use a literal flag)"
             )
         if subcmd in ("reset", "clean") and re.match(r"^[$`]", arg):
             block(
-                "git %s argument '%s' uses a variable or substitution that could carry"
-                " a destructive flag (use literals)" % (subcmd, arg)
+                f"git {subcmd} argument '{arg}' uses a variable or substitution that could carry"
+                " a destructive flag (use literals)"
             )
 
 
@@ -526,22 +521,22 @@ def current_git_branch(directory):
     if S.GITDIR_OVERRIDE:
         base += ["--git-dir=" + S.GITDIR_OVERRIDE]
         proc = subprocess.run(
-            base + ["symbolic-ref", "--quiet", "--short", "HEAD"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                [*base, "symbolic-ref", "--quiet", "--short", "HEAD"],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
         if proc.returncode != 0:
             return ""
         return proc.stdout.decode("utf-8", "replace").rstrip("\n")
 
     proc = subprocess.run(
-        base + ["branch", "--show-current"],
-        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        [*base, "branch", "--show-current"],
+        check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
     )
     branch = proc.stdout.decode("utf-8", "replace").rstrip("\n") if proc.returncode == 0 else ""
     if not branch:
         proc = subprocess.run(
-            base + ["symbolic-ref", "--quiet", "--short", "HEAD"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                [*base, "symbolic-ref", "--quiet", "--short", "HEAD"],
+            check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         )
         if proc.returncode == 0:
             branch = proc.stdout.decode("utf-8", "replace").rstrip("\n")
@@ -657,8 +652,8 @@ def apply_policy():
     dyn0 = S.NORM_DYN[0] if S.NORM_DYN else 0
     if (dyn0 != 0 or "$" in subcmd or "`" in subcmd) and not positional_forward_is_resolved(subcmd):
         block(
-            "git subcommand '%s' uses a variable or substitution this guard cannot"
-            " verify (use a literal subcommand)" % subcmd
+            f"git subcommand '{subcmd}' uses a variable or substitution this guard cannot"
+            " verify (use a literal subcommand)"
         )
     if subcmd in ("reset", "clean", "branch", "checkout", "switch", "restore", "tag",
                   "reflog", "stash", "update-ref", "commit", "push", "merge",
@@ -722,49 +717,45 @@ def apply_policy():
             else:
                 block("git checkout/restore . or :/ (discards working tree)")
     elif subcmd == "config":
-        if has_flag("--global") or has_flag("--system"):
-            # An explicit read-only action is distinguishable from a write, so
-            # reading user or system config is allowed. A bare `git config
-            # --global some.key` is a read too, but telling that from `git config
-            # --global some.key value` needs argument counting rather than a
-            # flag, and this guard stays on the conservative end of anything it
-            # cannot distinguish.
-            if not git_config_is_read_only():
-                block("git config --global/--system (modifies user/system config)")
+        # An explicit read-only action is distinguishable from a write, so
+        # reading user or system config is allowed. A bare `git config
+        # --global some.key` is a read too, but telling that from `git config
+        # --global some.key value` needs argument counting rather than a
+        # flag, and this guard stays on the conservative end of anything it
+        # cannot distinguish.
+        if (has_flag("--global") or has_flag("--system")) and not git_config_is_read_only():
+            block("git config --global/--system (modifies user/system config)")
         scan_git_config_args()
-    elif subcmd in ("commit", "push", "merge", "rebase", "cherry-pick"):
-        if has_flag("--no-verify"):
-            block("skipping hooks (--no-verify)")
+    elif subcmd in ("commit", "push", "merge", "rebase", "cherry-pick") and has_flag("--no-verify"):
+        block("skipping hooks (--no-verify)")
 
-    if subcmd == "commit":
-        # -n is the short form of --no-verify here. On push, merge, rebase,
-        # cherry-pick and clean it means something else (dry run, no stat, no
-        # commit).
-        if has_short_cluster_flag("n", "mFCct", "Su"):
-            block("skipping hooks (commit -n is --no-verify)")
+    # -n is the short form of --no-verify for commit. On push, merge, rebase,
+    # cherry-pick and clean it means something else (dry run, no stat, no
+    # commit).
+    if subcmd == "commit" and has_short_cluster_flag("n", "mFCct", "Su"):
+        block("skipping hooks (commit -n is --no-verify)")
 
-    if subcmd in ("commit", "push"):
-        if has_flag("--no-gpg-sign"):
-            block("bypassing GPG signing")
+    if subcmd in ("commit", "push") and has_flag("--no-gpg-sign"):
+        block("bypassing GPG signing")
 
-    if subcmd == "tag":
-        # Force-overwrite / delete - rewrites a published ref, breaks downstream
-        # consumers.
-        if has_short_flag("f") or has_short_flag("d") or has_flag("--force") or has_flag("--delete"):
-            block("git tag -f/-d (overwrites or deletes a tag)")
+    # Force-overwrite / delete - rewrites a published ref, breaks downstream
+    # consumers.
+    if subcmd == "tag" and (
+        has_short_flag("f") or has_short_flag("d") or has_flag("--force") or has_flag("--delete")
+    ):
+        block("git tag -f/-d (overwrites or deletes a tag)")
 
-    if subcmd == "reflog":
-        # Destroys the recovery safety net that protects unreferenced commits.
-        if len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "expire":
-            block("git reflog expire (removes recovery safety net)")
+    # Destroys the recovery safety net that protects unreferenced commits.
+    if subcmd == "reflog" and len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "expire":
+        block("git reflog expire (removes recovery safety net)")
 
     # Push to protected branches (any form: explicit ref, HEAD:ref, release/*).
     if subcmd == "push":
         collect_push_positionals()
         if S.PUSH_UNVERIFIABLE:
             block(
-                "git push target '%s' uses a variable, glob, or brace expansion this"
-                " guard cannot verify (use a literal branch name)" % S.PUSH_UNVERIFIABLE
+                f"git push target '{S.PUSH_UNVERIFIABLE}' uses a variable, glob, or brace expansion this"
+                " guard cannot verify (use a literal branch name)"
             )
         block_implicit_protected_push()
         # A bare `--` between the remote and the refspec only ends option parsing,
@@ -807,7 +798,7 @@ def apply_command_string(command_string):
         if len(S.SCAN_FIELDS) < 2 or S.SCAN_FIELDS[-1] != "END":
             block("shell scanner failed (failing closed)")
         kind = scan_next()
-        while S.SCAN_IDX < len(S.SCAN_FIELDS) - 1:
+        while len(S.SCAN_FIELDS) - 1 > S.SCAN_IDX:
             scan_next()
             if S.SCAN_VAL != "INV":
                 block("shell scanner output was malformed (failing closed)")
@@ -831,12 +822,12 @@ def main():
     try:
         data = json.loads(raw)
     except Exception:
-        block_without_command("%s could not parse Bash tool input JSON" % HOOK_LABEL)
+        block_without_command(f"{HOOK_LABEL} could not parse Bash tool input JSON")
     if not isinstance(data, dict):
-        block_without_command("%s could not parse Bash tool input JSON" % HOOK_LABEL)
+        block_without_command(f"{HOOK_LABEL} could not parse Bash tool input JSON")
     tool_input = data.get("tool_input")
     if not isinstance(tool_input, dict):
-        block_without_command("%s could not parse Bash tool input JSON" % HOOK_LABEL)
+        block_without_command(f"{HOOK_LABEL} could not parse Bash tool input JSON")
     tool_name = data.get("tool_name")
     if tool_name is None or tool_name is False:
         tool_name = ""
