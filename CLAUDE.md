@@ -63,7 +63,7 @@ Delegate a survey - a read sweep whose answer is a conclusion, not the file cont
 
 ### Bash / Path Rules
 - Bash resets `cwd` between calls; use `git -C /absolute/path <cmd>`. The nase workspace is not the product repo. After pushed worktree work, use `.claude/scripts/worktree-cleanup.py` with the exact remote ref and full pushed HEAD. Retain the claimed clean quarantine plus dirty, locked, unverifiable, or primary worktrees.
-- Do not capture the output of `gh`, `az`, `kubectl`, or `terraform` with `VAR=$(...)`, backticks, or `eval`; external-cli-write-guard denies a command it cannot parse that names one of them. Run the lookup as its own call and write the literal value into the next. The one allowed substitution captures the manifest path that `external-write-action.py prepare ... -- <cli>` prints. `gh api -f/-F` needs an explicit `-X GET` for reads, or it becomes a POST.
+- A `gh`, `az`, `kubectl`, or `terraform` read with literal words may run inside `$(...)` or backticks, and the guard judges it as it would at the top level. Do not build the program, noun, or verb from a variable or substitution, and do not use `eval`; external-cli-write-guard denies a command it cannot parse that names one of them. Run that lookup as its own call and write the literal value into the next. A substitution may also capture the manifest path that `external-write-action.py prepare ... -- <cli>` prints. `gh api -f/-F` needs an explicit `-X GET` for reads, or it becomes a POST.
 
 Rules for changing this repo's own commands, hooks, docs, scripts, and tests live in `.claude/rules/workspace-maintenance.md` and load when you touch those files.
 

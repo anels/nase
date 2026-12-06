@@ -68,6 +68,27 @@ def runs_exactly(command: str, argvs: list[list[str]]) -> bool:
     return [command.strip(" \r\n").split(" ")] == argvs
 
 
+VARIABLE_WORD_RE = re.compile(r"\$(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})")
+
+
+def is_variable_shell_script(invocation: shell_scan.Invocation) -> bool:
+    """True for the nested script of `bash -c "$line"`: one named variable and nothing else.
+
+    The scanner cannot read what the variable holds, so this is the same position as
+    `bash script.sh`, a script this guard cannot read either. `command_argvs` lets it
+    through only when no guarded CLI is named anywhere in the command text and no
+    substitution builds text, so a loop over `uip` commands runs and a loop over
+    `gh pr merge` lines does not. A script that mixes text with a variable (`$X pr merge`)
+    or a substitution (`"$(printf g)h"`) is not this shape and stays unrecognized.
+    """
+    return (
+        "shell-c" in invocation.via
+        and len(invocation.argv) == 1
+        and invocation.head_dynamic
+        and bool(VARIABLE_WORD_RE.fullmatch(invocation.argv[0]))
+    )
+
+
 def command_argvs(result: shell_scan.ScanResult):
     """Yield the argv of every program the scanned command would run.
 
@@ -80,12 +101,17 @@ def command_argvs(result: shell_scan.ScanResult):
     on the command line, which this guard cannot read either way, exactly like
     `bash script.sh`.
     """
+    unnamed_scripts_allowed = not mentions_guarded_executable(result.visible_text) and not any(
+        kind == "substitution" for kind, _ in result.events
+    )
     for invocation in result.invocations:
         # `eval` already yields the marker, and a function call's arguments are re-read as a
         # command only for the git guard: here a function that forwards `"$@"` is caught by
         # the dynamic program in its own body, and re-reading every argument as a program
         # blocked `rec source ...` style helper calls for nothing.
         if "eval" in invocation.via or "function-call" in invocation.via:
+            continue
+        if unnamed_scripts_allowed and is_variable_shell_script(invocation):
             continue
         if (
             invocation.head_dynamic
@@ -261,6 +287,10 @@ def dynamic_args_are_reads(result: shell_scan.ScanResult) -> bool:
     substitution in the executable or verb position, anywhere inside a nested script,
     or around any other guarded CLI keeps failing closed: `gh api` and `kubectl get`
     arguments can carry flags or resource names the static checks exist to read.
+
+    A guarded CLI that runs inside a substitution (`echo "$(gh pr view 5 --json title)"`)
+    is judged like one at the top level. The scanner binds its words, `classify` reads
+    its verb below, and the substitution only decides where the output goes.
     """
     if result.unparseable or result.top_opaque - {"substitution"}:
         return False
@@ -268,7 +298,7 @@ def dynamic_args_are_reads(result: shell_scan.ScanResult) -> bool:
         argv = invocation.argv
         if not argv or program_name(argv[0]) not in GUARDED_EXECUTABLES:
             continue
-        if "subst" in invocation.via or invocation.env_dynamic:
+        if invocation.env_dynamic:
             return False
         if invocation.dynamic and not (
             program_name(argv[0]) == "gh"
