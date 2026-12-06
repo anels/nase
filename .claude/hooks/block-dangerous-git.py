@@ -14,6 +14,7 @@ Reads tool_input JSON from stdin, exits 2 to block (stderr reaches Claude).
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from typing import ClassVar
@@ -509,6 +510,25 @@ def scan_git_config_args():
     scan_git_config_value(key + "=" + value)
 
 
+# Under Git Bash on Windows, bash hands POSIX-style paths (`/tmp/repo`,
+# `/d/a/repo`) to native programs through the MSYS mount table, but a
+# subprocess spawned from Python does not, so `git -C /tmp/repo` would look in
+# the wrong place and read no branch. Convert such paths with cygpath, which
+# Git for Windows always provides, before handing them to git.
+def windows_msys_path(path):
+    if os.name != "nt" or not os.environ.get("MSYSTEM") or not path.startswith("/"):
+        return path
+    cygpath = shutil.which("cygpath")
+    if not cygpath:
+        return path
+    proc = subprocess.run(
+        [cygpath, "-w", "--", path],
+        check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    out = proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
+    return out or path
+
+
 # Name the branch HEAD points at in directory `directory` ("" means the hook's
 # own directory), honoring --git-dir/GIT_DIR when one was given as a literal.
 # Returns "" when it cannot tell, which the caller reads as "not a repository,
@@ -516,10 +536,10 @@ def scan_git_config_args():
 def current_git_branch(directory):
     base = ["git"]
     if directory:
-        base += ["-C", directory]
+        base += ["-C", windows_msys_path(directory)]
 
     if S.GITDIR_OVERRIDE:
-        base += ["--git-dir=" + S.GITDIR_OVERRIDE]
+        base += ["--git-dir=" + windows_msys_path(S.GITDIR_OVERRIDE)]
         proc = subprocess.run(
                 [*base, "symbolic-ref", "--quiet", "--short", "HEAD"],
             check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
