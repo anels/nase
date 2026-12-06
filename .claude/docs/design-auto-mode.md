@@ -10,13 +10,13 @@
 - Step 2: Autonomous Design
 - Step 3: Codebase Grill Pass (mandatory - always runs)
 - Step 4: Auto-Review Loop (max 3 iterations)
-- Step 4.5: Resolve Human Input (the one interactive batch)
+- Step 4.5: Resolve Human Input (the main interactive batch)
 - Step 5: Write Final Effort Doc
 - Human Input Required
 - Step 6: Report
 - Notes
 
-End-to-end research-grill-review loop. From requirement to effort doc without turn-by-turn prompts. Every open question is researched against the codebase, KB, and external docs; questions that still cannot be answered from evidence are collected and asked in **one `AskUserQuestion` batch at the very end** (Step 4.5), before the final report is written. Anything the user defers there stays in `## Human Input Required` in the effort doc.
+End-to-end research-grill-review loop. From requirement to effort doc without turn-by-turn prompts. One ETA opt-in question is asked at the start; every open question is researched against the codebase, KB, and external docs, and questions that still cannot be answered from evidence are collected and asked in **one `AskUserQuestion` batch at the very end** (Step 4.5), before the final report is written. Anything the user defers there stays in `## Human Input Required` in the effort doc.
 
 ## Activation
 
@@ -28,7 +28,7 @@ Same as base skill: no code, no implementation, no FSD. Only the effort doc is p
 
 ## No-Ask Contract (mid-pipeline)
 
-**Never use `AskUserQuestion` mid-pipeline.** For every decision point, execute the Research Ladder first. Collect anything still unknowable into `human_input_queue` and keep going - do not stop to ask. The **one** place auto mode talks to the user is **Step 4.5**, which batches the whole queue into `AskUserQuestion` at the end, after research and grill have shrunk it to only what genuinely needs a human. Only after the ladder is exhausted does a question reach that batch.
+**Never use `AskUserQuestion` mid-pipeline.** The one earlier prompt is the ETA question in `.claude/docs/eta-estimation.md → Asking`, asked once before Step 1 and never again. For every decision point, execute the Research Ladder first. Collect anything still unknowable into `human_input_queue` and keep going - do not stop to ask. Apart from that single ETA prompt, the **only** place auto mode talks to the user is **Step 4.5**, which batches the whole queue into `AskUserQuestion` at the end, after research and grill have shrunk it to only what genuinely needs a human. Only after the ladder is exhausted does a question reach that batch.
 
 "Unknowable" means: requires a business/stakeholder decision, involves external team ownership with no documented precedent, or has zero signal across all applicable research sources. **Exhaust every source before marking unknowable.** A single empty grep is not exhaustion.
 
@@ -87,7 +87,7 @@ Follow the base command's interactive workflow Steps 3-5 with these adaptations:
 
 **Recommendation** - auto-select the best evidenced option. A workaround is never auto-selected without the stated reason Solution selection requires. If the recommendation is a hybrid, define it explicitly using the Design Principles ordering.
 
-**ETA** - read `.claude/docs/eta-estimation.md` and write the ETA section from the implementation steps. The base skill scores `ETA` as a Quality criterion in every mode, so auto mode owns producing it; `--review` scores what is written here.
+**ETA** - follow the answer to the ETA question. When the user asked for it, read `.claude/docs/eta-estimation.md` and write the ETA section from the implementation steps. Otherwise write the single line `Not requested.` under `### ETA Estimate`. The base skill scores `ETA` as a Quality criterion in every mode, so auto mode owns producing the section; `--review` scores what is written here.
 
 **External writes** - skip Jira creation in auto mode.
 
@@ -161,11 +161,11 @@ Run `.claude/docs/design-comprehension-reader.md` on the APPROVED draft. Fix a g
 
 ---
 
-## Step 4.5: Resolve Human Input (the one interactive batch)
+## Step 4.5: Resolve Human Input (the main interactive batch)
 
-This is the single point where auto mode talks to the user.
+Apart from the ETA opt-in prompt, this is the only point where auto mode talks to the user.
 
-**If `human_input_queue` is empty: skip this step entirely** - write the doc and report with no prompt. The best auto run asks nothing.
+**If `human_input_queue` is empty: skip this step entirely** - write the doc and report with no prompt. The best auto run keeps this queue empty.
 
 **If non-empty:** read `.claude/docs/design-human-input.md` and run its batch before the final write; it owns the batching contract, the recommended-option rule, and where deferred answers go.
 
@@ -187,9 +187,20 @@ python3 .claude/scripts/validate_effort.py "{staged_path}"
 
 ### 5b. Append `## Human Input Required`
 
-Append only if `human_input_queue` is still non-empty **after Step 4.5** - i.e. the user deferred these at the end-of-run prompt (skipped, or "Other → defer"). Place AFTER `## Open Questions` and BEFORE `## Lifecycle`. Use the table and the row rule in `.claude/docs/design-human-input.md → Deferred items`.
+Append only if `human_input_queue` is still non-empty **after Step 4.5** - i.e. the user deferred these at the end-of-run prompt (skipped, or "Other → defer"). Place it directly AFTER `## Open Questions`, near the end of the doc, because `## TL;DR` and `## Lifecycle` now open the doc. Use the table and the row rule in `.claude/docs/design-human-input.md → Deferred items`.
 
-### 5c. Update lifecycle
+### 5c. Update lifecycle and TL;DR
+
+Put `## TL;DR` first, then `## Lifecycle`, directly under the effort title. Shape and rules are in `.claude/docs/effort-lifecycle.md → Lifecycle Block`.
+
+```markdown
+## TL;DR
+- Now: Design approved, no code written yet.
+- Blocker: none.
+- Next: Run `/nase:fsd {slug}` to build PR 1.
+```
+
+Fill the three bullets from the final state. With deferred questions, `Blocker:` names them and `Next:` is `/nase:design --review {slug}`.
 
 ```markdown
 - [x] Auto-design completed — {YYYY-MM-DD} ({N} review iterations, {M} auto-resolved, {A} answered at end-of-run prompt, {K} deferred)

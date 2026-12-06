@@ -44,6 +44,8 @@ PreToolUse|${SLACK}slack_add_reaction|slack-send-guard.sh
 PreToolUse|${SLACK}slack_create_conversation|slack-send-guard.sh
 PreToolUse|${SLACK}slack_add_list_record|slack-send-guard.sh
 PreToolUse|${SLACK}slack_update_list_record|slack-send-guard.sh
+PreToolUse|${SLACK}slack_add_list_comment|slack-send-guard.sh
+PreToolUse|${SLACK}slack_update_list_comment|slack-send-guard.sh
 PreToolUse|${SLACK}slack_create_list|slack-send-guard.sh
 PreToolUse|${SLACK}slack_update_list|slack-send-guard.sh
 PreToolUse|${SLACK}slack_complete_file_upload|slack-send-guard.sh

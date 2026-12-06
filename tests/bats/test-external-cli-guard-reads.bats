@@ -27,7 +27,7 @@ denied() {
 # --- a guarded read inside a command substitution -------------------------------------
 
 @test "allowed: gh pr view with a loop variable inside echo and a substitution" {
-  allowed 'for n in 365 366; do echo "== $n $(gh pr view $n -R UiPath/uipath-extensions --json title --jq .title)"; done'
+  allowed 'for n in 365 366; do echo "== $n $(gh pr view $n -R owner/repo --json title --jq .title)"; done'
 }
 
 @test "allowed: gh pr list inside a double-quoted substitution" {

@@ -1,8 +1,8 @@
 # Design Auto Mode - Human Input
 
-Loaded from `.claude/docs/design-auto-mode.md` only when `human_input_queue` is non-empty. Auto mode talks to the user exactly once, at the end; this file owns that batch and the deferred-items table.
+Loaded from `.claude/docs/design-auto-mode.md` only when `human_input_queue` is non-empty. Apart from the opening ETA opt-in question, this batch is the only time auto mode talks to the user; this file owns it and the deferred-items table.
 
-## Step 4.5: Resolve Human Input (the one interactive batch)
+## Step 4.5: Resolve Human Input (the main interactive batch)
 
 By now research, grill, and review have shrunk `human_input_queue` to only what genuinely needs a human - business or stakeholder calls, decisions with no codebase/KB/Jira/external signal. Ask them all here, together, before the final write.
 
@@ -17,6 +17,7 @@ This replaces the old "queue everything to the doc and tell the user to run `--r
 Design owns these rules here, so no design step needs the author-only skill-authoring doc at runtime. `design-grill-mode.md` and `design-review-mode.md` cite this section.
 
 - Batch related questions into a single `AskUserQuestion` call (`questions` array). Multi-screen prompt sequences for the same decision are a token-burn anti-pattern.
+- Write the question in short sentences. Put the context in bullets, one fact each, and end with the question as one short sentence. This applies most to the Intent question, which the user reads cold.
 - Show the concrete payload in the question prompt. Generic "should we proceed?" is not a gate.
 - After the gate fires, act immediately on the answer. Do not wait for an additional confirmation turn.
 - Recommendation first. The first option is the default the design already applied, with ` (Recommended)` appended and a `description` that gives the evidence or principle behind it. Remaining options state their trade-off. Never ask without an opinion. The harness adds "Other" as the free-form escape.
@@ -26,7 +27,7 @@ Design owns these rules here, so no design step needs the author-only skill-auth
 
 ## Deferred items
 
-Append `## Human Input Required` only if `human_input_queue` is still non-empty after Step 4.5 - i.e. the user deferred these at the end-of-run prompt. Most questions should be resolved by then; this section is the leftover. Place it AFTER `## Open Questions` and BEFORE `## Lifecycle`.
+Append `## Human Input Required` only if `human_input_queue` is still non-empty after Step 4.5 - i.e. the user deferred these at the end-of-run prompt. Most questions should be resolved by then; this section is the leftover. Place it directly AFTER `## Open Questions`, near the end of the doc. `## TL;DR` and `## Lifecycle` open the doc.
 
 ```markdown
 ## Human Input Required
