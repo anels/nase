@@ -49,6 +49,7 @@ Compacting is the last of five context moves, not the first reach. At a phase bo
 ### Git & Code Workflow
 - Before coding: check branch/status. Clean default branch → create a worktree from `origin/{default-branch}` and use absolute paths. Non-default or dirty checkout → ask first.
 - Commit sequence: `/nase:simplify` → commit → `/nase:improve-commit-message` → `git push`.
+- The `Stop` hook's claim-check warning is a gate, not a suggestion: a "tests pass / build clean" claim needs a passing verification run behind it, and no file may change after the last passing run.
 - For this repo before push: run `bash tests/check-all.sh`.
 
 ### Logging & External Services
