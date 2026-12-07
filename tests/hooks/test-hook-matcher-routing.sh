@@ -24,7 +24,7 @@ source "$ROOT/tests/lib/assert.sh"
 
 SLACK=mcp__plugin_slack_slack__
 ATL=mcp__plugin_atlassian_atlassian__
-GIT_GUARDS=block-dangerous-git.sh,external-cli-write-guard.sh
+GIT_GUARDS=block-dangerous-git.sh,external-cli-write-guard.sh,gh-api-read-guard.sh
 EDIT_PRE=daily-log-format-guard.sh,pre-edit-write-fact-force.sh
 EDIT_POST=post-edit-ruff.sh,post-edit-shellcheck.sh
 
