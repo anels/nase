@@ -92,6 +92,8 @@ Apply every approved durable workspace change through `workspace-write-guard.py`
 
 ## Report contract
 
+Ends with the fixed `## Unconfirmed` section (convention: `CLAUDE.md`).
+
 Write `workspace/recaps/kb-review-{YYYY-MM-DD}.md`. Redact values before drafting. The report opens with this frontmatter.
 
 ```yaml
