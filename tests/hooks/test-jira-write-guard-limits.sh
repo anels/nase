@@ -163,10 +163,12 @@ rm -f "$TOKEN"
 expect "block message names the sanctioned token script" 2 "jira-write-token.py"
 
 # An unexpected failure before the lock is taken must block (exit 2), not exit 1.
+# The policy is python now, so the injected failure is a crashing python3: the
+# shim's fail-closed trap maps it to the same blocking exit.
 BROKEN_BIN="$TMP_ROOT/broken-bin"
 mkdir -p "$BROKEN_BIN"
-printf '#!/usr/bin/env bash\nexit 3\n' >"$BROKEN_BIN/date"
-chmod +x "$BROKEN_BIN/date"
+printf '#!/usr/bin/env bash\nexit 3\n' >"$BROKEN_BIN/python3"
+chmod +x "$BROKEN_BIN/python3"
 write_token 0 3 ""
 PATH="$BROKEN_BIN:$PATH"
 expect "an unexpected error before the lock fails closed" 2 "failing closed"

@@ -805,7 +805,9 @@ fi
 rm -f "$TMP_ROOT/workspace/.jira-write-token"
 
 expect_missing_jq "slack missing jq blocked" .claude/hooks/slack-send-guard.sh "$slack_send"
-expect_missing_jq "jira missing jq blocked" .claude/hooks/jira-write-guard.sh "$jira_transition"
+# The ported jira guard parses with python, not jq, so its hard dependency is
+# python3 (checked by the shim); the jq probe would now pass through ungated.
+expect_missing_python3 "jira missing python3 blocked" .claude/hooks/jira-write-guard.sh "$jira_transition"
 expect_missing_jq "confluence missing jq blocked" .claude/hooks/confluence-size-guard.sh "$small_confluence"
 expect_missing_python3 "external CLI missing python3 blocked" .claude/hooks/external-cli-write-guard.sh "$github_write"
 

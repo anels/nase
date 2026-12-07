@@ -309,7 +309,10 @@ test_unexpected_error_fails_closed atlassian-generic-write-guard.sh "$INJECT_AFT
 # shellcheck disable=SC2016 # A sed pattern, not a shell expansion.
 test_unexpected_error_fails_closed external-cli-write-guard.sh 's/^nase_require python3.*$/&\nfalse/'
 test_unexpected_error_fails_closed slack-send-guard.sh "$INJECT_AFTER_INPUT"
-test_unexpected_error_fails_closed jira-write-guard.sh "$INJECT_AFTER_INPUT"
+# The jira guard's policy is python now; the .sh is a shim whose last step is
+# python3, so the fault goes right before it, like block-dangerous-git above.
+test_unexpected_error_fails_closed jira-write-guard.sh 's/^python3 /false\npython3 /'
+
 
 test_missing_jq
 test_invalid_json

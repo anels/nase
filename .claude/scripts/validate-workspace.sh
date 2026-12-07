@@ -157,18 +157,21 @@ for event, script, matcher in requirements:
 # A guarded MCP write path that gets renamed upstream silently stops matching, and
 # the guard then exits 0 on every call. Pin the tool names each guard must still
 # see so a rename shows up here instead of in an ungated mutation.
+# A guard whose policy lives in a python layer (jira-write-guard.sh is a shim that
+# runs jira-write-guard.py) still pins the tool names, but the body check reads the
+# file the names actually appear in.
 guarded_tool_names = [
     ("confluence-size-guard.sh", ("updateConfluencePage", "updateConfluenceContent",
-                                  "createConfluencePage", "createConfluenceContent")),
+                                  "createConfluencePage", "createConfluenceContent"), None),
     ("jira-write-guard.sh", ("addCommentToJiraIssue", "addOrEditJiraIssueComment",
                              "transitionJiraIssue", "editJiraIssue", "createJiraIssue",
-                             "createIssueLink", "addGraphContext")),
-    ("slack-send-guard.sh", ("slack_send_message", "slack_schedule_message")),
-    ("atlassian-generic-write-guard.sh", ("executeWrite", "executeDestructive")),
+                             "createIssueLink", "addGraphContext"), "jira-write-guard.py"),
+    ("slack-send-guard.sh", ("slack_send_message", "slack_schedule_message"), None),
+    ("atlassian-generic-write-guard.sh", ("executeWrite", "executeDestructive"), None),
 ]
-for script, tool_names in guarded_tool_names:
+for script, tool_names, body_file in guarded_tool_names:
     patterns = [re.compile(matcher) for matcher in matchers_for("PreToolUse", script)]
-    guard_body = pathlib.Path(".claude/hooks", script).read_text(encoding="utf-8")
+    guard_body = pathlib.Path(".claude/hooks", body_file or script).read_text(encoding="utf-8")
     for tool_name in tool_names:
         probe = f"mcp__server__{tool_name}"
         if not any(pattern.search(probe) for pattern in patterns):
