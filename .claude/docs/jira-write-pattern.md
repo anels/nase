@@ -64,3 +64,5 @@ The guard selects by tool name, so `executeWrite` / `executeDestructive` cannot 
 ## Reading is unaffected
 
 This rule is about **writes**. Reading Jira (`getJiraIssue`, `searchJiraIssuesUsingJql`) and choosing `responseContentFormat` is independent - read in whatever format is most useful.
+
+Quote a project key that is a JQL reserved word (for example `project = "IN"`); an unquoted reserved word fails the search.

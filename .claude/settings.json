@@ -149,6 +149,16 @@
         ]
       },
       {
+        "matcher": "Bash|Monitor|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}/.claude/scripts/hook-dispatch.sh\" gh-api-read-guard.sh",
+            "timeout": 15
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*__(slack_(send|schedule)_message|slack_add_reaction|slack_create_conversation|slack_(add|update)_list_record|slack_(add|update)_list_comment|slack_(create|update)_list|slack_complete_file_upload)$",
         "hooks": [
           {

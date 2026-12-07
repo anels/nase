@@ -33,7 +33,7 @@ SH
 }
 
 GUARDS="block-dangerous-git.sh jira-write-guard.sh atlassian-generic-write-guard.sh
-external-cli-write-guard.sh confluence-size-guard.sh slack-send-guard.sh"
+external-cli-write-guard.sh confluence-size-guard.sh slack-send-guard.sh gh-api-read-guard.sh"
 for name in probe.sh $GUARDS; do
   write_hook "$name"
 done
