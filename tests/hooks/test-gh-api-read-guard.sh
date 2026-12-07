@@ -6,7 +6,7 @@
 # Run from repo root:  bash tests/hooks/test-gh-api-read-guard.sh
 # Exit 0 = all tests pass, exit 1 = at least one failure.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 fail=0
 expect() {
   local name="$1" want="$2" command="$3" rc=0 payload
