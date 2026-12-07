@@ -41,7 +41,8 @@ esac
 is_guard_hook() {
   case "$1" in
     block-dangerous-git.sh|jira-write-guard.sh|atlassian-generic-write-guard.sh|\
-    external-cli-write-guard.sh|confluence-size-guard.sh|slack-send-guard.sh)
+    external-cli-write-guard.sh|confluence-size-guard.sh|slack-send-guard.sh|\
+    gh-api-read-guard.sh)
       return 0
       ;;
   esac
