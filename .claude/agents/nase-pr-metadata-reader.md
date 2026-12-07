@@ -17,6 +17,7 @@ the main thread, local checked-out PR artifacts, and repository files only. The
 main thread performs every CLI/API query and provides the relevant result.
 
 Follow `.claude/docs/subagent-output-contract.md`.
+End the reply with the structured JSON fence per `.claude/docs/subagent-output-contract.md -> Structured return`; the labeled block above stays the human-readable record.
 
 Return one compact block per PR:
 

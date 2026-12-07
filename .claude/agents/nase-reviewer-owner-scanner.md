@@ -28,6 +28,7 @@ Do not resolve Slack users. The main thread owns Slack lookup, recipient
 confirmation, and draft staging.
 
 Follow `.claude/docs/subagent-output-contract.md`.
+End the reply with the structured JSON fence per `.claude/docs/subagent-output-contract.md -> Structured return`; the labeled block above stays the human-readable record.
 
 Return:
 

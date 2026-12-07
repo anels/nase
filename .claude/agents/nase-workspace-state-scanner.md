@@ -26,6 +26,7 @@ Do not expose `[CONFIDENTIAL]` lines. Report that confidential content was
 excluded if it affects coverage.
 
 Follow `.claude/docs/subagent-output-contract.md`.
+End the reply with the structured JSON fence per `.claude/docs/subagent-output-contract.md -> Structured return`; the labeled block above stays the human-readable record.
 
 Return:
 

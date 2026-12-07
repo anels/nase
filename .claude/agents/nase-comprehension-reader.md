@@ -36,7 +36,8 @@ Do not judge whether the design is good. Do not suggest a different design. Do n
 soften a gap or praise the document. State a pass plainly. State uncertainty as
 uncertainty.
 
-Follow `.claude/docs/subagent-output-contract.md` for the field labels. Put the
+Follow `.claude/docs/subagent-output-contract.md` for the field labels.
+End the reply with the structured JSON fence per `.claude/docs/subagent-output-contract.md -> Structured return`. Put the
 paraphrase under `Facts`, one bullet per section, prefixed `Paraphrase:`. Put each
 finding under `Risks` as `blocking`, `suggestion`, or `nit`, then the section heading
 or quoted term, then why a new reader is stuck.

@@ -43,3 +43,30 @@ When a skill dispatches several scanners over disjoint KB domains or repos:
 - Brief each slice for facts only: path, line, quoted text. Do not ask it to triage, classify, or write a report. `Risks` and `Recommended action` in the return block are leads for the main thread, not findings.
 - Cap each slice by file count in its brief, because a slice cannot see its own turn counter. Set the cap to about half the `maxTurns` in its agent frontmatter (read that value when briefing, do not copy a number). Tell the slice to return what it has when it hits the cap: `Verdict: needs-action`, the facts so far, `Files checked:` for what it read, and a `Risks:` line that says the cap was reached and names what is unread. A slice that runs out of turns returns nothing, and a slice that returns nothing is a failed slice for the main thread to re-dispatch or read itself.
 - The main thread classifies the facts and re-checks each claim against source before any write or report line, including file counts, files-read coverage, and any report that a shared doc is missing. Expect some slices to need correction.
+
+## Structured return
+
+Every `nase-*` agent ends its reply with one fenced JSON block carrying the same content as the labeled block above. The labeled block stays the human-readable record; the JSON is what the main thread parses:
+
+```json
+{
+  "verdict": "pass | needs-action | blocked",
+  "facts": [{"claim": "...", "source": "path, command, or URL actually inspected"}],
+  "risks": ["..."],
+  "recommended_action": "one concrete next step, or null",
+  "files_checked": ["..."],
+  "blocked": "reason, or null"
+}
+```
+
+`facts` entries carry their own `source`, so each claim is checkable without re-reading the reply prose.
+
+## Main-loop verification checklist
+
+The main thread runs this checklist on every subagent result before using it, in order:
+
+1. The JSON fence parses. Malformed JSON is not a pass: re-request once and name the defect. After a second failure record the return as failed and either re-dispatch or read the surface yourself.
+2. `verdict` is one of the three values. Anything else is malformed.
+3. Every fact that a write or a report line will lean on is re-checked against its `source` before use. A fact whose source does not say what the claim says is dropped, not softened.
+4. `files_checked` is non-empty unless `verdict` is `blocked`. An empty list with a `pass` or `needs-action` verdict means the agent inspected nothing - treat the result as failed.
+5. `verdict: blocked` surfaces the `blocked` reason to the user or the workflow owner; never fabricate a substitute for what the agent could not read.

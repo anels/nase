@@ -8,7 +8,7 @@
 
 # Compact instructions
 
-When compacting, preserve active repo/path/branch, current task/plan, changed files, verification run, and failing output. Drop raw logs, full diffs, broad search dumps, and superseded reasoning. The `PreCompact` hook emits a checkpoint reminder before compression. Append the active state to the effort doc or daily log first; the post-compaction session restarts with only the summary, so re-read the effort doc named in the last session note before acting.
+When compacting, preserve active repo/path/branch, current task/plan, changed files, verification run, and failing output. Drop raw logs, full diffs, broad search dumps, and superseded reasoning. The `PreCompact` hook emits a checkpoint reminder before compression. Append the active state to the effort doc, the run's progress file (`workspace/tasks/TASKS.md`, per `.claude/docs/task-progress-file.md`), or the daily log first; the post-compaction session restarts with only the summary, so re-read the effort doc named in the last session note before acting.
 
 Compacting is the last of five context moves, not the first reach. At a phase boundary, work `.claude/docs/context-boundary.md` top to bottom: continue → clear → hand off → subagent → compact.
 
@@ -38,6 +38,7 @@ Compacting is the last of five context moves, not the first reach. At a phase bo
 - Put one-off artifacts under `workspace/tmp/`.
 
 ### Session Lifecycle
+- Run each command to completion; stop only at its explicitly marked checkpoints. The command body is authoritative for checkpoints: do not infer a checkpoint it does not declare, and do not skip one it does.
 - First setup: `/nase:init`. First session of the day: `/nase:today`. Run `/nase:tech-digest` only when the user asks for tech news or explicitly wants to refresh the digest. `/nase:help` lists every command. A hook line prefixed with its own name (`[session-start]`, `[prose-lint-guard]`) is meant for the user: surface it. End-of-turn reminders (`[session-end]`) reach the user directly as a system message, so do not repeat them. If hook output contains `[style-edit-detect]`, follow `.claude/docs/style-delta-capture.md`. Use `/nase:doctor` when the workspace feels off.
 
 ### Repo & KB Workflow
@@ -94,6 +95,8 @@ Rules for changing this repo's own commands, hooks, docs, scripts, and tests liv
 ## Skill Output Discipline
 
 Canonical rules live in `.claude/docs/skill-contract.md`. Summary: full artifact → file; chat → pointer + ≤ 5-line summary; `--verbose` opt-in for inline dump; batch `AskUserQuestion` calls; redact secrets before any command, output, or artifact reaches chat or a draft. New skills inherit automatically - do not re-document per skill.
+
+**Unconfirmed labels.** A load-bearing claim in any review, audit, digest, or report this workspace produces that is derived or inferred rather than directly evidenced, or that rests on a source not verified this run, carries an explicit `unconfirmed:` label on the claim line, and only a claim that changes a conclusion carries one - a labeled claim that would not change a conclusion is cut instead. Reports of the review/audit class end with a fixed `## Unconfirmed` section listing every unconfirmed claim, or `None`; the empty section is never dropped, because its absence reads as an attestation that nothing is unconfirmed. `not measured` stays the label for a missing source; `unconfirmed` is for a present but unverified one.
 
 ## Engineering principles
 

@@ -30,9 +30,11 @@ Load shared docs when needed, before the gate each owns:
 
 ## Phase map and state contract
 
-Every name a phase populates stays live for the phases after it. The owning
-document defines each one; this table says who produces it, so a later phase can
-tell whether a missing value is a skipped step or a dropped one.
+Phase exits append a progress line to `workspace/tasks/TASKS.md` (contract: `.claude/docs/task-progress-file.md`).
+
+Every name a phase populates stays live for later phases. The owning document
+defines each; this table says who produces it, so a later phase can tell a
+skipped step from a dropped one.
 
 | Phase | Owner and load point | State it must return |
 |---|---|---|
@@ -45,6 +47,8 @@ tell whether a missing value is a skipped step or a dropped one.
 | 8c | `fsd-pr-delivery.md -> Phase 8c`, read on **every** run. | - |
 | 8b | `effort-lifecycle.md -> Per-Skill Edits`. | - |
 | 9-10 | This entrypoint owns Phase 9 worktree quarantine; `.claude/docs/fsd-closeout.md` owns Phase 10 closeout, closure ledger, report, logging, and error handling. Phase 8.6 already read it when it ran. | `worktree_report` |
+
+Effort: interview (2) and first pass (3.5-6.1) `low`; candidate review (6.4), reducer, verification (8.5) `high`; governs over frontmatter `effort:`.
 
 ## Phase 0: Input Guard
 
