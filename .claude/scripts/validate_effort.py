@@ -171,7 +171,8 @@ ACTIVE_EFFORT_STATUSES = EFFORT_STATUSES - {"completed", "wontfix"}
 DONE_EFFORT_STATUSES = {"completed", "wontfix"}
 EFFORT_SCOPES = frozenset({"quick-fix", "feature", "initiative", "exploration"})
 
-CLOSURE_KEYS = ("closed_reason", "closure", "resolution", "superseded_by")
+ACTIVE_DOC_SOFT_LIMIT_BYTES = 60_000
+CLOSURE_KEYS = ("closed_reason", "closure","resolution", "superseded_by")
 
 
 class Finding(NamedTuple):
@@ -320,8 +321,22 @@ def validate_file(path: Path) -> list[Finding]:
     except (OSError, UnicodeError) as error:
         return [Finding(str(path), 1, "unreadable-file", f"cannot read the file: {error}", "error")]
     findings = validate_text(text, str(path))
+    # Size is reported beside other findings, so a malformed doc cannot hide it.
+    size = len(text.encode("utf-8"))
+    oversized: list[Finding] = []
+    if _placement(path) == "active" and size > ACTIVE_DOC_SOFT_LIMIT_BYTES:
+        oversized.append(
+            Finding(
+                str(path),
+                1,
+                "oversized-effort",
+                f"{size} bytes is over {ACTIVE_DOC_SOFT_LIMIT_BYTES}; move superseded "
+                f"sections to history/{path.name}",
+                "warning",
+            )
+        )
     if findings:
-        return findings
+        return findings + oversized
 
     # Placement mirrors the Status Vocabulary tables: active statuses live
     # directly in `workspace/efforts/`, terminal ones under done/ or archive/.
@@ -347,15 +362,25 @@ def validate_file(path: Path) -> list[Finding]:
                 "error",
             )
         )
-    return findings
+    return findings + oversized
 
 
 def collect(paths: list[Path]) -> list[Path]:
-    """Every effort document below the given paths, sorted for stable output."""
+    """Every effort document below the given paths, sorted for stable output.
+
+    `history/` holds superseded sections, not effort documents, so a directory walk
+    skips it.
+    """
     docs: list[Path] = []
     for path in paths:
         if path.is_dir():
-            docs.extend(sorted(child for child in path.rglob("*.md") if child.is_file()))
+            docs.extend(
+                sorted(
+                    child
+                    for child in path.rglob("*.md")
+                    if child.is_file() and child.parent.name != "history"
+                )
+            )
         elif path.is_file() and path.suffix == ".md":
             docs.append(path)
     return docs

@@ -213,12 +213,21 @@ a placeholder into it.
 
 ## Single-File Invariant
 
-One effort = one file: `workspace/efforts/{slug}.md`. Do **not** spawn per-phase
+One effort = one live file, `workspace/efforts/{slug}.md`, plus at most one archive,
+`workspace/efforts/history/{slug}.md`. Do **not** spawn per-phase
 sidecar files (`{slug}-phase-2.md`, `{slug}-plan-v3.md`) - that is the failure mode
 that decays into hundreds of orphan plan files. All phase progress appends to the
 single doc: tick the `## Lifecycle` boxes, add `phase_*_pr:` frontmatter pointers
 for per-phase PRs, and append notes in place. A restarting agent re-reads the one
 doc rather than reconstructing intent from a pile of stale siblings.
+
+Every run re-reads the live file, so keep it under 60,000 bytes. When a guarded write
+finds it larger, move superseded content to the archive: amendments already folded into
+the design, closed grill sessions, old status updates, and dated state reads. Keep
+frontmatter, `## TL;DR`, `## Lifecycle`, the current design and plan, open questions,
+and constraints still in force. Add one line to the live file naming the archive. Append
+to the archive and never rewrite it. It is not an effort doc, so read it only when a
+question needs the history.
 
 ## Validation
 
@@ -227,5 +236,6 @@ recursive) is the only offline checker. Errors: `missing-frontmatter`,
 `missing-status`, `unknown-status`, `unknown-scope`, `stage-mismatch`,
 `invalid-tracking-only`, `invalid-partial-delivery`, `missing-lifecycle-section`,
 `terminal-without-pr`, `invalid-repo-token`, `misplaced-status`. `legacy-status` is
-a warning (`proposed` predates the published list). Exit 0 when no errors were
+a warning (`proposed` predates the published list), and so is `oversized-effort`. A
+directory walk skips `history/`. Exit 0 when no errors were
 found; warnings do not fail the run.

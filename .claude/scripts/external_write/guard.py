@@ -357,8 +357,11 @@ def guard_scan(command: str, cwd: str | None, inexact: bool) -> int:
         print(
             "BLOCKED: could not safely parse this command, and it names a guarded CLI "
             f"({', '.join(GUARDED_EXECUTABLES)}) or a shell.\n"
-            "  Rewrite it without the dynamic construct, or prepare a payload-bound "
-            "action with .claude/scripts/external-write-action.py.",
+            "  For a read, run each guarded CLI as its own Bash call with literal words: no "
+            "$(...), variables, or loops around it. Redirect to a file and process that file "
+            "in a second call.\n"
+            "  For a write, prepare a payload-bound action with "
+            ".claude/scripts/external-write-action.py.",
             file=sys.stderr,
         )
         return 10
