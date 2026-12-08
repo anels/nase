@@ -43,15 +43,23 @@ nase_require() {
 }
 
 # nase_local_repo_paths <file> - print one repo path per line from a .local-paths file.
-# Skips comments, blank lines, backup-target=, and the {Repo}-ai-attribution=on|off
-# switches, which share the KEY=VALUE shape but are not paths. Every reader of repo
-# paths calls this so the filter cannot drift. A missing file prints nothing; always
-# returns 0.
+# Skips comments, blank lines, backup-target=, validate-trusted-owners=, and the
+# {Repo}-ai-attribution=on|off switches, which share the KEY=VALUE shape but are not
+# paths. The key is trimmed before matching so a spaced key agrees with the Python
+# reader of the same file instead of leaking its value as a repo path. Every reader
+# of repo paths calls this so the filter cannot drift. A missing file prints nothing;
+# always returns 0.
 nase_local_repo_paths() {
   [ -r "${1:-}" ] || return 0
   awk -F= '
-    /^[[:space:]]*#/ || /^[[:space:]]*$/ || $1 == "backup-target" || $1 ~ /-ai-attribution$/ { next }
-    { sub(/^[^=]*=/, ""); print }
+    /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+    {
+      key = $1
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+      if (key == "backup-target" || key == "validate-trusted-owners" || key ~ /-ai-attribution$/) next
+      sub(/^[^=]*=/, "")
+      print
+    }
   ' "$1"
 }
 
