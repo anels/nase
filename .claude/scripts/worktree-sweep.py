@@ -255,7 +255,7 @@ def classify(worktree: Path, max_age_days: int) -> dict[str, Any]:
             "HEAD is the default branch tip, so the merged PR is not this worktree's work",
         )
     category, reason, number = pr_evidence("/".join(match.groups()), item["head"])
-    if category in ("removable", "keep-open-pr") or not stale:
+    if category in ("removable", "keep-open-pr", "keep-unreadable") or not stale:
         return done(category, reason, pr=number)
     if category == "keep-unpushed":
         return done("salvageable", f"{reason}; {stale}")

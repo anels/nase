@@ -62,6 +62,10 @@ if [[ -f "$GH_STATE/$sha.missing" ]]; then
   echo 'gh: No commit found for SHA: '"$sha"' (HTTP 422)' >&2
   exit 1
 fi
+if [[ -f "$GH_STATE/$sha.error" ]]; then
+  echo 'gh: API request failed: bad credentials' >&2
+  exit 1
+fi
 if [[ -f "$GH_STATE/$sha.json" ]]; then cat "$GH_STATE/$sha.json"; else echo '[]'; fi
 EOF
 fake_cli "$SHIM/gh"
@@ -143,6 +147,7 @@ echo wip > "$WT/aged-dirty/scratch.txt"
 touch -t "$OLD_TOUCH" "$WT/aged-dirty"
 sha=$(add_wt_old aged-locked br-aged-locked);     printf '%s' "$merged_json" > "$GH_STATE/$sha.json"
 g -C "$REPO" worktree lock "$WT/aged-locked"
+sha=$(add_wt_old aged-ghfail br-aged-ghfail);     : > "$GH_STATE/$sha.error"
 
 # A stale worktree at the default branch tip. origin/HEAD pins the old base commit, so
 # HEAD is a tip without being this worktree's work.
@@ -218,6 +223,7 @@ assert_exists "apply keeps the dirty worktree and its file" "$WT/dirty/scratch.t
 assert_exists "apply keeps the stale dirty worktree" "$WT/aged-dirty"
 assert_exists "apply keeps the unpushed worktree" "$WT/unpushed"
 assert_exists "apply keeps the stale foreign-locked worktree" "$WT/aged-locked"
+assert_exists "apply keeps the unreadable worktree" "$WT/aged-ghfail"
 assert_exists "apply keeps the plain directory" "$WT/not-a-worktree"
 
 if grep -q 'SKIP moved - HEAD moved since scan' "$TMPDIR_TEST/apply.txt"; then

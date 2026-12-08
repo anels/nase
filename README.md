@@ -283,6 +283,7 @@ python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.js
 | `/nase:request-review` | Find PR reviewers, stage Slack drafts. Use with PR URLs to request review, approval, or ping owners. |
 | `/nase:simplify` | Simplify recently modified code. Use for simplify, clean up, or deslop. |
 | `/nase:validate` | Run a code change to prove it does what it claims and breaks nothing. Use for validate or verify a PR, reproduce a bug before and after, test the fix for real, blast radius; not for reading-only review or writing code. |
+| `/nase:worktree-sweep` | Sweep spent worktrees under the shared root so it stops growing. Use for worktree cleanup, reclaiming disk, or freeing worktrees; wrap-up Step 13 calls this. |
 
 ### Reporting
 
