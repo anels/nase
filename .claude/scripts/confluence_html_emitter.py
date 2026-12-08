@@ -79,12 +79,10 @@ class HtmlPlusEmitter(HTMLParser):
         self.capture_tag = ""
         self.capture_depth = 0
 
-    # ---- position helpers -------------------------------------------------
     def abs_offset(self) -> int:
         line, col = self.getpos()
         return self.line_offsets[line - 1] + col
 
-    # ---- emit helpers -----------------------------------------------------
     @property
     def block(self) -> Block:
         return self.blocks[-1]
@@ -134,7 +132,6 @@ class HtmlPlusEmitter(HTMLParser):
             self.block.level = level
             self.block.heading = heading
 
-    # ---- implicit paragraphs ---------------------------------------------
     def bare_run_context(self) -> bool:
         """Whether a bare inline run here needs a paragraph of its own. True in
         the page body and inside a panel - the two places ADF puts block content
@@ -195,7 +192,6 @@ class HtmlPlusEmitter(HTMLParser):
         if tag not in UNWRAP_TIGHT:
             self.emit_gap()
 
-    # ---- nesting detection ------------------------------------------------
     def check_nesting(self, tag: str) -> None:
         probe = "panel" if tag == "panel" else tag
         for container, forbidden, description in NESTING_RULES:
@@ -208,7 +204,6 @@ class HtmlPlusEmitter(HTMLParser):
                     description, self.current_heading or "(before the first heading)"
                 )
 
-    # ---- parser callbacks -------------------------------------------------
     def handle_starttag(self, tag, attrs):
         attrs = {k: (v or "") for k, v in attrs}
         tag = TAG_ALIAS.get(tag, tag)
@@ -546,7 +541,6 @@ class HtmlPlusEmitter(HTMLParser):
         super().close()
         self.close_auto_p()
 
-    # ---- visuals ----------------------------------------------------------
     def begin_capture(self, tag: str) -> None:
         self.close_auto_p()
         self.capture_start = self.abs_offset()

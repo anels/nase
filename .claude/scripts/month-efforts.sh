@@ -44,7 +44,7 @@ for f in "$EFFORTS_DIR"/*.md; do
   found=$((found+1))
   slug="$(basename "$f" .md)"
   echo "=== $slug ($(mtime_month "$f")) ==="
-  # frontmatter status/repo/jira lines
+
   awk 'NR==1&&$0=="---"{fm=1;next} fm&&$0=="---"{exit} fm' "$f" \
     | grep -iE '^(status|resolution|repo|jira|parent_jira|superseded_by|tracking_only|owner):' || true
   # PR references (owner/repo#N and pull/N URLs) + Jira keys

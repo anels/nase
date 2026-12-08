@@ -38,13 +38,13 @@ if ! PARSED=$(printf '%s' "$INPUT" | jq -r '
 fi
 IFS=$'\037' read -r SKILL STATUS DUR_MS SESSION_ID <<< "$PARSED" || true
 
-# Only track nase:* skills
+
 case "$SKILL" in
   nase:*) ;;
   *) exit 0 ;;
 esac
 
-# Strip nase: prefix
+
 SKILL_NAME="${SKILL#nase:}"
 TS=$(nase_now_utc)
 [ -n "$SESSION_ID" ] || SESSION_ID=$(nase_session_id)

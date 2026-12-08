@@ -66,7 +66,7 @@ SESSION_ID="$(nase_session_id "$INPUT")"
 SESSION_ID="${SESSION_ID//[!A-Za-z0-9._-]/_}"
 STATE_FILE="${STATE_DIR}/nase-fact-force.${SESSION_ID}.state"
 
-# Initialise or expire stale state file.
+
 if [[ -f "$STATE_FILE" ]]; then
   # macOS stat -f vs Linux stat -c — try BSD first.
   if mtime=$(stat -f '%m' "$STATE_FILE" 2>/dev/null); then
@@ -81,7 +81,7 @@ if [[ -f "$STATE_FILE" ]]; then
   fi
 fi
 
-# Already warned this session? Exit silently.
+
 if [[ -f "$STATE_FILE" ]] && grep -qxF "$FILE_PATH" "$STATE_FILE"; then
   exit 0
 fi
@@ -95,7 +95,7 @@ if [[ -f "$STATE_FILE" ]]; then
   fi
 fi
 
-# Record the file as warned.
+
 echo "$FILE_PATH" >> "$STATE_FILE"
 
 context="[fact-force] First edit to $FILE_PATH. Before editing, state: callers/importers checked; public API impact yes/no; exact user/task instruction authorizing the edit. Disable with NASE_FACT_FORCE=0."

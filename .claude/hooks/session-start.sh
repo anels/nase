@@ -169,7 +169,7 @@ SKILL_SYNC_CHANGED=0
     fi
   fi
 
-  # Item 5 — auto-archive tech digest entries older than 30 days
+
   TRENDS="$NASE_ROOT/workspace/kb/general/tech-trends.md"
   TRENDS_JOURNAL="$NASE_ROOT/.nase-locks/workspace-archive-tech-trends.json"
   if { [ -f "$TRENDS" ] && [ ! -L "$TRENDS" ]; } \
@@ -207,7 +207,7 @@ SKILL_SYNC_CHANGED=0
     fi
   fi
 
-  # Item 8 — suggest /nase:reflect when today has commits
+
   if [ -f "$LOCAL_PATHS" ]; then
     REPOS=$(nase_local_repo_paths "$LOCAL_PATHS")
     HAS_COMMITS=0

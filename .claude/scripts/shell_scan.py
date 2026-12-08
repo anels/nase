@@ -671,7 +671,6 @@ class _Parser:
         self.pipe_start = len(scan.lits)
         self.kw_depth = 0
 
-    # ----- small helpers -------------------------------------------------------------
 
     def _fail(self) -> None:
         self.scan.unparseable = True
@@ -699,7 +698,6 @@ class _Parser:
         )
         sub.parse_list()
 
-    # ----- substitutions -------------------------------------------------------------
 
     def _cmd_subst(self, i: int, counts: bool = True, via_name: str = "subst") -> int:
         """Parse `$( ... )` or `<( ... )` whose `(` is at i+1; return the index after `)`."""
@@ -817,7 +815,6 @@ class _Parser:
             else:
                 self.i += 1
 
-    # ----- words ---------------------------------------------------------------------
 
     def _dollar(self, parts: list[str], w: _Word, in_dq: bool, at_start: bool) -> None:
         t, n = self.t, self.n
@@ -1112,7 +1109,6 @@ class _Parser:
         self._fail()
         return n
 
-    # ----- redirects -----------------------------------------------------------------
 
     def _read_redirect(self) -> None:
         t = self.t
@@ -1185,7 +1181,6 @@ class _Parser:
                 self._scan_subs(body, "heredoc-body")
         self.pending = []
 
-    # ----- command lists -------------------------------------------------------------
 
     def parse_list(self, stop: frozenset[str] = frozenset()) -> str:
         """Parse commands until EOF or a `stop` token; return the token that ended it."""
@@ -1474,7 +1469,6 @@ class _Parser:
                     return
                 self.cmd.words.append(word)
 
-    # ----- finishing a command -------------------------------------------------------
 
     def _end(self, sep: str) -> None:
         cmd = self.cmd

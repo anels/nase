@@ -180,7 +180,6 @@ def build_document(text: str, surface: str) -> Document:
     )
 
 
-# --- helpers ---------------------------------------------------------------
 
 
 def _words(chunk: str) -> list[str]:
@@ -210,7 +209,6 @@ def _sentence_lengths(doc: Document) -> list[int]:
     return lengths
 
 
-# --- computed checks -------------------------------------------------------
 
 
 def check_nominalization(doc: Document, rule: Rule) -> list[Finding]:
@@ -396,7 +394,6 @@ def check_bullet_tail(doc: Document, rule: Rule) -> list[Finding]:
     return findings
 
 
-# --- vocabulary ------------------------------------------------------------
 
 TIER1 = (
     (r"delv(e|es|ed|ing)", "look at / dig into"),
@@ -517,7 +514,6 @@ def _vocab_rules() -> list[Rule]:
     return rules
 
 
-# --- rule table ------------------------------------------------------------
 
 RULES: list[Rule] = [
     *_vocab_rules(),

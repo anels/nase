@@ -25,7 +25,7 @@ run() {
   python3 "$SCRIPT" --root "$TMP" "$@"
 }
 
-# --- missing config -------------------------------------------------------
+
 out=$(run --class jira-transition-progress)
 rc=$?
 if [ "$rc" = "0" ]; then pass "missing config: exits 0"; else fail "missing config: exits 0 (got $rc)"; fi
@@ -33,7 +33,7 @@ assert_contains "missing config: level is guided" <(printf '%s' "$out") '"level"
 assert_contains "missing config: decision is ask" <(printf '%s' "$out") '"decision": "ask"'
 assert_contains "missing config: reason names the fallback" <(printf '%s' "$out") '"level_reason": "no-config"'
 
-# --- guided ---------------------------------------------------------------
+
 write_config '## Autonomy
 level: guided'
 out=$(run --class slack-draft)
@@ -41,7 +41,7 @@ assert_contains "guided: slack draft asks" <(printf '%s' "$out") '"decision": "a
 out=$(run --class merge)
 assert_contains "guided: merge is never" <(printf '%s' "$out") '"decision": "never"'
 
-# --- standard -------------------------------------------------------------
+
 write_config '## Autonomy
 level: standard'
 out=$(run --class jira-transition-progress)
@@ -53,7 +53,7 @@ assert_contains "standard: confluence publish stays never" <(printf '%s' "$out")
 out=$(run --class slack-send)
 assert_contains "standard: slack send stays never" <(printf '%s' "$out") '"decision": "never"'
 
-# --- auto -----------------------------------------------------------------
+
 write_config '## Autonomy
 level: auto'
 out=$(run --class pr-create-draft)
@@ -63,7 +63,7 @@ assert_contains "auto: force-push stays never" <(printf '%s' "$out") '"decision"
 out=$(run --class review-other-pr)
 assert_contains "auto: review of another PR stays never" <(printf '%s' "$out") '"decision": "never"'
 
-# --- invalid level --------------------------------------------------------
+
 write_config '## Autonomy
 level: turbo'
 out=$(run --class jira-transition-progress)
@@ -153,14 +153,14 @@ level: auto
 level: guided'
 check_level "duplicate section heading" guided ambiguous-autonomy-section
 
-# --- unknown class --------------------------------------------------------
+
 write_config '## Autonomy
 level: auto'
 out=$(run --class not-a-class)
 assert_contains "unknown class: asks" <(printf '%s' "$out") '"decision": "ask"'
 assert_contains "unknown class: reason is unknown-class" <(printf '%s' "$out") '"reason": "unknown-class"'
 
-# --- list -----------------------------------------------------------------
+
 write_config '## Autonomy
 level: standard'
 out=$(run --list)
@@ -172,7 +172,7 @@ else
   fail "list: includes never classes"
 fi
 
-# --- usage error ----------------------------------------------------------
+
 run >/dev/null 2>&1
 rc=$?
 if [ "$rc" = "2" ]; then pass "no arguments: exits 2"; else fail "no arguments: exits 2 (got $rc)"; fi
