@@ -136,27 +136,47 @@ return `3`. Never run cleanup at all when the workflow used the primary checkout
 ## Sweep
 
 Cleanup quarantines and never deletes, so `{worktree_root}` accumulates locked
-`.{name}.nase-cleanup-{id}` directories and live worktrees whose PRs merged. A sweep
-removes them, run by `/nase:wrap-up` Step 13:
+`.{name}.nase-cleanup-{id}` directories and live worktrees whose PRs merged long ago.
+`/nase:worktree-sweep` removes them; `/nase:wrap-up` Step 13 calls that skill:
 
 ```bash
 python3 "$NASE_ROOT/.claude/scripts/worktree-sweep.py" scan --out {report}
 python3 "$NASE_ROOT/.claude/scripts/worktree-sweep.py" apply --report {report}
 ```
 
-`scan` is read-only and sorts every directory into one category. Only `removable` is
-ever deleted: the worktree is clean and GitHub ties its HEAD commit to a merged PR.
-Every `keep-*` category is a reason to leave it: `keep-open-pr`, `keep-dirty`,
-`keep-unpushed` (GitHub lacks the commit), `keep-no-pr`, `keep-locked` (locked by
-something other than the quarantine), `keep-in-use`, and `keep-unreadable`. An
-unknown answer from git or GitHub is `keep-unreadable`, never `removable`.
+`scan` is read-only and sorts every directory into one category. Two categories are
+actionable, and only those are ever deleted:
 
-The evidence is the commit-to-PR association, not a branch ref. A squash merge deletes
-the remote branch, so a ref check cannot tell a merged branch from lost work.
+- `removable` - the worktree holds nothing unique. Either it is clean and GitHub ties
+  its HEAD commit to a merged PR, or it is stale and one of these holds: no PR contains
+  the commit, a closed PR contains it without merging, HEAD sits at the default branch
+  tip, or only ignored files dirty it.
+- `salvageable` - stale and unpushed (GitHub lacks the HEAD commit). `apply` pins the
+  commit with a local `nase-salvage/{name}` branch unless another local ref already
+  contains it, then removes the directory. The commit survives; only the checkout goes.
 
-`apply` re-checks each item before removal because a session can commit into a
-worktree after the scan. It skips anything that is now dirty, moved HEAD, or sits outside
-the root, refuses a report whose root differs from its own `--root`, never passes
-`--force`, and prunes afterwards. Deletion is permanent, so the calling skill asks the
-user between the two commands; the script never prompts.
-`tests/scripts/test-worktree-sweep.sh` covers each category and the skip cases.
+Stale means both the HEAD commit and the directory mtime are older than
+`--max-age-days` (default 14). The directory mtime guards a worktree someone still uses
+at an old commit; the commit age guards a new worktree whose build junk keeps the mtime
+fresh.
+
+Every `keep-*` category is a reason to leave the worktree: `keep-open-pr`,
+`keep-dirty` (tracked, untracked, index-flag, or submodule state, and ignored-only dirt
+that is not stale yet), `keep-unpushed` (the commit is young), `keep-locked` (locked by
+something other than the quarantine, however old), `keep-in-use`, and
+`keep-unreadable`. An unknown answer from git or GitHub is `keep-unreadable`, never
+actionable.
+
+The evidence for PR state is the commit-to-PR association, not a branch ref. A squash
+merge deletes the remote branch, so a ref check cannot tell a merged branch from lost
+work.
+
+`apply` re-checks each item before removal because a session can commit into a worktree
+after the scan. It skips anything that now holds tracked or untracked changes, moved
+HEAD, or sits outside the root, refuses a report whose root differs from its own
+`--root`, never passes `--force`, and prunes afterwards. Deletion is permanent, so the
+skill asks the user once between the two commands; the script never prompts. Ignored
+files inside a removed worktree, `.env`-style local-only files included, are deleted
+with it.
+`tests/scripts/test-worktree-sweep.sh` covers each category, the stale threshold, and
+the skip cases.

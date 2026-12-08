@@ -2,8 +2,9 @@
 # Regression tests for .claude/scripts/worktree-sweep.py.
 #
 # The sweep decides what is safe to delete permanently, so these tests pin the two
-# directions that matter: a spent worktree is removed, and everything that could still hold
-# work is kept. `gh` is a PATH shim keyed by commit SHA, so no network is involved.
+# directions that matter: work with no future is removed (merged PR, or stale with
+# nothing unique), and everything that could still hold work is kept. `gh` is a PATH
+# shim keyed by commit SHA, so no network is involved.
 set -euo pipefail
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -61,23 +62,46 @@ if [[ -f "$GH_STATE/$sha.missing" ]]; then
   echo 'gh: No commit found for SHA: '"$sha"' (HTTP 422)' >&2
   exit 1
 fi
+if [[ -f "$GH_STATE/$sha.error" ]]; then
+  echo 'gh: API request failed: bad credentials' >&2
+  exit 1
+fi
 if [[ -f "$GH_STATE/$sha.json" ]]; then cat "$GH_STATE/$sha.json"; else echo '[]'; fi
 EOF
 fake_cli "$SHIM/gh"
 export GH_STATE
 export PATH="$SHIM:$PATH"
 
+# An old fixed timestamp, well past the 14-day staleness threshold, so the tests do not
+# depend on the clock.
+OLD_DATE='@1788220800 +0000'
+OLD_TOUCH=202609010000
+
 REPO="$TMPDIR_TEST/repo"
 WT="$TMPDIR_TEST/worktrees"
 mkdir -p "$REPO" "$WT"
 g -C "$REPO" init -q -b main
 g -C "$REPO" remote add origin https://github.com/acme/widget.git
-g -C "$REPO" commit -q --allow-empty -m base
+# The base commit is old too: a stale default-tip worktree points at it, and a young
+# commit there would defeat that fixture's staleness.
+GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
+  g -C "$REPO" commit -q --allow-empty -m base
+old_sha=$(g -C "$REPO" rev-parse HEAD)
 
 # add_wt <dir name> <branch> -> prints HEAD sha, one commit past base so each is distinct
 add_wt() {
   g -C "$REPO" worktree add -q -b "$2" "$WT/$1" main
   g -C "$WT/$1" commit -q --allow-empty -m "$2"
+  g -C "$WT/$1" rev-parse HEAD
+}
+
+# add_wt_old <dir name> <branch> -> same, but the commit and the directory are old
+# enough to be stale.
+add_wt_old() {
+  g -C "$REPO" worktree add -q -b "$2" "$WT/$1" main
+  GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
+    g -C "$WT/$1" commit -q --allow-empty -m "$2"
+  touch -t "$OLD_TOUCH" "$WT/$1"
   g -C "$WT/$1" rev-parse HEAD
 }
 
@@ -99,7 +123,7 @@ sha=$(add_wt moved br-moved);         printf '%s' "$merged_json" > "$GH_STATE/$s
 mkdir "$WT/not-a-worktree"
 
 # An ignored file (.env) is local-only content: `git status --porcelain` hides it, and
-# `git worktree remove` without --force would delete it.
+# removing the worktree deletes it.
 printf '.env\n' > "$REPO/.git/info/exclude"
 sha=$(add_wt ignored br-ignored);     printf '%s' "$merged_json" > "$GH_STATE/$sha.json"
 echo SECRET=1 > "$WT/ignored/.env"
@@ -110,6 +134,35 @@ g -C "$REPO" worktree add -q -b br-fresh "$WT/fresh" main
 fresh_sha=$(g -C "$WT/fresh" rev-parse HEAD)
 printf '%s' "$merged_json" > "$GH_STATE/$fresh_sha.json"
 g -C "$REPO" update-ref refs/remotes/origin/main "$fresh_sha"
+
+# Stale worktrees: same shapes as above, but old enough that the sweep acts on them.
+sha=$(add_wt_old aged-nopr br-aged-nopr)          # GitHub knows the commit, no PR does
+sha=$(add_wt_old aged-closed br-aged-closed);     printf '%s' "$closed_json" > "$GH_STATE/$sha.json"
+aged_unpushed_sha=$(add_wt_old aged-unpushed br-aged-unpushed); : > "$GH_STATE/$aged_unpushed_sha.missing"
+sha=$(add_wt_old aged-ignored br-aged-ignored);   printf '%s' "$merged_json" > "$GH_STATE/$sha.json"
+echo SECRET=1 > "$WT/aged-ignored/.env"
+touch -t "$OLD_TOUCH" "$WT/aged-ignored"
+sha=$(add_wt_old aged-dirty br-aged-dirty);       printf '%s' "$merged_json" > "$GH_STATE/$sha.json"
+echo wip > "$WT/aged-dirty/scratch.txt"
+touch -t "$OLD_TOUCH" "$WT/aged-dirty"
+sha=$(add_wt_old aged-locked br-aged-locked);     printf '%s' "$merged_json" > "$GH_STATE/$sha.json"
+g -C "$REPO" worktree lock "$WT/aged-locked"
+sha=$(add_wt_old aged-ghfail br-aged-ghfail);     : > "$GH_STATE/$sha.error"
+
+# A stale worktree at the default branch tip. origin/HEAD pins the old base commit, so
+# HEAD is a tip without being this worktree's work.
+g -C "$REPO" update-ref refs/remotes/origin/HEAD "$old_sha"
+g -C "$REPO" worktree add -q -b br-aged-fresh "$WT/aged-fresh" "$old_sha"
+touch -t "$OLD_TOUCH" "$WT/aged-fresh"
+
+# A stale detached worktree whose commit no branch holds: apply must pin it with a
+# nase-salvage branch before removing the directory, or the commit is gone.
+g -C "$REPO" worktree add -q --detach "$WT/aged-detached" main
+GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
+  g -C "$WT/aged-detached" commit -q --allow-empty -m orphan-old
+detached_sha=$(g -C "$WT/aged-detached" rev-parse HEAD)
+: > "$GH_STATE/$detached_sha.missing"
+touch -t "$OLD_TOUCH" "$WT/aged-detached"
 
 OUT="$TMPDIR_TEST/report.json"
 python3 -I "$SCRIPT" scan --root "$WT" --out "$OUT" > "$TMPDIR_TEST/scan.txt"
@@ -122,9 +175,20 @@ assert_jq "commit GitHub never saw is unpushed" "$OUT" '.items[] | select(.name=
 assert_jq "closed unmerged PR is not removable" "$OUT" '.items[] | select(.name=="nopr") | .category=="keep-no-pr"'
 assert_jq "foreign lock is kept" "$OUT" '.items[] | select(.name=="locked") | .category=="keep-locked"'
 assert_jq "plain directory is unreadable, never removable" "$OUT" '.items[] | select(.name=="not-a-worktree") | .category=="keep-unreadable"'
-assert_jq "ignored .env keeps a merged worktree" "$OUT" '.items[] | select(.name=="ignored") | .category=="keep-dirty"'
+assert_jq "ignored .env keeps a young merged worktree" "$OUT" '.items[] | select(.name=="ignored") | .category=="keep-dirty"'
 assert_jq "fresh worktree at the default tip is not removable" "$OUT" '.items[] | select(.name=="fresh") | .category=="keep-no-pr"'
-assert_jq "only the two merged worktrees plus moved are removable" "$OUT" '[.items[] | select(.category=="removable") | .name] | sort == [".quar.nase-cleanup-abc","merged","moved"]'
+assert_jq "stale worktree with no PR is removable" "$OUT" '.items[] | select(.name=="aged-nopr") | .category=="removable"'
+assert_jq "stale closed-unmerged PR is removable" "$OUT" '.items[] | select(.name=="aged-closed") | .category=="removable"'
+assert_jq "stale unpushed commit is salvageable" "$OUT" '.items[] | select(.name=="aged-unpushed") | .category=="salvageable"'
+assert_jq "stale ignored-only dirt is removable" "$OUT" '.items[] | select(.name=="aged-ignored") | .category=="removable"'
+assert_jq "stale tracked change still keeps the worktree" "$OUT" '.items[] | select(.name=="aged-dirty") | .category=="keep-dirty"'
+assert_jq "stale foreign lock still keeps the worktree" "$OUT" '.items[] | select(.name=="aged-locked") | .category=="keep-locked"'
+assert_jq "stale default-tip worktree is removable" "$OUT" '.items[] | select(.name=="aged-fresh") | .category=="removable"'
+assert_jq "stale detached unpushed commit is salvageable" "$OUT" '.items[] | select(.name=="aged-detached") | .category=="salvageable"'
+assert_jq "removable is exactly the seven spent worktrees" "$OUT" \
+  '[.items[] | select(.category=="removable") | .name] | sort == [".quar.nase-cleanup-abc","aged-closed","aged-fresh","aged-ignored","aged-nopr","merged","moved"]'
+assert_jq "salvageable is exactly the two stale unpushed worktrees" "$OUT" \
+  '[.items[] | select(.category=="salvageable") | .name] | sort == ["aged-detached","aged-unpushed"]'
 
 # A session commits into a removable worktree between scan and apply.
 g -C "$WT/moved" commit -q --allow-empty -m late
@@ -133,13 +197,33 @@ python3 -I "$SCRIPT" apply --root "$WT" --report "$OUT" > "$TMPDIR_TEST/apply.tx
 
 assert_absent "apply removes the merged worktree" "$WT/merged"
 assert_absent "apply unlocks and removes the quarantine" "$WT/.quar.nase-cleanup-abc"
+assert_absent "apply removes the stale no-PR worktree" "$WT/aged-nopr"
+assert_absent "apply removes the stale closed-PR worktree" "$WT/aged-closed"
+assert_absent "apply removes the stale ignored-only worktree" "$WT/aged-ignored"
+assert_absent "apply removes the stale default-tip worktree" "$WT/aged-fresh"
+assert_absent "apply removes the stale unpushed worktree" "$WT/aged-unpushed"
+assert_absent "apply removes the stale detached worktree" "$WT/aged-detached"
+salvaged=$(g -C "$REPO" rev-parse nase-salvage/aged-detached 2>/dev/null || echo missing)
+if [[ "$salvaged" == "$detached_sha" ]]; then
+  report 0 "the salvage branch holds the detached commit"
+else
+  report 1 "the salvage branch holds the detached commit" "branch at $salvaged, commit $detached_sha"
+fi
+salvaged_branch=$(g -C "$REPO" rev-parse br-aged-unpushed 2>/dev/null || echo missing)
+if [[ "$salvaged_branch" == "$aged_unpushed_sha" ]]; then
+  report 0 "the unpushed worktree's branch still holds its commit"
+else
+  report 1 "the unpushed worktree's branch still holds its commit" "branch at $salvaged_branch, commit $aged_unpushed_sha"
+fi
 assert_exists "apply keeps a worktree whose HEAD moved after scan" "$WT/moved"
-assert_exists "apply keeps the ignored .env" "$WT/ignored/.env"
+assert_exists "apply keeps the young ignored .env" "$WT/ignored/.env"
 assert_exists "apply keeps the fresh worktree" "$WT/fresh"
 assert_exists "apply keeps the open-PR worktree" "$WT/open"
 assert_exists "apply keeps the dirty worktree and its file" "$WT/dirty/scratch.txt"
+assert_exists "apply keeps the stale dirty worktree" "$WT/aged-dirty"
 assert_exists "apply keeps the unpushed worktree" "$WT/unpushed"
-assert_exists "apply keeps the foreign-locked worktree" "$WT/locked"
+assert_exists "apply keeps the stale foreign-locked worktree" "$WT/aged-locked"
+assert_exists "apply keeps the unreadable worktree" "$WT/aged-ghfail"
 assert_exists "apply keeps the plain directory" "$WT/not-a-worktree"
 
 if grep -q 'SKIP moved - HEAD moved since scan' "$TMPDIR_TEST/apply.txt"; then
@@ -149,7 +233,7 @@ else
 fi
 
 if worktrees=$(g -C "$REPO" worktree list --porcelain) \
-  && grep -q "worktree .*/merged$" <<<"$worktrees"; then
+  && grep -q "worktree .*/merged$" <<<$worktrees; then
   report 1 "git no longer lists the removed worktree"
 else
   report 0 "git no longer lists the removed worktree"
@@ -182,7 +266,8 @@ else
   report 1 "apply refuses a report whose root does not match --root" "exit $rc"
 fi
 
-# The wrap-up predicate reads `removable=0` off the summary, so the key is always present.
+# The skill's predicate reads `actionable 0` off the summary, and the old `removable=0`
+# key stays present for callers that still grep it.
 mkdir -p "$TMPDIR_TEST/empty-root"
 python3 -I "$SCRIPT" scan --root "$TMPDIR_TEST/empty-root" --out "$TMPDIR_TEST/empty.json" > "$TMPDIR_TEST/empty.txt"
 if grep -q 'removable=0' "$TMPDIR_TEST/empty.txt"; then
@@ -190,7 +275,13 @@ if grep -q 'removable=0' "$TMPDIR_TEST/empty.txt"; then
 else
   report 1 "empty root prints removable=0 in the summary" "$(cat "$TMPDIR_TEST/empty.txt")"
 fi
+if grep -q 'actionable 0' "$TMPDIR_TEST/empty.txt"; then
+  report 0 "empty root prints actionable 0 in the summary"
+else
+  report 1 "empty root prints actionable 0 in the summary" "$(cat "$TMPDIR_TEST/empty.txt")"
+fi
 assert_jq "empty root reports removable 0 in the report" "$TMPDIR_TEST/empty.json" '.counts.removable==0'
+assert_jq "empty root reports actionable 0 in the report" "$TMPDIR_TEST/empty.json" '.actionable==0'
 
 # The directory the scan runs from is never removable. Precedence matters here: `open`
 # would otherwise be kept only because its PR is open.
