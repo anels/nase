@@ -15,7 +15,7 @@
 
 ## Inputs
 
-- The KB scope under review: `workspace/kb/general/`, `workspace/kb/projects/**/`, `workspace/kb/cross-project/`, `workspace/kb/ops/`, plus `workspace/tasks/lessons.md` and `workspace/kb/.domain-map.md`.
+- The KB scope under review: `workspace/kb/general/`, `workspace/kb/projects/**/`, `workspace/kb/cross-project/`, `workspace/kb/ops/`, plus `workspace/tasks/lessons.md` and the domain map (index `workspace/kb/.domain-map.md` plus shards in `workspace/kb/.domain-map.d/`).
 - Optional: a subset filter passed in as `$ARGUMENTS` from the caller.
 
 ## Step A - Last-active date per file (three tracks)

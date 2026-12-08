@@ -17,7 +17,7 @@ Otherwise work this ladder to completion - an early hit does not stop it, becaus
 
 1. **Ledger** - `python3 .claude/scripts/confluence-publish.py ledger-lookup --source "{source}" --pages {N} --cloud-id "{cloudId}" --space-key "{KEY}"` (pass both once the cloudId and space are known; a lookup without them matches any target). Per-page `create`/`update`, `orphans`, and the prior month's page family.
 2. **cloudId** - `workspace/config.md` `## Jira → cloudId` (same site), confirmed with `getAccessibleAtlassianResources`.
-3. **KB** - resolve a Confluence-map file through `workspace/kb/.domain-map.md` for a topical parent. Skip silently if the domain map has no such entry; this rung is an optimisation, not a requirement.
+3. **KB** - resolve a Confluence-map file through the domain map (index plus shards) for a topical parent. Skip silently if the domain map has no such entry; this rung is an optimisation, not a requirement.
 4. **CQL by title** - `title ~ "{stem}" AND type = page`. Also pre-empts the title conflict in Step 6.
 5. **CQL by author** - `creator = currentUser() AND type = page ORDER BY lastmodified DESC`, limit 10.
 6. **Spaces** - the fallback list. There is no primary space-listing tool; resolve the operation through `discover` ("list Confluence spaces") and run the name it returns with `executeRead`. Never guess an operation name.

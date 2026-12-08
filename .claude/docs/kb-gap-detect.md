@@ -77,7 +77,7 @@ If the score line is missing, treat the result as `thin coverage` rather than co
 
 For each confirmed gap:
 - Mentions a specific repo → `bash .claude/scripts/kb-domain-resolve.sh {repo}` → `workspace/kb/projects/{repo}.md`
-- Cross-repo / general pattern → pick the closest existing `general/*.md` from `.domain-map.md`; fallback `workspace/kb/general/_inbox.md` (create if missing)
+- Cross-repo / general pattern → pick the closest existing `general/*.md` from the domain map (index plus shards); fallback `workspace/kb/general/_inbox.md` (create if missing)
 - Ops / runbook topic → closest existing `ops/*.md`; fallback `workspace/kb/ops/_inbox.md`
 
 Route it yourself with the three rules above.

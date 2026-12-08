@@ -62,7 +62,7 @@ Every condition holds, or the repair drops to the next class. Target inside `wor
 
 - Broken link whose new target is verified to exist.
 - Domain-map gap, meaning an entry pointing at a missing file. Remove it, or repoint it to a verified path.
-- Orphan file with no domain-map entry. Add the entry; adding is not deleting.
+- Orphan file with no domain-map entry. Add the entry to the owning shard under `.domain-map.d/`; adding is not deleting.
 - Effort frontmatter status outside `Status Vocabulary` whose correct value follows from file location plus live state.
 - Anything `check-effort-pointer-integrity.sh` names, repaired the way it names.
 - Missing or drifted `last-updated:` where the correct date is derivable.

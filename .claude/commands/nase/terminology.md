@@ -90,7 +90,7 @@ for file layout, index shape, conflict check, and retrieve/list rules.
 3a. The term is missing, not merely unindexed - look it up instead of
     telling the user to define it themselves. Search in this order,
     stopping as soon as a source gives a clear, attributable definition:
-    1. Onboarded repo KB (`workspace/kb/`, via `.domain-map.md`) -
+    1. Onboarded repo KB (`workspace/kb/`, via the domain map: index plus shards) -
        delegate to `nase-context-kb-researcher`.
     2. Local repos on disk, via `.local-paths` - grep source, docs, and
        README for the term. Delegate to a **lookup** agent

@@ -47,7 +47,7 @@ Every active KB write, including writes initiated by other skills, keeps the
 initiating skill's workflow but applies the same admission rules before the
 guarded write:
 
-1. Resolve the target through `.domain-map.md` and read the current section. A read
+1. Resolve the target through the domain map (index plus shards, or `kb-domain-resolve.sh`) and read the current section. A read
    that fails because the file is missing is not the same as a target that is absent
    from it; stop and report the missing map rather than routing the write anywhere.
 2. Search for semantic duplicates across `workspace/kb/` with one shared coverage
