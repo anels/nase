@@ -13,7 +13,7 @@ from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from nase_domain_map import strip_comments
+from nase_domain_map import read_domain_map_text, strip_comments
 from nase_git import resolve_root
 from nase_json import read_jsonl_objects
 from nase_script import utf8_stdio
@@ -118,7 +118,7 @@ def load_mapped_files(root: pathlib.Path) -> set[str]:
         return set()
     mapped: set[str] = set()
     pattern = re.compile(r"workspace/kb/[^\s`)]+?\.(?:md|sql)\b")
-    text = strip_comments(path.read_text(encoding="utf-8"))
+    text = strip_comments(read_domain_map_text(path))
     for line in text.splitlines():
         for match in pattern.findall(line):
             normalized = normalize_kb_file(match)

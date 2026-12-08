@@ -167,7 +167,7 @@ def scan_kb(root: pathlib.Path) -> list[dict[str, Any]]:
         return []
     issues: list[dict[str, Any]] = []
     for path in sorted(kb.rglob("*.md")):
-        if path.name == ".domain-map.md":
+        if path.name == ".domain-map.md" or path.parent.name == ".domain-map.d":
             continue
         rel = path.relative_to(root)
         for idx, line in enumerate(

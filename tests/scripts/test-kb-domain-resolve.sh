@@ -144,6 +144,19 @@ out=$(resolve "dup"); rc=$?
 assert_exit "T9: duplicate keys resolve" 0 "$rc"
 assert_contains "T9: the first duplicate row wins" "$out" "workspace/kb/projects/dup-first.md"
 
+# Sharded layout: rows live in .domain-map.d/*.md, the index only lists shards.
+mkdir -p "$FIXTURE/workspace/kb/.domain-map.d"
+cat > "$FIXTURE/workspace/kb/.domain-map.d/ops.md" <<'EOF'
+## Ops
+
+- sharded-ops → workspace/kb/ops/sharded.md
+EOF
+printf '# sharded\n' > "$FIXTURE/workspace/kb/ops/sharded.md"
+
+out=$(resolve "sharded-ops"); rc=$?
+assert_exit "T10: a row in a shard resolves" 0 "$rc"
+assert_contains "T10: shard row resolves to its file" "$out" "workspace/kb/ops/sharded.md"
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 

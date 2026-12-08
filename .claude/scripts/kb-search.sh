@@ -133,7 +133,7 @@ esac
 
 
 KB_FILES_TMP=$(mktemp)
-find "${SEARCH_DIRS[@]}" -name "*.md" -not -name ".domain-map.md" 2>/dev/null | sort > "$KB_FILES_TMP"
+find "${SEARCH_DIRS[@]}" -name "*.md" -not -name ".domain-map.md" -not -path "*/.domain-map.d/*" 2>/dev/null | sort > "$KB_FILES_TMP"
 
 if [ ! -s "$KB_FILES_TMP" ]; then
   echo "No KB files found under: ${SEARCH_DIRS[*]}" >&2

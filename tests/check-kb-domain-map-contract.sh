@@ -272,8 +272,20 @@ else
 fi
 
 # End-to-end: every Projects entry in the live map sits under exactly one group.
+# The live map is an index plus shards; assemble it through the shared reader so
+# this check sees the same rows every other consumer sees.
 MAP=workspace/kb/.domain-map.md
 if [ -f "$MAP" ]; then
+  cat > "$tmpdir/assemble.py" <<'PY'
+import sys
+from pathlib import Path
+
+from nase_domain_map import read_domain_map_text
+
+sys.stdout.write(read_domain_map_text(Path(sys.argv[1])))
+PY
+  assembled="$tmpdir/domain-map-assembled.md"
+  PYTHONPATH=.claude/scripts python3 "$tmpdir/assemble.py" "$MAP" > "$assembled"
   ungrouped=$(awk '
     /^## Projects/ { in_projects = 1; group = ""; next }
     /^## / { in_projects = 0 }
@@ -282,7 +294,7 @@ if [ -f "$MAP" ]; then
     /^- [A-Za-z0-9._-]+ / {
       if (group == "") print $2
     }
-  ' "$MAP")
+  ' "$assembled")
   if [ -z "$ungrouped" ]; then
     pass "every Projects entry in the live map sits under a group heading"
   else
@@ -292,7 +304,7 @@ if [ -f "$MAP" ]; then
   # Report the key and the note's length, not the note: an over-long note is
   # usually pasted findings, and echoing it into CI output reprints whatever it
   # picked up.
-  oversized=$(PYTHONPATH=.claude/scripts python3 - "$MAP" <<'PY'
+  oversized=$(PYTHONPATH=.claude/scripts python3 - "$assembled" <<'PY'
 import sys
 from pathlib import Path
 

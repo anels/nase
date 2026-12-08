@@ -33,6 +33,17 @@ fi
 
 DOMAIN_KEY=$(echo "$INPUT" | tr '[:upper:]' '[:lower:]' | tr '_' '-' | tr ' ' '-')
 
+# The map is an index plus shards under .domain-map.d/ (see nase_domain_map.py).
+# Search index first, then shards in glob order; a missing shard dir (single-file
+# map) leaves just the index, which is the pre-shard layout.
+MAP_FILES=("$DOMAIN_MAP")
+SHARD_DIR="workspace/kb/.domain-map.d"
+if [ -d "$SHARD_DIR" ]; then
+  for shard in "$SHARD_DIR"/*.md; do
+    [ -e "$shard" ] && MAP_FILES+=("$shard")
+  done
+fi
+
 # Match rows like: - platform-monitoring → workspace/kb/projects/platform-monitoring.md
 # Same row shape as ROW_RE in nase_domain_map.py. The key is compared as a literal
 # string (a regex built from the input would let "." or "|" match other rows), rows
@@ -70,7 +81,7 @@ KB_PATH=$(KEY="$DOMAIN_KEY" awk '
     sub(/[ \t[].*$/, "", rest)
     if (k == key) { print rest; exit }
   }
-' "$DOMAIN_MAP" || true)
+' "${MAP_FILES[@]}" || true)
 
 if [ -z "$KB_PATH" ]; then
   echo "ERROR: No KB entry for domain '${DOMAIN_KEY}' in .domain-map.md" >&2

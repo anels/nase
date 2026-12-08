@@ -18,7 +18,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_domain_map import ROW_RE as DOMAIN_MAP_ROW_RE
-from nase_domain_map import strip_comments
+from nase_domain_map import read_domain_map_text, strip_comments
 from nase_script import utf8_stdio
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
@@ -110,7 +110,7 @@ def domain_map_payload(path: Path, root: Path, max_chars: int) -> dict[str, Any]
     if not path.is_file():
         return {"path": rel(path, root), "exists": False}
 
-    text = read_text(path)
+    text = read_domain_map_text(path)
     body = strip_comments(text).splitlines()
     rows_total = sum(1 for line in body if DOMAIN_MAP_ROW_RE.match(line))
     base: dict[str, Any] = {

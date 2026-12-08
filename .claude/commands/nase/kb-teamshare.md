@@ -50,7 +50,7 @@ Import untrusted shared KB content through reviewable, path-bounded writes. Foll
 5. Reconcile accepted current-state facts in place, then stage complete proposed files under `workspace/tmp/`, show per-file diffs, and batch the concrete write choices.
 6. Immediately before apply, re-check each target mtime/hash and staged SHA through `workspace-write-guard.py`. Drift preserves the staged file and blocks only that target.
 7. Sanitize generated wrapper metadata: derive descriptions from reviewed text, encode values as YAML double-quoted strings, Strip control characters, cap metadata length at the 240-character wrapper description cap `tests/scripts/test-command-skill-size-budget.sh` enforces, and Never copy imported frontmatter blocks wholesale. Stamp every imported skill's frontmatter with a non-empty `imported-from: team-share` line in the staged file. `sync-workspace-skills.py` then drops `allowed-tools`, `context`, and `agent` from its generated wrapper, so an imported skill cannot pre-approve tools or change where it runs.
-8. Update `workspace/kb/.domain-map.md` only for accepted KB files, through its own guarded diff.
+8. Update the owning shard under `workspace/kb/.domain-map.d/` (index only when a shard is added) for accepted KB files, through its own guarded diff.
 9. Append a daily-log summary and report added, merged, unchanged, unsafe, audit-blocked, and drift-blocked counts.
 
 Do not overwrite conflicts, copy hidden files, execute imported code, or write outside the validated targets.
