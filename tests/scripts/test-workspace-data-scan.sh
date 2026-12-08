@@ -191,6 +191,21 @@ assert rows_shed["rows_included"] == 40 - len(rows_shed["rows_dropped"]), rows_s
 for key in rows_shed["rows_dropped"]:
     assert key not in rows_shed["content"], key
 assert "not unmapped" in rows_shed["warning"], rows_shed["warning"]
+
+# Sharded layout: the index lists shards, rows live in them, payload assembles both.
+shard_root = root / "sharded"
+kb = shard_root / "workspace/kb"
+(kb / ".domain-map.d").mkdir(parents=True)
+(kb / ".domain-map.md").write_text("# Domain Map\nShard: .domain-map.d/ops.md\n")
+(kb / ".domain-map.d/ops.md").write_text(
+    "## Ops\n"
+    "- a \u2192 workspace/kb/ops/a.md [last-updated:2026-06-05]\n"
+    "- b \u2192 workspace/kb/ops/b.md [last-updated:2026-06-05]\n"
+)
+sharded = mod.domain_map_payload(kb / ".domain-map.md", shard_root, 10_000_000)
+assert sharded["rows_total"] == 2, sharded
+assert sharded["rows_included"] == 2, sharded
+assert "workspace/kb/ops/b.md" in sharded["content"], sharded["content"]
 PYMAP
 
 rm -rf "$map_fixture"

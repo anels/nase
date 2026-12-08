@@ -23,7 +23,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
 
 1. Identify the domain from $ARGUMENTS or recent context:
 
-   Follow `.claude/docs/repo-resolution.md` Part 2 (KB File Loading): derive the domain key from the repo or topic name, read `workspace/kb/.domain-map.md`, and locate the target KB file.
+   Follow `.claude/docs/repo-resolution.md` Part 2 (KB File Loading): derive the domain key from the repo or topic name, resolve it with `kb-domain-resolve.sh`, and locate the target KB file. Read the map only when resolving manually: the index shard list, then the one owning shard under `workspace/kb/.domain-map.d/`.
 
    **Fallback (if Part 2 finds no match):** Infer the best category:
    - Deployment/ops runbooks → `workspace/kb/ops/{deployment-type}.md`
@@ -114,7 +114,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    1. Create the new file(s) with a header referencing the parent domain
    2. Move the relevant sections; keep a short index with `See also:` links in each file
    3. If using a subfolder: rename the original to `{name}/index.md` or keep it as a routing stub
-   4. Update `workspace/kb/.domain-map.md` with the new file paths - use the format `- {domain-key} -> {relative-path}` matching existing entries, under the same category section
+   4. Update the owning shard under `workspace/kb/.domain-map.d/` with the new file paths - use the format `- {domain-key} -> {relative-path}` matching existing entries, under the same category section; touch the `.domain-map.md` index only when a shard is added
    5. Update any existing `See also:` references in other KB files that pointed to the original
 
 7. **Internal links - wire up cross-references:**
@@ -129,14 +129,14 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - A project KB noting a Spark streaming pattern that's detailed in `general/spark-scala.md`
    - A deployment note in one project KB referencing a shared ops pattern
 
-8. **Domain-map sync** - prepare a separate guarded proposal for `workspace/kb/.domain-map.md`, the file-level metadata authority:
+8. **Domain-map sync** - prepare a separate guarded proposal for the owning shard under `workspace/kb/.domain-map.d/` (plus the `.domain-map.md` index only when the shard list changes), the file-level metadata authority:
 
    - Update `last-updated` only when durable content in the target file changes.
    - Add or change the mapping only when a file is created, split, or moved.
    - Do not add frontmatter solely for KB metadata. Preserve existing frontmatter unless the target file already defines its own local metadata contract.
    - Do not write read/access timestamps into `.domain-map.md`; usage telemetry owns access history.
 
-9. Stage every complete changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path. Apply KB content files first and `.domain-map.md` last, so metadata never claims a content change that did not land. Then confirm what was added, where, whether the file was split, and what links were added.
+9. Stage every complete changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path. Apply KB content files first and the map shard last, so metadata never claims a content change that did not land. Then confirm what was added, where, whether the file was split, and what links were added.
 
 ## Error Handling
 

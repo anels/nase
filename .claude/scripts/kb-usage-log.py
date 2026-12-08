@@ -140,7 +140,9 @@ def normalize_kb_file(root: pathlib.Path, file_path: str) -> str | None:
         return None
 
     rel_posix = rel.as_posix()
-    if rel_posix == "workspace/kb/.domain-map.md":
+    if rel_posix == "workspace/kb/.domain-map.md" or rel_posix.startswith(
+        "workspace/kb/.domain-map.d/"
+    ):
         return None
     if pathlib.PurePosixPath(rel_posix).suffix.lower() not in KB_EXTENSIONS:
         return None

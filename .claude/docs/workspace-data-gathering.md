@@ -19,7 +19,7 @@ python3 .claude/scripts/workspace-data-scan.py "$START_DATE" "$END_DATE" --scope
 ```
 
 The path is `workspace/tmp/workspace-data-scan.out`. Pass that literal path in any subagent prompt, and read it before reading raw workspace files. Each run overwrites it. It contains:
-1. Compact `workspace/tasks/todo.md` plus broad workspace state (`workspace/context.md`, `workspace/kb/.domain-map.md`) only for `SCOPE="range"`.
+1. Compact `workspace/tasks/todo.md` plus broad workspace state (`workspace/context.md`, the assembled domain map from `workspace/kb/.domain-map.md` and its `.domain-map.d/` shards) only for `SCOPE="range"`.
 2. Only `workspace/tasks/lessons.md` sections dated within the requested range.
 3. One activity payload per day, preferring `workspace/journals/YYYY-MM-DD.md` over `workspace/logs/YYYY-MM-DD.md`.
 4. `path`, `chars`, and `truncated` metadata for every source that may need follow-up reading.

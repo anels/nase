@@ -42,7 +42,7 @@ Compacting is the last of five context moves, not the first reach. At a phase bo
 - A hook line prefixed with its own name (`[session-start]`, `[prose-lint-guard]`) is meant for the user: surface it. If hook output contains `[style-edit-detect]`, follow `.claude/docs/style-delta-capture.md`.
 
 ### Repo & KB Workflow
-- Before repo work, run `/nase:onboard <path-or-url>`, then read the repo KB via `workspace/kb/.domain-map.md`. Load only relevant KB files.
+- Before repo work, run `/nase:onboard <path-or-url>`, then resolve the repo KB via `workspace/kb/.domain-map.md` (index plus shards in `.domain-map.d/`; load only the owning shard). Load only relevant KB files.
 - KB writes follow `.claude/docs/kb-write-routing.md → Shared admission contract` and `.claude/docs/kb-template.md → Writing Conventions`; silence is acceptable. After repo work, record only verified durable discoveries in KB.
 - Update a target repo's `CLAUDE.md` only when documentation is in scope or after the user approves the proposed diff.
 

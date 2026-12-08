@@ -45,7 +45,7 @@ Use the script for deterministic resolution:
 KB_FILE=$(bash .claude/scripts/kb-domain-resolve.sh "<repo-name-or-domain>")
 ```
 
-The script normalises the name to a domain key (lowercase, hyphens), looks up `workspace/kb/.domain-map.md`, and returns the file path.
+The script normalises the name to a domain key (lowercase, hyphens), looks it up in the domain map (index `workspace/kb/.domain-map.md` plus shards in `workspace/kb/.domain-map.d/`), and returns the file path.
 - Exit 0 + path on stdout: do not read a large KB file whole. Run `python3 .claude/scripts/kb-section.py outline "$KB_FILE" --depth 2`, which prints each heading with its line range and token estimate, then its `get` subcommand for only the sections the task needs. A file under 300 lines may be read whole. Use KB claims as durable context and navigation. Verify actionable commands, IDs, owners, configuration, and current behavior against the repo or external source of truth before mutation.
 - Exit 1 + error on stderr: script not found OR domain not in map → warn and proceed without KB context.
 
@@ -60,8 +60,14 @@ constraint was found; it does not prove the path has no operational constraint.
 
 If the script is unavailable, fall back to manual lookup:
 1. Derive domain key: lowercase, hyphen-separated (e.g. `MyRepo` → `my-repo`).
-2. Grep `.domain-map.md` for `- {domain} →`. Extract path (stop before any parenthetical description).
+2. Grep the index and shards (`.domain-map.md` + `.domain-map.d/*.md`) for `- {domain} →`. Extract path (stop before any parenthetical description).
 3. If not found: warn "No KB file for `{domain}`. Consider running `/nase:onboard {repo-path}` first."
+
+### Map layout
+
+The map is an index plus shards. `.domain-map.md` carries the format rules and one `Shard: <path>` line per shard; the rows live in `.domain-map.d/*.md`, one shard per top-level section (`## Projects` groups get one shard each, plus Cross-Project, General, and Ops). Scripts assemble index + shards through `nase_domain_map.py -> read_domain_map_text`; nothing else may open the index alone and call it the whole map.
+
+Load only what the task needs. Resolution goes through the script above. A manual lookup reads the index shard list and then the one owning shard, never the assembled map whole. Writers stage the owning shard file; the index changes only when a shard is added or renamed.
 
 ### Retired entries
 
