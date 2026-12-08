@@ -3,30 +3,41 @@
 
 `worktree-cleanup.py` quarantines one worktree per run and never deletes, so the root
 fills with locked `.{name}.nase-cleanup-{id}` directories and with live worktrees whose
-PRs merged long ago. Left alone it reached 68G. This script is the second half of that
-lifecycle: it decides which of those directories hold nothing that is not already on
-GitHub, and removes only those.
+PRs merged long ago. This script removes what holds no work worth keeping:
 
-`scan` is read-only. It classifies every directory under the root:
+- clean, and GitHub ties its HEAD commit to a merged PR, or
+- stale (HEAD commit and directory mtime both older than --max-age-days) and holding
+  nothing unique: no PR holds the commit, a closed PR holds it unmerged, HEAD sits at
+  the default branch tip, or only ignored files dirty it.
+- unpushed but stale: `apply` pins the commit with a local `nase-salvage/<name>` branch
+  when no other local ref contains it, then removes the directory.
 
-- `removable`       - clean, and the HEAD commit is part of a merged PR.
+Work held by an open PR, tracked or untracked changes, a foreign lock, the current
+session, or an unreadable answer is always kept. `scan` is read-only and classifies
+every directory under the root:
+
+- `removable`       - nothing unique is left, see above.
+- `salvageable`     - stale and unpushed; the commit is pinned before removal.
 - `keep-open-pr`    - HEAD belongs to an open PR, so address-comments may still need it.
-- `keep-dirty`      - uncommitted, untracked, ignored, submodule, or in-progress git state.
-- `keep-unpushed`   - GitHub does not have the HEAD commit, so removal would lose it.
-- `keep-no-pr`      - GitHub has the commit but no merged or open PR contains it, or HEAD sits
-                      at the default branch tip (a fresh worktree, not spent work).
+- `keep-dirty`      - tracked, untracked, index-flag, submodule, or in-progress git
+                      state, or ignored-only dirt that is not stale yet.
+- `keep-unpushed`   - GitHub does not have the HEAD commit and the worktree is not
+                      stale, so removal could lose young work.
+- `keep-no-pr`      - GitHub has the commit but no merged or open PR contains it, or
+                      HEAD sits at the default branch tip, and the worktree is not
+                      stale.
 - `keep-locked`     - locked by something other than this workflow's own quarantine.
 - `keep-in-use`     - the current directory is inside it.
-- `keep-unreadable` - git or GitHub could not answer; unknown is never removable.
+- `keep-unreadable` - git or GitHub could not answer; unknown is never actionable.
 
 Merged-PR evidence comes from `commits/{sha}/pulls`, not from branch names. A squash
 merge deletes the remote branch, so "branch gone" and "work lost" look identical to a
 ref check. The commit-to-PR association tells them apart.
 
-`apply` takes a `scan` report and removes only its `removable` items, after
-re-checking each one, because the minutes between scan and apply are long enough for a
-session to commit into a worktree. It also refuses a report whose root does not match its
-own `--root`, so a tampered report cannot widen the area it is allowed to delete in. It
+`apply` takes a `scan` report and removes only its actionable items, after re-checking
+each one, because the minutes between scan and apply are long enough for a session to
+commit into a worktree. It also refuses a report whose root does not match its own
+`--root`, so a tampered report cannot widen the area it is allowed to delete in. It
 never passes `--force`. The human gate lives in the calling skill, since deletion is
 permanent.
 """
@@ -39,7 +50,7 @@ import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -57,10 +68,12 @@ SLUG_RE = re.compile(r"github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?$")
 WORKERS = 8
 REMOVE_TIMEOUT_SECONDS = 1800
 LISTED_SKIPS = 20
-# Always reported, so the calling skill can test `removable=0` instead of inferring a
+DEFAULT_MAX_AGE_DAYS = 14
+# Always reported, so the calling skill can test `actionable 0` instead of inferring a
 # zero from a missing key.
 CATEGORIES = (
     "removable",
+    "salvageable",
     "keep-open-pr",
     "keep-dirty",
     "keep-unpushed",
@@ -69,6 +82,7 @@ CATEGORIES = (
     "keep-in-use",
     "keep-unreadable",
 )
+ACTIONABLE = ("removable", "salvageable")
 
 cleanup = load_script("worktree_cleanup", SCRIPT_DIR / "worktree-cleanup.py")
 
@@ -137,10 +151,37 @@ def default_tips(repo: Path) -> set[str]:
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
-def dirty_reason(worktree: Path) -> str | None:
-    """Shared with worktree-cleanup: tracked, untracked, ignored, submodule, index flags."""
+def dirt_kind(worktree: Path) -> tuple[str, int]:
+    """Return ("clean" | "ignored-only" | "dirty", item count).
+
+    Ignored files are reproducible junk or local config, so only they can be swept;
+    tracked, untracked, index-flag, and submodule state is work and keeps the worktree.
+    """
     items = cleanup.index_flag_items(worktree) + cleanup.dirty_items(worktree)
-    return f"{len(items)} changed paths" if items else None
+    if not items:
+        return "clean", 0
+    if any(not item.startswith("!! ") for item in items):
+        return "dirty", sum(1 for item in items if not item.startswith("!! "))
+    return "ignored-only", len(items)
+
+
+def staleness(worktree: Path, head: str, max_age_days: int) -> str | None:
+    """Reason string when both the HEAD commit and the directory are older than the
+    threshold. The directory mtime guards a worktree someone still uses at an old
+    commit; the commit age guards a worktree whose build junk keeps the mtime fresh."""
+    try:
+        stamp = git(worktree, "log", "-1", "--format=%cI", head)
+        if stamp.returncode != 0:
+            return None
+        commit_at = datetime.fromisoformat(stamp.stdout.strip())
+        dir_at = datetime.fromtimestamp(worktree.stat().st_mtime, tz=timezone.utc)
+    except (RuntimeError, OSError, ValueError):
+        return None
+    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    if commit_at >= cutoff or dir_at >= cutoff:
+        return None
+    idle = (datetime.now(timezone.utc) - max(commit_at, dir_at)).days
+    return f"stale, idle {max(idle, 0)}+ days"
 
 
 def pr_evidence(slug: str, head: str) -> tuple[str, str, int | None]:
@@ -167,7 +208,7 @@ def pr_evidence(slug: str, head: str) -> tuple[str, str, int | None]:
     return "keep-no-pr", "no merged or open PR contains the commit", None
 
 
-def classify(worktree: Path) -> dict[str, Any]:
+def classify(worktree: Path, max_age_days: int) -> dict[str, Any]:
     item: dict[str, Any] = {"name": worktree.name, "path": str(worktree)}
 
     def done(category: str, reason: str, **extra: Any) -> dict[str, Any]:
@@ -185,7 +226,7 @@ def classify(worktree: Path) -> dict[str, Any]:
     if (admin / "locked").exists() and not is_quarantine(worktree.name):
         return done("keep-locked", "locked outside this workflow")
     try:
-        dirty = dirty_reason(worktree)
+        kind, dirt_count = dirt_kind(worktree)
         head = git(worktree, "rev-parse", "HEAD")
         origin = git(repo, "remote", "get-url", "origin")
         tips = default_tips(repo)
@@ -194,47 +235,84 @@ def classify(worktree: Path) -> dict[str, Any]:
     if head.returncode != 0 or origin.returncode != 0:
         return done("keep-unreadable", "git could not read the worktree")
     item["head"] = head.stdout.strip()
-    if dirty:
-        return done("keep-dirty", dirty)
     if any((admin / marker).exists() for marker in cleanup.IN_PROGRESS):
         return done("keep-dirty", "git operation in progress")
     match = SLUG_RE.search(origin.stdout.strip())
     if not match:
         return done("keep-unreadable", "origin is not a GitHub remote")
+    stale = staleness(worktree, item["head"], max_age_days)
+    if kind == "dirty":
+        return done("keep-dirty", f"{dirt_count} changed paths")
+    if kind == "ignored-only":
+        if stale:
+            return done("removable", f"only {dirt_count} ignored files; {stale}")
+        return done("keep-dirty", f"{dirt_count} ignored files, not stale yet")
     if item["head"] in tips:
+        if stale:
+            return done("removable", f"default branch tip; {stale}")
         return done(
             "keep-no-pr",
             "HEAD is the default branch tip, so the merged PR is not this worktree's work",
         )
     category, reason, number = pr_evidence("/".join(match.groups()), item["head"])
-    return done(category, reason, pr=number)
+    if category in ("removable", "keep-open-pr") or not stale:
+        return done(category, reason, pr=number)
+    if category == "keep-unpushed":
+        return done("salvageable", f"{reason}; {stale}")
+    return done("removable", f"{reason}; {stale}", pr=number)
 
 
 def scan(args: argparse.Namespace) -> int:
     root = Path(args.root)
     dirs = sorted(p for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        items = list(pool.map(classify, dirs))
+        items = list(pool.map(lambda d: classify(d, args.max_age_days), dirs))
     counts: dict[str, int] = dict.fromkeys(CATEGORIES, 0)
     for item in items:
         category = str(item["category"])
         counts[category] = counts.get(category, 0) + 1
-        if category == "removable":
+        if category in ACTIONABLE:
             item["size_kb"] = size_kb(Path(str(item["path"])))
     freed_mb = sum(int(i.get("size_kb", 0)) for i in items) // 1024
+    actionable = sum(counts[k] for k in ACTIONABLE)
     report = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "root": str(root),
+        "max_age_days": args.max_age_days,
         "counts": counts,
-        "removable_mb": freed_mb,
+        "actionable": actionable,
+        "actionable_mb": freed_mb,
         "items": items,
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=1) + "\n")
     summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
-    print(f"worktree-sweep scan: {summary}; removable {freed_mb} MB; report {out}")
+    print(
+        f"worktree-sweep scan: {summary}; actionable {actionable} "
+        f"({freed_mb} MB); report {out}"
+    )
     return 0
+
+
+def salvage_ref_name(name: str) -> str:
+    slug = re.sub(r"[^A-Za-z0-9._/]+", "-", name.lstrip(".")).strip("-.")
+    return f"nase-salvage/{slug}"
+
+
+def salvage_commit(repo: Path, head: str, name: str) -> str | None:
+    """Pin `head` with a local branch when no ref contains it, so removing the
+    worktree directory cannot lose the commit. Returns a skip reason, or None."""
+    refs = git(repo, "for-each-ref", "--contains", head, "--format=%(refname)")
+    if refs.returncode != 0:
+        return "could not list refs containing HEAD"
+    if refs.stdout.strip():
+        return None
+    branch = salvage_ref_name(name)
+    created = git(repo, "branch", branch, head)
+    if created.returncode != 0:
+        return f"could not create {branch}: {created.stderr.strip()[:120]}"
+    return None
 
 
 def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
@@ -255,11 +333,11 @@ def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
     if repo is None or admin is None:
         return False, "not a linked worktree", 0, ""
     try:
-        dirty = dirty_reason(path)
+        kind, _count = dirt_kind(path)
         head = git(path, "rev-parse", "HEAD")
     except (RuntimeError, cleanup.GitError) as exc:
         return False, str(exc), 0, ""
-    if dirty:
+    if kind == "dirty":
         return False, "changed since scan", 0, ""
     if head.returncode != 0:
         return False, "git could not read the worktree", 0, ""
@@ -270,6 +348,10 @@ def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
     locked = (admin / "locked").exists()
     if locked and not is_quarantine(path.name):
         return False, "locked outside this workflow", 0, ""
+    if str(item.get("category")) == "salvageable":
+        why = salvage_commit(repo, head.stdout.strip(), path.name)
+        if why:
+            return False, why, 0, ""
     try:
         freed = int(item.get("size_kb", 0))
     except (TypeError, ValueError):
@@ -298,7 +380,7 @@ def apply(args: argparse.Namespace) -> int:
     try:
         report = json.loads(Path(args.report).read_text())
         report_root = Path(str(report["root"])).resolve()
-        items = [i for i in report["items"] if i.get("category") == "removable"]
+        items = [i for i in report["items"] if i.get("category") in ACTIONABLE]
     except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
         print(f"worktree-sweep: unreadable report: {exc}", file=sys.stderr)
         return 2
@@ -347,8 +429,14 @@ def parser() -> argparse.ArgumentParser:
     scan_p = sub.add_parser("scan", help="classify worktrees, read-only")
     scan_p.add_argument("--root", default=str(DEFAULT_ROOT))
     scan_p.add_argument("--out", required=True, help="where to write the JSON report")
+    scan_p.add_argument(
+        "--max-age-days",
+        type=int,
+        default=DEFAULT_MAX_AGE_DAYS,
+        help="both commit and directory must be older than this to be stale",
+    )
     scan_p.set_defaults(func=scan)
-    apply_p = sub.add_parser("apply", help="remove the report's removable items")
+    apply_p = sub.add_parser("apply", help="remove the report's actionable items")
     apply_p.add_argument("--root", default=str(DEFAULT_ROOT))
     apply_p.add_argument("--report", required=True)
     apply_p.set_defaults(func=apply)
