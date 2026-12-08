@@ -8,9 +8,9 @@ def clip($x; $n):
 def scrub:
   (if . == null then "" else tostring end)
   | gsub("-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)"; "[REDACTED_PRIVATE_KEY]")
-  | gsub("(?i)(?<pre>authorization[\"']?[[:space:]]*[:=][[:space:]]*)(?:bearer|basic|token|digest|negotiate)[[:space:]]+[^[:space:]\"',;]+"; "\(.pre)[REDACTED]")
-  | gsub("(?i)(?<pre>\\bbearer[[:space:]]+)[A-Za-z0-9._~+/=-]{8,}"; "\(.pre)[REDACTED]")
-  | gsub("(?i)(?<pre>(?:[A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[-_]?key|account[-_]?key|access[-_]?key|private[-_]?key|credentials?)|(?<![A-Za-z0-9])(?:pat|pwd|sig|sas))[\"']?[[:space:]]*[:=][[:space:]]*)(?:\"[^\"]*\"|'[^']*'|[^[:space:]\"',;&}]+)"; "\(.pre)[REDACTED_SECRET]")
+  | gsub("(?i)(?<pre>authorization[\"']?[[:space:]]*[:=][[:space:]]*[\"']?)(?:bearer|basic|token|digest|negotiate)[[:space:]]+(?:(?:(?:\"[^\"]*\"|'[^']*'))|[^[:space:]\"',;]+)+"; "\(.pre)[REDACTED]")
+  | gsub("(?i)(?<pre>\\bbearer[[:space:]]+)(?=[A-Za-z0-9._~+/=\"']{8})(?:(?:(?:\"[^\"]*\"|'[^']*'))|[A-Za-z0-9._~+/=-]+)+"; "\(.pre)[REDACTED]")
+  | gsub("(?i)(?<pre>(?:[A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[-_]?key|account[-_]?key|access[-_]?key|private[-_]?key|credentials?)|(?<![A-Za-z0-9])(?:pat|pwd|sig|sas))[\"']?[[:space:]]*[:=][[:space:]]*)(?:(?:\"[^\"]*\"|'[^']*')|[^[:space:]\"',;&}])+"; "\(.pre)[REDACTED_SECRET]")
   | gsub("github_pat_[A-Za-z0-9_]{20,}"; "[REDACTED_GITHUB_TOKEN]")
   | gsub("gh[pousr]_[A-Za-z0-9_]{20,}"; "[REDACTED_GITHUB_TOKEN]")
   | gsub("xox[abposr]-[A-Za-z0-9-]{10,}"; "[REDACTED_SLACK_TOKEN]")
