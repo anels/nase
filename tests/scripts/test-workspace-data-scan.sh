@@ -196,11 +196,12 @@ assert "not unmapped" in rows_shed["warning"], rows_shed["warning"]
 shard_root = root / "sharded"
 kb = shard_root / "workspace/kb"
 (kb / ".domain-map.d").mkdir(parents=True)
-(kb / ".domain-map.md").write_text("# Domain Map\nShard: .domain-map.d/ops.md\n")
+(kb / ".domain-map.md").write_text("# Domain Map\nShard: .domain-map.d/ops.md\n", encoding="utf-8")
 (kb / ".domain-map.d/ops.md").write_text(
     "## Ops\n"
     "- a \u2192 workspace/kb/ops/a.md [last-updated:2026-06-05]\n"
-    "- b \u2192 workspace/kb/ops/b.md [last-updated:2026-06-05]\n"
+    "- b \u2192 workspace/kb/ops/b.md [last-updated:2026-06-05]\n",
+    encoding="utf-8",
 )
 sharded = mod.domain_map_payload(kb / ".domain-map.md", shard_root, 10_000_000)
 assert sharded["rows_total"] == 2, sharded
