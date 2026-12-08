@@ -9,7 +9,7 @@ effort: medium
 Audit the KB and the workspace mechanisms that keep it trustworthy, apply the repairs whose correct value is already decided, and gate the rest. Follow `.claude/docs/skill-contract.md` and `.claude/docs/workspace-write-guard.md`.
 Content rules: kb-lifecycle-layers.md. This file owns scope, scanning, repair authority, and the report.
 
-**Gap mode.** `--gaps [--days N] [--since D] [--until D] [--min-recurrence N] [--repo NAME] [--auto] [--verbose]` finds *missing* KB topics instead of stale ones. It runs only when the user explicitly asks for it, never from model routing or another command. Follow `.claude/docs/kb-gap-detect.md` and skip every section below.
+**Gap mode.** `--gaps [--days N] [--since D] [--until D] [--min-recurrence N] [--repo NAME] [--auto] [--verbose]` finds *missing* KB topics instead of stale ones. It runs only when the user explicitly asks, never from model routing or another command. Follow `.claude/docs/kb-gap-detect.md` and skip every section below.
 
 ## Scope and mode
 
@@ -23,7 +23,7 @@ Content rules: kb-lifecycle-layers.md. This file owns scope, scanning, repair au
    | `--report-only` | Zero writes. Report only. |
    | `--repair` | Adds one late approval checkpoint that also covers judgment-bearing rewrites. |
 
-   Mode MUST NOT narrow discovery. A narrower mode changes what gets written, never what gets looked at.
+   Mode MUST NOT narrow discovery. A narrower mode changes what gets written, never what gets read.
 3. `workspace/` is git-ignored, so the undo path is the backup, not git. Read the newest good backup before the first write and record its name and timestamp in the report frontmatter and chat summary. A backup older than a deletion target's mtime does not cover that target, so that deletion drops to judgment-bearing. The `workspace/tmp/` prune is exempt because no backup ever covers it (see `## Repair classes`). The degrade is per target: a stale backup demotes only the deletions it fails to cover, while **no** backup degrades the whole run to `--report-only`. Say which happened.
 4. For broad reviews, dispatch read-only `nase-context-kb-researcher` slices for disjoint KB domains. The main thread owns KB edits and report writes, security triage, state reconciliation, and every mutation.
 5. When the reviewed root must remain untouched, store machine-readable before and after SHA-256 manifests outside that root and require them to match.
@@ -62,7 +62,7 @@ Every condition holds, or the repair drops to the next class. Target inside `wor
 
 - Broken link whose new target is verified to exist.
 - Domain-map gap, meaning an entry pointing at a missing file. Remove it, or repoint it to a verified path.
-- Orphan file with no domain-map entry. Add the entry to the owning shard under `.domain-map.d/`; adding is not deleting.
+- Orphan with no domain-map entry. Add it to its `.domain-map.d/` shard; adding is not deleting.
 - Effort frontmatter status outside `Status Vocabulary` whose correct value follows from file location plus live state.
 - Anything `check-effort-pointer-integrity.sh` names, repaired the way it names.
 - Missing or drifted `last-updated:` where the correct date is derivable.
@@ -72,7 +72,7 @@ Every condition holds, or the repair drops to the next class. Target inside `wor
 - Accretion blocks per `.claude/docs/kb-staleness.md → Step D2`.
 - Stale `workspace/tmp/` entries, pruned by `python3 .claude/scripts/tmp-prune.py --apply --manifest workspace/tmp/tmp-prune-{YYYY-MM-DD}.tsv` as the last write of the run. The script's docstring owns which entries it deletes. Under `--report-only`, run `python3 .claude/scripts/tmp-prune.py --json` with no `--manifest` and report `targets`. Skip it under `--kb-only`, when a narrowed `[workspace/path]` excludes `workspace/tmp/`, and when the reviewed root must stay untouched.
 
-Deletion is in this class because the backup is the undo path. **Every deleted path MUST be listed individually in the report and the chat summary, with its line count and its restore route.** An aggregate count is not a disclosure. The one exception is the `workspace/tmp/` prune. Backups exclude `workspace/tmp/`, so it has no undo path; it is decided only because the script deletes nothing that is recent or referenced. Its manifest lists every deleted path with its size, so the report links it with the count and bytes, and chat gives the count and manifest path.
+Deletion is in this class because the backup is the undo path. **Every deleted path MUST be listed individually in the report and the chat summary, with its line count and its restore route.** An aggregate count is not a disclosure. The exception is the `workspace/tmp/` prune. Backups exclude `workspace/tmp/`, so it has no undo path; it is decided only because the script deletes nothing that is recent or referenced. Its manifest lists every deleted path with its size, so the report links it with the count and bytes, and chat gives the count and manifest path.
 
 ### Judgment-bearing - one late checkpoint
 
