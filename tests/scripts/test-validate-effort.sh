@@ -244,6 +244,22 @@ out=$(run_one done/active-status.md)
 assert_exit "active status under done/ fails" 1 "$?"
 assert_contains "misplaced active status is named" "$out" "misplaced-status"
 
+# --- size and history ---------------------------------------------------------
+
+write_doc big.md "---
+status: planned
+---
+## Lifecycle
+$(head -c 61000 /dev/zero | tr '\0' x)"
+out=$(run_one big.md)
+assert_exit "oversized active doc only warns" 0 "$?"
+assert_contains "oversized active doc is named" "$out" "oversized-effort"
+
+mkdir -p "$EFFORTS/history"
+write_doc history/old-sections.md 'old sections without frontmatter'
+out=$(run_dir)
+assert_not_contains "directory walk skips history/" "$out" "history/old-sections.md"
+
 # --- default path -------------------------------------------------------------
 
 DEFAULT_ROOT=$(mktemp -d)
