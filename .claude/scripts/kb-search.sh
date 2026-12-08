@@ -43,7 +43,7 @@ log_kb_search_result() {
   python3 "$SCRIPT_DIR/kb-usage-log.py" "${args[@]}" >/dev/null 2>&1 || true
 }
 
-# ── parse args ────────────────────────────────────────────────────────────────
+
 QUERY_TERMS=()
 DOMAIN_FILTER=""
 TAG_FILTER=""
@@ -131,7 +131,7 @@ case "$DOMAIN_FILTER" in
     exit 1 ;;
 esac
 
-# Collect all KB .md files (exclude .domain-map.md) into a temp list
+
 KB_FILES_TMP=$(mktemp)
 find "${SEARCH_DIRS[@]}" -name "*.md" -not -name ".domain-map.md" 2>/dev/null | sort > "$KB_FILES_TMP"
 
@@ -379,7 +379,7 @@ extract_scored_blocks() {
   ' "$file"
 }
 
-# ── run search ────────────────────────────────────────────────────────────────
+
 TMPDIR_SEARCH=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_SEARCH"; rm -f "$KB_FILES_TMP"' EXIT
 
@@ -460,7 +460,7 @@ fi
 MULTI_MENTIONS=0
 [ "$MENTIONS_AS_QUERY" -eq 1 ] && [ "${#MENTIONS_PATHS[@]}" -gt 1 ] && MULTI_MENTIONS=1
 if [ ! -s "$RESULTS_FILE" ] && [ "$MULTI_MENTIONS" -eq 0 ]; then
-  # Split on space, hyphen, underscore
+
   IFS=' -_' read -ra RAW_PARTS <<< "$QUERY"
   # Words under three characters ("ai", "of", "to") match everywhere and carry no
   # signal. Drop them unless that would leave fewer than two words to search.
@@ -490,7 +490,7 @@ if [ ! -s "$RESULTS_FILE" ]; then
   exit 2
 fi
 
-# ── sort and print, per rendered section ──────────────────────────────────────
+
 FILTER_LABEL=""
 [ -n "$DOMAIN_FILTER" ] && FILTER_LABEL+=" in:$DOMAIN_FILTER"
 [ -n "$TAG_FILTER" ]    && FILTER_LABEL+=" tag:$TAG_FILTER"

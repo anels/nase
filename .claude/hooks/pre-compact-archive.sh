@@ -24,7 +24,7 @@ cd "$NASE_ROOT" || exit 0
 
 PYTHON=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
 
-# --- Lessons rotation -------------------------------------------------------
+
 LESSONS="$NASE_ROOT/workspace/tasks/lessons.md"
 LESSONS_JOURNAL="$NASE_ROOT/.nase-locks/workspace-archive-lessons.json"
 RUN_LESSONS_ARCHIVE=0
@@ -46,7 +46,7 @@ if [ "$RUN_LESSONS_ARCHIVE" -eq 1 ]; then
   fi
 fi
 
-# --- Efforts rotation -------------------------------------------------------
+
 EFFORTS_DONE="$NASE_ROOT/workspace/efforts/done"
 if [ -d "$EFFORTS_DONE" ] && [ -n "$PYTHON" ]; then
   # Year of the file's mtime, so a December file archived in January keeps its own year.

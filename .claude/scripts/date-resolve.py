@@ -82,7 +82,6 @@ def resolve(
     today = local_today()
     s = spec.strip().lower()
 
-    # Explicit range: YYYY-MM-DD to YYYY-MM-DD
     if " to " in s:
         parts = s.split(" to ", 1)
         try:
@@ -96,7 +95,6 @@ def resolve(
             )
         return start, end
 
-    # Numeric days
     days_text = ""
     if s.isdigit():
         days_text = s
@@ -113,29 +111,24 @@ def resolve(
                 pass
         return fallback_or_error(today, f"invalid day count '{spec}'", strict)
 
-    # Today / yesterday
     if s == "today":
         return today, today
     if s == "yesterday":
         y = today - datetime.timedelta(days=1)
         return y, y
 
-    # This week (Mon → today)
     if s == "this week":
         monday = today - datetime.timedelta(days=today.weekday())
         return monday, today
 
-    # Last week (Mon → Sun)
     if s in ("week", "last week"):
         last_monday = today - datetime.timedelta(days=today.weekday() + 7)
         last_sunday = last_monday + datetime.timedelta(days=6)
         return last_monday, last_sunday
 
-    # This month
     if s == "this month":
         return today.replace(day=1), today
 
-    # Last month
     if s in ("month", "last month"):
         first_of_this = today.replace(day=1)
         last_of_prev = first_of_this - datetime.timedelta(days=1)
@@ -148,14 +141,12 @@ def resolve(
         workspace_root = str(Path(__file__).resolve().parents[2])
         return find_earliest_log(workspace_root), today
 
-    # Try parsing as a bare date
     try:
         d = datetime.date.fromisoformat(s)
         return d, d
     except ValueError:
         pass
 
-    # Fallback: warn and use last 7 days
     return fallback_or_error(today, f"unrecognised date spec '{spec}'", strict)
 
 

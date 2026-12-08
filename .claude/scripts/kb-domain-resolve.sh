@@ -30,7 +30,7 @@ if [ ! -f "$DOMAIN_MAP" ]; then
   exit 1
 fi
 
-# Normalize: lowercase, collapse spaces/underscores to hyphens
+
 DOMAIN_KEY=$(echo "$INPUT" | tr '[:upper:]' '[:lower:]' | tr '_' '-' | tr ' ' '-')
 
 # Match rows like: - platform-monitoring → workspace/kb/projects/platform-monitoring.md
@@ -78,7 +78,7 @@ if [ -z "$KB_PATH" ]; then
   exit 1
 fi
 
-# Prepend workspace/ prefix if missing
+
 if [[ "$KB_PATH" != workspace/* ]]; then
   KB_PATH="workspace/${KB_PATH}"
 fi

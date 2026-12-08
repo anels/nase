@@ -69,7 +69,7 @@ SME_TEACH_PAT='教我|告诉我|纠正|told me|explained that|corrected by|SME[[
 FIRST_TIME_PAT='第一次|初次|first time|never seen|new to me'
 POST_ERROR_PAT='根因|root cause|turns out'
 
-# ── collect log files in date range ──────────────────────────────────────────
+
 FILES=()
 if [ -d "$LOGS_DIR" ]; then
   shopt -s nullglob 2>/dev/null
@@ -116,7 +116,7 @@ if [ -n "$REPO_FILTER" ]; then
   fi
 fi
 
-# ── scan ─────────────────────────────────────────────────────────────────────
+
 HITS=$(mktemp)
 trap 'rm -f "$HITS"' EXIT
 

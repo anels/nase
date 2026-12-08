@@ -231,7 +231,6 @@ def main():
     except Exception:
         return
 
-    # First pass: claims and edits.
     turn = 0
     last_claim_idx = -1
     last_edit_idx = -1
@@ -282,7 +281,7 @@ def main():
                         last_success_turn = max(last_success_turn, verify_turn_of[tid])
 
     if last_claim_idx < 0:
-        return  # no claim, nothing to check
+        return
 
     # Dedupe marker (best-effort; skip silently if no writable workspace).
     nase_root = os.environ.get("NASE_ROOT", "")

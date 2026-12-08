@@ -72,7 +72,7 @@ LOCAL_PATHS="$NASE_ROOT/.local-paths"
 if [ -f "$LOCAL_PATHS" ]; then
   TARGET=$(grep -E '^backup-target=' "$LOCAL_PATHS" 2>/dev/null | head -1 | cut -d= -f2- || true)
 else
-  # No config — nothing to do; exit silently
+
   exit 0
 fi
 
@@ -171,7 +171,7 @@ if [ ! -f "$SENSITIVE_SCAN" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Ensure target directory exists
+
 # ---------------------------------------------------------------------------
 mkdir -p "$TARGET" || { log_status "ERROR" "cannot create target directory: $TARGET"; exit 1; }
 
@@ -264,7 +264,7 @@ cleanup_backup() {
 trap cleanup_backup EXIT
 
 # ---------------------------------------------------------------------------
-# Auto commit summary — append to today's daily log
+
 # ---------------------------------------------------------------------------
 COMMIT_DATE=$(date +%Y-%m-%d)
 COMMIT_LOG="$NASE_ROOT/workspace/logs/$COMMIT_DATE.md"
