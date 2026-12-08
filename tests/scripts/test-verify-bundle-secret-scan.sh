@@ -384,6 +384,26 @@ class SecretScanTest(unittest.TestCase):
         source = b"pass" + b"word=[REDACTED]\n" + b"client_secret" + b"=abcdefgh12345678"
         self.assertEqual(module.secret_kind(source), "credential-assignment")
 
+    def test_escaped_newline_ends_an_unquoted_value(self):
+        # A JSONL record stores its newlines as the two characters `\n`, so the real-newline
+        # cut never fired and the unquoted value swallowed the rest of the record. That made
+        # an already-redacted value unrecognisable. The escape is a line break too.
+        for source in (
+            b"_auth" + b"To" + b"ken=[REDACTED_SECRET]}\\n" + b"registry=https://npm.pkg.github.com/",
+            b"_auth" + b"To" + b"ken=[REDACTED_SECRET]\\n" + b"always-auth=true",
+        ):
+            with self.subTest(source=source):
+                self.assertIsNone(module.secret_kind(source))
+
+    def test_escaped_newline_does_not_absolve_a_real_value(self):
+        # Cutting the span is only safe because a literal before the escape is still matched.
+        for source in (
+            b"pass" + b"word=abcdefgh12345678\\nnext=1",
+            b"pass" + b"word=[REDACTED]abcdefgh12345678\\nnext=1",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(module.secret_kind(source), "credential-assignment")
+
     def test_fail_closed_sentinels_are_not_bracket_markers(self):
         # The marker rule widens the trim set; the unreadable-value sentinels must still
         # fail closed through it.

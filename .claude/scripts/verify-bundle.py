@@ -565,6 +565,15 @@ def parsed_assignment(data: bytes, match: re.Match[bytes]) -> tuple[bytes, bytes
         if candidate >= 0:
             line_end = min(line_end, candidate)
     raw = data[start:line_end]
+    # A JSONL record keeps its newlines as the two characters `\n`, so the real-newline cut
+    # above never fires on one and an unquoted value ran to the end of the record. A redacted
+    # `_authToken=[REDACTED_SECRET]}` then came back as a value with the rest of the record
+    # glued on, and no placeholder shape can match that. A doubled backslash stays a literal
+    # backslash (`C:\\new`), so it is not a line break. Like the `;` cut below, this only
+    # shortens the span: a literal written before the escape is still what the matcher sees.
+    escaped_line = re.search(rb"(?<!\\)\\[nr]", raw)
+    if escaped_line:
+        raw = raw[: escaped_line.start()]
     comment = re.search(rb"[ \t]+(?:#|//|/\*|--)", raw)
     if comment:
         raw = raw[: comment.start()]

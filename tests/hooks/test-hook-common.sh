@@ -490,6 +490,9 @@ redact_pos 'Password=Hunter2xyz;Server=x' 'Hunter2xyz'
 redact_pos '{"password":"hunter2xyz","u":"a"}' 'hunter2xyz'
 redact_pos '{"api_key": "abcd1234efgh"}' 'abcd1234efgh'  # gitleaks:allow pragma: allowlist secret
 redact_pos 'secret: "two words here" after' 'words here'
+redact_pos 'BEARER_TOKEN="Bearer abcdefghij""klmnopqrstuvwxyz123456"' 'klmnopqrstuvwxyz123456'
+redact_pos "TOKEN='firsthalf''klmnopqrstuvwxyz123456'" 'klmnopqrstuvwxyz123456'
+redact_pos 'TOKEN=firsthalf"klmnopqrstuvwxyz123456"' 'klmnopqrstuvwxyz123456'
 redact_pos 'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCY' 'wJalrXUtnFEMI'  # gitleaks:allow pragma: allowlist secret
 redact_pos 'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE' 'AKIAIOSFODNN7EXAMPLE'  # gitleaks:allow pragma: allowlist secret
 redact_pos 'ASIAIOSFODNN7EXAMPLE and more' 'ASIAIOSFODNN7EXAMPLE'  # gitleaks:allow pragma: allowlist secret
