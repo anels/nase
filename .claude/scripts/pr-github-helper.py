@@ -1411,7 +1411,6 @@ def _fetch_remaining_comments(thread: dict[str, Any]) -> dict[str, Any]:
 
 
 def fetch_review_threads(pr: dict[str, Any]) -> dict[str, Any]:
-    """Fetch every review thread and every comment page for a PR."""
     merged_pull_request: dict[str, Any] | None = None
     all_threads: list[dict[str, Any]] = []
     cursor: str | None = None

@@ -108,11 +108,6 @@ def failure_category(stderr: str) -> tuple[str, int | None]:
 def run(
     args: list[str], *, timeout: float = GH_TIMEOUT_SECONDS
 ) -> subprocess.CompletedProcess[str]:
-    """Run one read with both streams captured and a wall-clock bound, never raising.
-
-    A timeout yields exit 124 with whatever the process had already written; a missing
-    or unrunnable binary yields exit 127 with the OS error as stderr.
-    """
     try:
         return subprocess.run(
             launch_argv(args),

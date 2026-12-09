@@ -330,7 +330,6 @@ def azure_secret_listing_options(words: list[str]) -> list[str]:
 def azure_http_read_only(
     argv: list[str], flags: tuple[tuple[str, ...], set[str]]
 ) -> bool:
-    """`az rest` and `az devops invoke` send GET unless a method flag says otherwise."""
     method_flags, allowed = flags
     names = {token.split("=", 1)[0] for token in argv[1:] if token.startswith("-")}
     if not names <= allowed:
@@ -440,7 +439,6 @@ def kubectl_command(
 
 
 def confluence_publish_subcommand(argv: list[str]) -> str | None:
-    """Return the `confluence-publish.py` subcommand this argv runs, or None."""
     if not argv:
         return None
     executable = program_name(argv[0])

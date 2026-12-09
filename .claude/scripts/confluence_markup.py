@@ -448,13 +448,6 @@ BLOCK_TAG_PREFIXES = (
 
 
 def ensure_blockquote_paragraphs(html: str) -> str:
-    """Wrap a blockquote's bare inline content in <p>.
-
-    Confluence's HTML import treats a blockquote's direct children as block
-    nodes, so bare text nodes are dropped with no error and only the
-    `<a>`/`<code>` elements survive. Blockquotes that `group_note_runs`
-    already folded start with `<ul>` and are left as they are.
-    """
 
     def wrap(match: re.Match) -> str:
         inner = match.group(1)
@@ -572,14 +565,6 @@ TOC_MARKUP = re.compile(r"""class=["'][^"']*\btoc(?:-[a-z]+)?\b""", re.IGNORECAS
 
 
 def source_has_toc(source: str) -> bool:
-    """Whether the source shipped its own table of contents.
-
-    A report with a navigation sidebar is written to be navigated; the sidebar
-    itself is a fixed-position container the converter drops, so without this
-    the published page silently loses the only way through a 5,000-word
-    document. A report with no such sidebar does not want a contents block
-    invented for it.
-    """
     return bool(TOC_MARKUP.search(source) or re.search(r"<nav\b", source, re.I))
 
 

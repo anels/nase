@@ -61,7 +61,6 @@ def normalize_scalar(raw: str) -> str:
 
 
 def canonical_bool(raw: str | None) -> tuple[bool, bool]:
-    """Parse the lifecycle's deliberately narrow unquoted YAML boolean contract."""
     if raw is None:
         return False, True
     value = raw.strip()

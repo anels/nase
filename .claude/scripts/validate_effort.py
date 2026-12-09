@@ -73,13 +73,11 @@ def tracking_only_state(text: str) -> tuple[bool, bool]:
 
 
 def frontmatter_lines(text: str) -> list[str]:
-    """The frontmatter body as a list of lines, or [] when absent."""
     match = re.match(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", text, re.DOTALL)
     return match.group(1).splitlines() if match else []
 
 
 def frontmatter_span(lines: list[str]) -> tuple[int, int]:
-    """1-indexed [start, end) span of the frontmatter body, or (1, 1) when absent."""
     if not lines or lines[0].strip() != "---":
         return 1, 1
     for index in range(2, len(lines) + 1):
@@ -184,7 +182,6 @@ class Finding(NamedTuple):
 
 
 def _key_line(lines: list[str], start: int, key: str) -> int:
-    """1-indexed file line of a frontmatter key, or the header start when absent."""
     pattern = re.compile(rf"^{re.escape(key)}\s*:", re.IGNORECASE)
     for offset, line in enumerate(lines):
         if pattern.match(line):
@@ -203,7 +200,6 @@ def _has_delivery_pr(text: str, lines: list[str]) -> bool:
 
 
 def validate_text(text: str, path: str) -> list[Finding]:
-    """Run every offline check against one effort document."""
     findings: list[Finding] = []
     lines = text.splitlines()
     start, _end = frontmatter_span(lines)

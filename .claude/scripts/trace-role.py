@@ -64,7 +64,6 @@ def _die(message: str) -> NoReturn:
 
 
 def forced_model() -> str | None:
-    """Return the model every subagent is forced onto, or None when roles apply."""
     if os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "") in ("", "0"):
         return None
     return os.environ.get("CLAUDE_CODE_SUBAGENT_MODEL") or None

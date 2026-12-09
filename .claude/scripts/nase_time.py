@@ -57,11 +57,6 @@ def local_now() -> datetime:
 
 
 def calendar_day(raw: str) -> datetime:
-    """Read a `YYYY-MM-DD` calendar date as local midnight, timezone-aware.
-
-    Raises `ValueError` on a malformed value, exactly as `strptime` does, so callers
-    keep their existing failure handling.
-    """
     try:
         return datetime.strptime(raw, "%Y-%m-%d").astimezone()
     except (OSError, OverflowError):

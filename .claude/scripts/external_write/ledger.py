@@ -25,7 +25,6 @@ def record_outcome(
     exit_code: int | None,
     outcome: str,
 ) -> None:
-    """Append one outcome row; the mutation already ran, so a failure only warns."""
     row = {
         "ts": utc_now_iso(),
         "manifest": manifest_path.name,

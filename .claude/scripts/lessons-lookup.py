@@ -111,7 +111,6 @@ def score(entry: Entry, terms: list[re.Pattern[str]]) -> int:
 
 
 def labelled_fields(entry: Entry) -> list[tuple[str, str]]:
-    """Return each `**Label:**` field with its wrapped prose continuation lines."""
     fields: list[tuple[str, list[str]]] = []
     open_field = False
     for line in entry.lines:

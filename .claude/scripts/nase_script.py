@@ -36,12 +36,6 @@ def load_script(name: str, path: Path, error: type[Exception] = ImportError) -> 
 
 
 def utf8_stdio() -> None:
-    """Read and write the standard streams as UTF-8, whatever the locale says.
-
-    Windows gives a redirected stream the ANSI code page, which cannot encode the arrows,
-    box drawing, or non-Latin titles these scripts print, and which garbles the UTF-8
-    text they are sent.
-    """
     for stream in (sys.stdin, sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")

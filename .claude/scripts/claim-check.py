@@ -144,7 +144,6 @@ def _git_edit(words):
 
 
 def _ps_writer_edits(name, args):
-    """True unless the cmdlet writes to a scratch target or a variable. An unknown target counts."""
     flags = [a.lower() for a in args]
     if name == "tee-object" and "-variable" in flags:
         return False
