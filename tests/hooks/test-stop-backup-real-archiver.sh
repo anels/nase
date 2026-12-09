@@ -111,6 +111,30 @@ else
   fail "real archiver: restore applies (no archive to restore)"
 fi
 
+# --- a top-level regular file named tmp must not make 7z drop a manifest member ----------
+# 7z's `-x!tmp` excludes it while zip's `-x "tmp/*"` keeps it, which failed 7z archive
+# validation against the manifest (2026-12 review A1). The snapshot copy now skips it.
+repo="$fixture/tmp-file-repo"
+target="$fixture/tmp-file-backups"
+make_repo "$repo" "$target"
+rm -rf "$repo/workspace/tmp"
+printf 'scratch\n' > "$repo/workspace/tmp"
+run_hook "$repo" "$fixture/tmp-file.out"
+rc=$?
+[ "$rc" -eq 0 ] || cat "$fixture/tmp-file.out" >&2
+assert_cmd "top-level tmp file: backup succeeds" test "$rc" -eq 0
+archive=$(find "$target" -maxdepth 1 -name 'nase-backup-*.zip' -print -quit 2>/dev/null)
+if [ -n "$archive" ]; then
+  listing=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$archive" 2>/dev/null)
+  if printf '%s\n' "$listing" | grep -qx 'tmp'; then
+    fail "top-level tmp file: archive contains tmp"
+  else
+    pass "top-level tmp file: archive omits tmp"
+  fi
+else
+  fail "top-level tmp file: no archive to inspect"
+fi
+
 # --- an archiver that tampers with the real archive publishes nothing --------------------
 if [ -n "$SEVEN_ZIP" ]; then
   wrapbin="$fixture/wrapbin"

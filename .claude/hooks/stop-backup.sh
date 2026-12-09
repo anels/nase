@@ -441,13 +441,16 @@ SNAPSHOT_WORKSPACE="$SNAPSHOT_DIR/workspace"
 SOURCE_MANIFEST="$SNAPSHOT_DIR/source-manifest.json"
 POST_ARCHIVE_MANIFEST="$SNAPSHOT_DIR/post-archive-manifest.json"
 mkdir "$SNAPSHOT_WORKSPACE"
-# Top-level `tmp/` never enters the archive, the manifest, or the scans, so it is not
-# copied either. Only a real directory is skipped, matching what the scans skip.
+# Top-level `tmp` never enters the archive, the manifest, or the scans, so no entry of
+# that name is copied, whatever it is. The archivers diverge on a top-level
+# non-directory named `tmp`: 7z's `-x!tmp` drops it while zip's `-x "tmp/*"` keeps it,
+# which fails 7z archive validation against the manifest (2026-12 review A1, probed on
+# 7z 25.01). Nested `tmp/` is backed up and both archivers keep it.
 copy_failed=0
 entries_seen=0
 # `$SRC/.` makes find descend when `workspace` is itself a symlink, as `cp -a "$SRC/."` did.
 while IFS= read -r -d '' entry; do
-  if [ "${entry##*/}" = "tmp" ] && [ -d "$entry" ] && [ ! -L "$entry" ]; then
+  if [ "${entry##*/}" = "tmp" ]; then
     continue
   fi
   entries_seen=$((entries_seen + 1))

@@ -397,10 +397,11 @@ elif workspace.is_dir():
         parent = pathlib.Path(directory)
         retained_dirs = []
         for name in dirnames:
-            # Top-level `tmp` never enters the archive (`stop-backup.sh` passes
-            # `-x!tmp` / `-x "tmp/*"`) and is excluded from the manifest above, so
-            # scanning it here would let a scratch file block a backup that could
-            # never have contained it. Keep the three scopes identical.
+            # Top-level `tmp` never enters the backup: the snapshot copy skips an
+            # entry of that name of any type (2026-12 review A1), and it is excluded
+            # from the manifest above, so scanning it here would let a scratch file
+            # block a backup that could never have contained it. Nested `tmp/` is
+            # backed up on both archivers and must stay scanned.
             if parent == workspace and name == "tmp":
                 continue
             path = parent / name
