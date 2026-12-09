@@ -371,6 +371,27 @@ else
   pass=$((pass + 1))
 fi
 
+# A top-level regular file named `tmp` is skipped at copy time too: the archivers
+# diverge on it (7z's `-x!tmp` drops it, zip's `-x "tmp/*"` keeps it), which failed 7z
+# archive validation against the manifest (2026-12 review A1).
+repo="$fixture/tmp-file-repo"
+target="$fixture/tmp-file-backups"
+make_repo "$repo"
+printf 'scratch\n' > "$repo/workspace/tmp"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "backup with a top-level tmp file succeeds" 0 "$rc" "$out"
+tmp_file_zip=$(find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null)
+tmp_file_listing=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$tmp_file_zip" 2>&1)
+if grep -qx 'tmp' <<< "$tmp_file_listing"; then
+  printf 'FAIL  archive contains the top-level tmp file\n' >&2
+  fail=$((fail + 1))
+else
+  printf 'PASS  archive omits the top-level tmp file\n'
+  pass=$((pass + 1))
+fi
+
 # A symlinked workspace/ must still be copied (find does not descend into a symlink start
 # path unless it ends in `/.`), and an empty snapshot must never be published.
 if [ "$SYMLINKS" != 1 ]; then
