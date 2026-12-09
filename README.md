@@ -312,11 +312,22 @@ python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.js
 ---
 ## Hooks at a glance
 
-Hooks run on Claude Code lifecycle events. `PreToolUse` on `Bash`, `Monitor`, and `PowerShell` rejects known destructive git patterns before execution: direct or wrapped `git reset --hard`, `clean -f`, `branch -D`, unsafe alias injection, hook/signing bypass flags, protected-branch pushes to any remote, and remote branch deletion. This is defense-in-depth, not a full shell sandbox.
+Hooks run on Claude Code lifecycle events.
 
-External-write hooks block every Slack write tool except drafts and canvases, require a fresh prompted Jira write token plus explicit body format, stop oversized Confluence page writes and writes with an unset body format, and reject raw GitHub/Azure/Kubernetes/Terraform CLI mutations. Use Slack drafts, explicit Jira confirmation, a `workspace/tmp/` Confluence patch, or an approved `external-write-action.py` manifest when those guards fire.
-
-Other hooks: `SessionStart` creates today's log, adds the configured `## Language` values to the session context, reports backup status, and syncs local `workspace/skills` into generated `/nase:workspace:*` command wrappers; `UserPromptSubmit` records slash-command recognition, `UserPromptExpansion` records activation, and `PostToolUse:Skill` records tool outcome; `Stop` backs up `workspace/` only after credential, coverage, and symlink checks pass, then verifies the private snapshot and final archive against the same content manifest before publication, and now also runs a claim check that warns when a "tests pass / build clean" claim lacks a passing verification run or follows an unverified edit; `StopFailure`, `PostToolUseFailure`, and `SubagentStop` write redacted bounded failure/subagent summaries; `PostToolUse:Read|Grep|Glob|Bash|PowerShell` logs KB reads to `workspace/stats/kb-usage.jsonl`; `PreToolUse:Edit|Write|MultiEdit` fact-forces the first source-file edit per session; `PostToolUse:Edit|Write` lints edited files and blocks on a finding - `shellcheck` for `.sh`, `ruff` for `.py`; worktree removal logs lifecycle; `PreCompact` rotates old lessons/efforts and emits a checkpoint reminder before compression. `WorktreeCreate` is intentionally unwired because Claude Code expects that hook to create and print the worktree path.
+| Hook | What it does |
+|------|--------------|
+| `PreToolUse` on Bash/Monitor/PowerShell | Rejects known destructive git patterns before execution: direct or wrapped `git reset --hard`, `clean -f`, `branch -D`, unsafe alias injection, hook/signing bypass flags, protected-branch pushes to any remote, and remote branch deletion. Defense-in-depth, not a full shell sandbox |
+| External-write guards | Block every Slack write tool except drafts and canvases; require a fresh prompted Jira write token plus explicit body format; stop oversized Confluence page writes and writes with an unset body format; reject raw GitHub/Azure/Kubernetes/Terraform CLI mutations. When a guard fires, use Slack drafts, explicit Jira confirmation, a `workspace/tmp/` Confluence patch, or an approved `external-write-action.py` manifest |
+| `SessionStart` | Creates today's log, adds the configured `## Language` values to the session context, reports backup status, and syncs local `workspace/skills` into generated `/nase:workspace:*` command wrappers |
+| Usage tracking (`UserPromptSubmit`, `UserPromptExpansion`, `PostToolUse:Skill`) | Records slash-command recognition, activation, and tool outcome |
+| `Stop` | Backs up `workspace/` only after credential, coverage, and symlink checks pass; verifies the private snapshot and final archive against the same content manifest before publication; runs a claim check that warns when a "tests pass / build clean" claim lacks a passing verification run or follows an unverified edit |
+| `StopFailure`, `PostToolUseFailure`, `SubagentStop` | Write redacted bounded failure/subagent summaries |
+| `PostToolUse:Read\|Grep\|Glob\|Bash\|PowerShell` | Logs KB reads to `workspace/stats/kb-usage.jsonl` |
+| `PreToolUse:Edit\|Write\|MultiEdit` | Fact-forces the first source-file edit per session |
+| `PostToolUse:Edit\|Write` | Lints edited files and blocks on a finding: `shellcheck` for `.sh`, `ruff` for `.py` |
+| Worktree removal | Logs lifecycle |
+| `PreCompact` | Rotates old lessons/efforts and emits a checkpoint reminder before compression |
+| `WorktreeCreate` | Intentionally unwired: Claude Code expects that hook to create and print the worktree path |
 
 Full table with behavior details: [`docs/architecture.md` - Hooks that gate tool calls](docs/architecture.md#hooks-that-gate-tool-calls).
 
