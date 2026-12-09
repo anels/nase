@@ -114,7 +114,6 @@ def api_get(path: str, *extra: str) -> list[str]:
 
 
 def gh_read(args: list[str]) -> tuple[str | None, str | None]:
-    """Run one `gh` read. Returns (stdout, None) or (None, failure category)."""
     completed = gh_run(args, timeout=GH_TIMEOUT_SECONDS)
     if completed.returncode == 0:
         return completed.stdout, None
@@ -308,11 +307,6 @@ def code_owners(
     warnings: list[str],
     read_error: str | None = None,
 ) -> dict[str, Any]:
-    """Match `paths` to owners. Teams are expanded only when a code-owner rule needs them.
-
-    `owner_groups` lists each distinct set of owners among the changed paths. GitHub needs
-    a code-owner approval for every owned path, so one approver per group is required.
-    """
     result: dict[str, Any] = {
         "file": location,
         "owners": [],

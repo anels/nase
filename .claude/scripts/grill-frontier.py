@@ -153,12 +153,6 @@ def apply_cap(
     cap: int,
     resolved: set[str],
 ) -> tuple[list[str], list[str]]:
-    """Keep at most `cap` branches, never orphaning a kept branch's prerequisites.
-
-    Candidates arrive in priority order. A branch is admitted only when its whole
-    prerequisite chain fits in the remaining room - taking a branch without its
-    prerequisites would leave a decision that can never reach the frontier.
-    """
     kept: set[str] = set()
     ordered: list[str] = []
     for node in candidates:

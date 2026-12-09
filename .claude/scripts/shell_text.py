@@ -170,11 +170,6 @@ def reading_line(words: list[dict]) -> str:
 
 
 def has_no_line(words: list[dict], mentions: Callable[[str], bool]) -> bool:
-    """Whether the reading leaves a command out; commands written inside it keep theirs.
-
-    `& { ... }` runs a block spelled out in the command. A program named by a
-    parenthesized expression is judged only when that text names a guarded CLI.
-    """
     if not words or words[0]["kind"] != "other":
         return False
     head = words[0]["text"]

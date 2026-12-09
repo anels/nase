@@ -91,7 +91,6 @@ S = {
 
 
 def windows_msys_path(path):
-    """Convert an MSYS-style POSIX path to a Windows path (no-op elsewhere)."""
     if os.name != "nt" or not os.environ.get("MSYSTEM") or not path.startswith("/"):
         return path
     cygpath = shutil.which("cygpath")

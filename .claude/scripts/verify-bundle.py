@@ -252,7 +252,6 @@ def is_symbol_filler(value: bytes) -> bool:
 
 
 def reference_like(value: bytes) -> bool:
-    """Return whether the value is a run-time reference rather than a literal credential."""
     if value in FAIL_CLOSED_VALUES:
         return False
     for candidate in (value, value.strip(DOC_WRAPPER_CHARS)):
@@ -522,7 +521,6 @@ def assigned_value(matched: bytes) -> bytes | None:
 
 
 def parsed_assignment(data: bytes, match: re.Match[bytes]) -> tuple[bytes, bytes] | None:
-    """Return the bounded assignment and scalar value for one credential key."""
     start = match.end()
     if start >= len(data):
         return None

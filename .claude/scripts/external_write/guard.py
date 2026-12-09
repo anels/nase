@@ -200,7 +200,6 @@ def _nested_scripts(words: list[str]):
 
 
 def _interpreter_code(inv: shell_scan.Invocation, command: str) -> str | None:
-    """Return the code text an interpreter runs when it is inline or fed on stdin."""
     argv = inv.argv
     name = program_name(argv[0])
     if re.match(r"^(?:awk|gawk|mawk)$", name):

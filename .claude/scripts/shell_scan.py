@@ -172,11 +172,6 @@ def _skip_option_words(
     valued_shorts: frozenset[str],
     valued_longs: frozenset[str],
 ) -> int:
-    """Return the index of the first non-option word at or after `index`.
-
-    A valued short option consumes its attached value or the next word
-    (`-p2222`, `-p 2222`); a valued long option consumes its `=value` or the
-    next word (`--env=A`, `--env A`). `--` ends option parsing."""
     while index < len(args):
         arg = args[index]
         if arg == "--":
@@ -720,7 +715,6 @@ class _Parser:
         return sub.i
 
     def _backtick(self, i: int) -> int:
-        """Parse a backtick body starting at i; return the index after the closing one."""
         t, n = self.t, self.n
         j = i + 1
         while j < n and t[j] != "`":
@@ -734,7 +728,6 @@ class _Parser:
         return j + 1
 
     def _match_legacy_arith(self, i: int) -> int:
-        """Return the index after the `]` closing a legacy `$[` arithmetic whose `[` is at i, or -1."""
         t, n = self.t, self.n
         j = i + 1
         depth = 1
@@ -759,7 +752,6 @@ class _Parser:
         return -1
 
     def _match_arith(self, i: int) -> int:
-        """Return the index after the `))` closing an arithmetic `((` at i, or -1."""
         t, n = self.t, self.n
         j = i + 2
         depth = 2
@@ -905,7 +897,6 @@ class _Parser:
             w.expand = value.split()
 
     def _brace_param(self, i: int) -> int:
-        """Return the index after the `}` closing `${` at i, parsing substitutions inside."""
         t, n = self.t, self.n
         j = i + 2
         depth = 1
@@ -2146,7 +2137,6 @@ def _drop_inert_function_calls(state: _Scan) -> None:
 
 
 def scan(command: str) -> ScanResult:
-    """Parse a bash command string into the programs it would run."""
     state = _Scan()
     parser = _Parser(command, state, _Ctx(), 0, (), True)
     parser.parse_list()
