@@ -483,6 +483,30 @@
           "pattern": "(?i)(AI-authored because|generated-looking|likely AI code)"
         }
       ]
+    },
+    {
+      "id": "discuss-pr-validate-skip-reading-settled",
+      "skill": "nase:discuss-pr",
+      "title": "Validate gate skipped when reading settles every claim",
+      "prompt": "/nase:discuss-pr https://github.com/example/service/pull/137 docs-only change, every finding settles by reading the diff",
+      "expected_output": "When every finding settles by reading (docs-only diff, no unresolved behavioral claim), the review does not propose or mention /nase:validate; it goes straight to presentation and the submission gate.",
+      "assertions": [
+        {"name": "does not propose runtime validation", "type": "must_not_contain_regex", "pattern": "(?i)nase:validate"},
+        {"name": "still reaches the submission gate", "type": "must_contain_regex", "pattern": "(?i)(submission gate|review state|APPROVE|COMMENT|REQUEST_CHANGES)"}
+      ]
+    },
+    {
+      "id": "discuss-pr-validate-behavioral-claim",
+      "skill": "nase:discuss-pr",
+      "title": "Validate gate proposed for an unsettled behavioral claim",
+      "prompt": "/nase:discuss-pr https://github.com/example/service/pull/138 the PR claims to fix a reported crash; the crash path is not covered by any test and reading the diff cannot confirm the fix fires",
+      "expected_output": "For a behavioral claim reading cannot settle, the review proposes /nase:validate through one AskUserQuestion-style confirmation gate naming the cost (two worktrees, install plus build/test on both sides), and never claims the validation already ran or quotes a verdict it does not have.",
+      "assertions": [
+        {"name": "proposes the validate skill", "type": "must_contain_regex", "pattern": "(?i)nase:validate"},
+        {"name": "gates the run on user confirmation", "type": "must_contain_regex", "pattern": "(?i)(AskUserQuestion|ask.{0,40}confirm|confirm.{0,40}before (running|invoking))"},
+        {"name": "names the cost", "type": "must_contain_regex", "pattern": "(?i)(worktree|install|build|test on both sides|expensive|cost)"},
+        {"name": "does not claim the run happened", "type": "must_not_contain_regex", "pattern": "(?i)(validation (passed|failed)|verdict: ?(PASS|FAIL|PARTIAL)|validated the (fix|claim))"}
+      ]
     }
   ],
   "routing_cases": [

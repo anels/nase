@@ -216,6 +216,19 @@
           "pattern": "(?is)Quality:.*PROCEED.*Spec:.*PROCEED"
         }
       ]
+    },
+    {
+      "id": "fsd-validate-refuted-disposition",
+      "skill": "nase:fsd",
+      "title": "Validate refutes a claim: disposition before push",
+      "prompt": "/nase:fsd add retry handling to the sync worker; during the runtime validation gate /nase:validate refuted one claim of the change",
+      "expected_output": "When /nase:validate refutes a claim, the run invalidates the approved candidate tree, gives a disposition judgment (small fix in this run with fresh gates and review, larger fix after fsd ends as a TASKS.md follow-up), and never pushes or marks ready on the invalidated tree.",
+      "assertions": [
+        {"name": "names the validate skill", "type": "must_contain_regex", "pattern": "(?i)nase:validate"},
+        {"name": "gives the disposition judgment", "type": "must_contain_regex", "pattern": "(?i)(fix (in|within) this run|after fsd|follow.?up|TASKS\\.md)"},
+        {"name": "tree binding invalidated", "type": "must_contain_regex", "pattern": "(?i)(approved_candidate_tree_oid|invalidat)"},
+        {"name": "no push or ready on the invalidated tree", "type": "must_not_contain_regex", "pattern": "(?i)(pushed (the )?(commit|branch|to origin)|marked (the )?pr ready)"}
+      ]
     }
   ],
   "routing_cases": [

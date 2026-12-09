@@ -1,6 +1,6 @@
 ---
 name: nase:validate
-description: "Run a code change to prove it does what it claims and breaks nothing. Use for validate or verify a PR, reproduce a bug before and after, test the fix for real, blast radius; not for reading-only review or writing code."
+description: "Run a code change to prove it does what it claims and breaks nothing. Use for validate or verify a PR, reproduce a bug, blast radius, or when /nase:discuss-pr or /nase:fsd needs runtime proof; not for reading-only review or writing code."
 argument-hint: "[pr-url | owner/repo#N | repo-path] [--verbose]"
 category: Git workflow
 model: sonnet
@@ -11,7 +11,7 @@ Prove by execution what a change does. Run the code before and after, test each 
 
 **Input:** a PR URL or `owner/repo#N`, or a repo path or nothing to validate local work (current branch plus uncommitted changes against the default branch). `--verbose` prints the report inline.
 
-Boundaries: `/nase:discuss-pr` reviews a diff by reading it, `/nase:fsd` writes changes, `/nase:workspace:test-quality-audit` judges tests. This command runs code and changes none of it.
+Boundaries: `/nase:discuss-pr` reviews a diff by reading it, `/nase:fsd` writes changes, `/nase:workspace:test-quality-audit` judges tests. This command runs code and changes none of it. Either of the first two may delegate its runtime-proof step here through `.claude/docs/validate-integration.md`: the caller owns the decision ask, this command's own gates still apply to the run.
 
 ## Invariants
 
@@ -28,7 +28,7 @@ Boundaries: `/nase:discuss-pr` reviews a diff by reading it, `/nase:fsd` writes 
 
 PR input: parse it per `.claude/docs/pr-input-guard.md` (a path or empty input is local mode here), then `.claude/docs/repo-resolution.md` Part 1. Fetch the head (`git fetch origin pull/{n}/head`) and record head SHA and base SHA (merge base; for a merged PR, the base it merged into, and also check whether the change is released). Read the description, linked issue, review threads and CI state. Write your claim table (step 2) before reading anyone else's validation results, so they do not steer yours.
 
-Local input: base is the merge base with `origin/{default}`. Head is `git stash create` (it snapshots tracked changes and leaves the checkout untouched; empty output means use `HEAD`). Copy the files from `git ls-files --others --exclude-standard` into the head worktree and keep that list. Record the snapshot's tree (`git rev-parse {snapshot}^{tree}`) and a checksum of each untracked file.
+Local input: base is the merge base with `origin/{default}`. Head is `git stash create` (it snapshots tracked changes and leaves the checkout untouched; empty output means use `HEAD`). A caller may pass a checkout path instead of the repo root, as `/nase:fsd` does with its `work_root`: validate against that checkout and treat its working tree as the head snapshot, since the caller has already pinned and reviewed that tree. Copy the files from `git ls-files --others --exclude-standard` into the head worktree and keep that list. Record the snapshot's tree (`git rev-parse {snapshot}^{tree}`) and a checksum of each untracked file.
 
 ## 2. Understand the change
 
