@@ -1,6 +1,6 @@
 ---
 name: nase:ambition
-description: "Rewrite a small task into a 100x-ambition brief: aim at the final outcome, break default premises, set a near-delusional bar with the strongest method, and close with adversarial proof. Use for think bigger, 100x, ambitious rewrite, or raise the ceiling."
+description: "Rewrite a small task into a 100x brief: aim at the final outcome, break default premises, set a near-delusional bar, use the strongest method, prove it adversarially. Use for think bigger, 100x, ambitious rewrite, or raise the ceiling."
 argument-hint: "<task-or-prompt> [--verbose]"
 category: Design & implementation
 model: sonnet
