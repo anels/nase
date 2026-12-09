@@ -43,7 +43,7 @@ Context collection, classification, and submission stay on the main thread. Cand
 
 ## State contract
 
-Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, review state, and final counts.
+Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, `validate_decision`, `validate_outcome`, review state, and final counts.
 
 ## Phase 0: Input Guard
 
@@ -54,6 +54,10 @@ Follow `.claude/docs/pr-input-guard.md`. If `$ARGUMENTS` is empty, ask for the P
 Read `.claude/docs/discuss-pr-analysis.md` once. Execute compact context collection, the context dossier and cross-repo contract scan, review framing, risk/specialist selection, the independent passes and coverage ledger, scoring, deep dives, verification recommendation, and the bounded doubt cycle.
 
 Return the complete state contract above. Before Step 6, no user-visible finding may rely only on a widen-first or path-guessing trace.
+
+## Runtime validation gate
+
+After Steps 1-5.7 and before Step 6, decide whether any finding holds a claim reading cannot settle. Follow `.claude/docs/validate-integration.md` for the trigger criteria, the single ask, and how the verdict folds back into the findings. State carries `validate_decision` and `validate_outcome`; a skipped gate records its reason there too. When the gate triggers, the turn ends on its ask; the review resumes with the verdict folded in, and Steps 6-8 then run in one turn as before.
 
 ## Steps 6-Final: Present and hand off
 
