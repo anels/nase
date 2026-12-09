@@ -135,7 +135,7 @@ Notes:
 
 ## Resolve Review Threads
 
-Two mutation shapes share one throttle rule. Pick the shape by call pattern; both go through the same `resolveReviewThread` GraphQL mutation. Both are GitHub writes: create a payload file, prepare the exact action manifest, show it with the thread IDs, obtain the immediate `AskUserQuestion` approval, then authorize and execute. Do not run raw `gh api graphql` mutations.
+Two mutation shapes share one throttle rule. Pick the shape by call pattern; both go through the same `resolveReviewThread` GraphQL mutation. Both are GitHub writes: create a payload file, prepare the exact action manifest, show it with the thread IDs, obtain the immediate `AskUserQuestion` approval, then authorize and execute. Do not run raw `gh api graphql` mutations. Both shapes spell out `--method POST` because `gh api` reads `--input` as a write, and the `gh-api-read-guard` hook denies a write flag with no declared method.
 
 ### Shape A - Single-thread (address-comments Phase 9)
 
@@ -149,7 +149,7 @@ jq -n --arg thread "{thread_graphql_id}" '{query:"mutation($thread:ID!) { resolv
 MANIFEST=$(python3 .claude/scripts/external-write-action.py prepare \
   --system github --github-owner "{owner}" \
   --summary "resolve review thread {thread_graphql_id}" -- \
-  gh api graphql --input "$QUERY_FILE" | jq -r .manifest)
+  gh api --method POST graphql --input "$QUERY_FILE" | jq -r .manifest)
 jq . "$MANIFEST"
 # AskUserQuestion approved this exact manifest. Then:
 python3 .claude/scripts/external-write-action.py authorize --manifest "$MANIFEST"
@@ -174,7 +174,7 @@ printf '%s\n' '{"query":"mutation { r0: resolveReviewThread(input:{threadId:\"<i
 MANIFEST=$(python3 .claude/scripts/external-write-action.py prepare \
   --system github --github-owner "{owner}" \
   --summary "resolve reviewed bot-declined threads" -- \
-  gh api graphql --input "$BATCH_FILE" | jq -r .manifest)
+  gh api --method POST graphql --input "$BATCH_FILE" | jq -r .manifest)
 jq . "$MANIFEST"
 # AskUserQuestion approved this exact manifest. Then:
 python3 .claude/scripts/external-write-action.py authorize --manifest "$MANIFEST"
