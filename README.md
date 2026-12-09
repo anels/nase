@@ -124,7 +124,7 @@ hooks gate risky tool calls, scripts provide deterministic checks, and
 `workspace/` holds human-readable state.
 
 - **Human-readable memory** - `workspace/kb/projects/<repo>.md` plus shared `workspace/kb/general/`; `/nase:onboard` populates them and curates what aged out (`--no-curate` skips that pass), so tasks load only relevant files instead of dumping the whole repo into context.
-- **36 Markdown commands** - daily kickoff, onboarding, design, implementation, PR review, KB hygiene, wrap-up. See [Available commands](#available-commands).
+- **34 Markdown commands** - daily kickoff, onboarding, design, implementation, PR review, KB hygiene, wrap-up. See [Available commands](#available-commands).
 - **Lifecycle hooks** - block destructive git and guard high-risk external writes, back up `workspace/`, log `/nase:*` usage, and run validation helpers. See [Hooks at a glance](#hooks-at-a-glance).
 - **Evidence loops** - PR/review/audit commands require repo evidence, focused tests, explicit AI-provenance checks where relevant, and an independent read-only verifier pass before outward-facing writes.
 - **Offline skill evals** - `evals/pr-review/` covers PR/review flows; `evals/core-workflows/` covers design, daily, learning, onboarding, incident, and deployment flows.
@@ -269,6 +269,7 @@ python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.js
 
 | Command | Purpose |
 |---------|---------|
+| `/nase:ambition` | Rewrite a small task into a 100x brief: aim at the final outcome, break default premises, set a near-delusional bar, use the strongest method, prove it adversarially. Use for think bigger, 100x, ambitious rewrite, or raise the ceiling. |
 | `/nase:design` | Research and write an implementation design without coding. Use for design, brainstorm, plan feature, kickoff, grill a plan, or review a design. |
 | `/nase:fsd` | Implement and verify a feature or fix through a PR, marked ready once every gate passes. Use for fsd, just do it, run autonomously, or fire and forget. |
 
