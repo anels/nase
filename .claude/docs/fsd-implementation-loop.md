@@ -102,6 +102,7 @@ For each behavior, do one full Red→Green cycle before starting the next:
    - Apply the top-ranked principle from Phase 3.6. Implement only what the current test requires.
    - Write the smallest implementation that makes this single test pass.
    - Re-run the test. It must be green; no existing tests may regress.
+   - After each fix, sweep its siblings before moving on: other construction sites of the changed type, other hits on the old name or prefix (grep the whole repo, not one file, and read every hit), other loop exits that skip the new check, and try/catch scope (narrow the try, not only the catch).
    - Loop back to Red for the next behavior. Stop when all planned behaviors are covered.
 
 3. **Refactor** - apply the lead principles from Phase 3.6 once all Red→Green cycles are done:

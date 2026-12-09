@@ -161,7 +161,9 @@ alone also matches the no-commit path. A `pushed` claim additionally requires
 `git -C {worktree_path} rev-parse HEAD` to equal
 `git -C {worktree_path} rev-parse origin/{pr_branch}`. Never invent a SHA; if either check fails,
 finish the commit/push or drop the claim. Scope words in replies (`all N`, `verified`, `green`)
-follow `.claude/docs/anti-rationalization.md → Universal`.
+follow `.claude/docs/anti-rationalization.md → Universal`. Before posting, make every `all` or
+`always` claim pass a fresh grep over its full set and the shared producer behind it, and re-read
+every quoted line number at the current head, because a push moves them.
 
 ## Phase 6.5: Fix Failing Required Checks
 
