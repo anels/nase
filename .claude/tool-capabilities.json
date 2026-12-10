@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Agent-callable CLI capability manifest for nase, in the naem schema. Commands and hooks probe before use; CI (validate.yml) is where the required set is guaranteed.",
+  "description": "Agent-callable CLI capability manifest for nase, in the naem schema. Commands and hooks probe before use; a follow-up wires the required set into CI (validate.yml).",
   "groups": [
     {
       "id": "core",

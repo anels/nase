@@ -29,9 +29,9 @@ def render(template_text: str) -> str:
 def target_roots(script_root: pathlib.Path, given: list[str]) -> list[pathlib.Path]:
     if given:
         return [pathlib.Path(p).resolve() for p in given]
-    self_root = script_root.parents[1]
+    self_root = script_root.parents[0]
     siblings = [self_root.parent / name for name in TARGETS if name != self_root.name]
-    return [self_root] + siblings
+    return [self_root, *siblings]
 
 
 def main() -> int:
@@ -46,6 +46,9 @@ def main() -> int:
 
     drift = []
     for root in target_roots(script_root, args.roots):
+        if not (root / ".git").exists():
+            print(f"SKIP {root} (not a repo checkout)")
+            continue
         out = root / ".claude" / "rules" / "shared-conventions.md"
         current = out.read_text() if out.exists() else None
         if current == rendered:
