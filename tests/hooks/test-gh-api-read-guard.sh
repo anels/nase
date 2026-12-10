@@ -20,6 +20,8 @@ expect() {
   fi
 }
 expect "write flag without --method is denied" 2 'gh api repos/a/b -f body=x'
+expect "attached -f shorthand without --method is denied" 2 'gh api repos/a/b -fbody=x'
+expect "attached -F shorthand without --method is denied" 2 'gh api repos/a/b -Fbody=x'
 expect "--field= without --method is denied" 2 'gh api repos/a/b --field=name=x'
 expect "--raw-field without --method is denied" 2 'gh api repos/a/b --raw-field q=x'
 expect "--input without --method is denied" 2 'gh api repos/a/b --input p.json'

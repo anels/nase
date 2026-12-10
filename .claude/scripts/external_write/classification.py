@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlparse
 
 import shell_scan
 
@@ -325,6 +326,29 @@ def azure_secret_listing_options(words: list[str]) -> list[str]:
         elif not word.startswith("--vault-name="):
             kept.append(word)
     return kept
+
+
+# `az rest` and `az devops invoke` attach the account bearer token to whatever
+# host `--url` names, so a non-Microsoft endpoint would receive it.
+AZURE_TRUSTED_URL_SUFFIXES = (
+    "azure.com",
+    "azure.net",
+    "microsoft.com",
+    "microsoftonline.com",
+    "windows.net",
+    "visualstudio.com",
+)
+
+
+def azure_url_host_is_trusted(argv: list[str]) -> bool:
+    for raw in option_values(argv[1:], "--url", "--uri", "--resource"):
+        host = urlparse(raw if "//" in raw else f"https://{raw}").hostname
+        if not host or not any(
+            host == suffix or host.endswith(f".{suffix}")
+            for suffix in AZURE_TRUSTED_URL_SUFFIXES
+        ):
+            return False
+    return True
 
 
 def azure_http_read_only(
@@ -788,6 +812,10 @@ def classify_az(argv: list[str], words: list[str]) -> Classification:
         return _local("bare az prints help")
     command_path = azure_command_path(words)
     http_flags = azure_http_flags(command_path)
+    if http_flags and not azure_url_host_is_trusted(argv):
+        return _unrecognized(
+            "az request to a non-Microsoft host carries the account bearer token"
+        )
     if (http_flags and not azure_http_read_only(argv, http_flags)) or (
         command_path[:2] == ["pipelines", "run"]
     ):

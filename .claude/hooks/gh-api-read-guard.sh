@@ -36,7 +36,8 @@ command = str((payload.get("tool_input") or {}).get("command", "") or "")
 if not re.search(r"(?:^|[\s;&|(])gh\s+api\b", command):
     sys.exit(0)
 write_flag = (
-    re.search(r"(?:^|\s)-[fF](?:$|\s)", command)
+    # `-fkey=value` and `-Fkey=value` are the attached shorthand forms.
+    re.search(r"(?:^|\s)-[fF](?:$|\s|[^\s-])", command)
     or re.search(r"(?:^|\s)--(?:raw-)?field(?:=|\s)", command)
     or re.search(r"(?:^|\s)--input(?:=|\s)", command)
 )
