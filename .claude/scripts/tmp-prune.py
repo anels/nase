@@ -9,8 +9,9 @@ An entry is deleted only when both hold:
 Never deleted, because something reads them later by a templated name no
 durable file spells out: keep/, external-actions/, .content-hashes, prune
 manifests, workspace-write-guard.py move-recovery/rollback files (the only copy
-of a source after a failed move), and fsd phase, research, QA state, and secret-allowlist files
-(kept for diagnosis next to a retained worktree).
+of a source after a failed move), fsd phase, research, QA state, and secret-allowlist files
+(kept for diagnosis next to a retained worktree), and `kb-intake-*.md` files
+(the KB intake queue, read later by glob and deleted by the drain that consumes them).
 
 Deletion is permanent. stop-backup.sh excludes workspace/tmp/ from every
 archive, so no backup can restore a pruned entry. The manifest is the only
@@ -50,6 +51,7 @@ NEVER_PREFIXES = (
     "fsd-phases-",
     "fsd-research-",
     "fsd-secret-allowlist-",
+    "kb-intake-",
 )
 DURABLE = [
     "workspace/efforts",

@@ -234,7 +234,7 @@ def recent_duplicate(jsonl: pathlib.Path, event: dict[str, Any], now: datetime) 
     for existing in reversed(recent):
         if not all(
             existing.get(k) == event.get(k)
-            for k in ("skill", "file", "access", "source", "session", "chars")
+            for k in ("skill", "file", "access", "source", "session", "chars", "section")
         ):
             continue
         ts = parse_ts(str(existing.get("ts", "")))
@@ -283,7 +283,7 @@ def record(args: argparse.Namespace) -> int:
             if args.chars is not None and len(normalized_files) == 1:
                 event["chars"] = args.chars
             if args.section and len(normalized_files) == 1:
-                title = " ".join(args.section[0].split())[:200]
+                title = " ".join(args.section.split())[:200]
                 if title:
                     event["section"] = title
             if recent_duplicate(jsonl, event, now):
@@ -323,7 +323,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     record_parser.add_argument(
         "--section",
-        nargs="+",
         help="enclosing section title of the match, only recorded for a single file",
     )
     record_parser.add_argument("--skill")

@@ -17,7 +17,7 @@ Durable knowledge enters the KB as a *candidate* first, a file second. Wrap-up a
 
 - **Session wrap-up** (`/nase:wrap-up`): decisions made, constraints learned, failed attempts, from the session just ended. The default source.
 - **Reflect** (`/nase:reflect`): recurring mistakes and lessons. Lessons that clear the promotion threshold in `kb-staleness.md -> Step D` still pass through the queue, so admission stays in one place.
-- **Confluence** (`/nase:onboard`): a page read during onboarding can yield a durable decision the repo does not hold. Source tier: Confluence grounds `medium`, never `high`, per `kb-template.md -> Entry schema`.
+- **Confluence** (`/nase:onboard`): a page read during onboarding is admitted inline by onboard under the same contract; a page read outside an onboard run yields a queued candidate. Either way the durable decision the repo does not hold is what enters. Source tier: Confluence grounds `medium`, never `high`, per `kb-template.md -> Entry schema`.
 - **Slack digests** (deferred): a channel digest can propose candidates, but a Slack-sourced candidate caps at `medium` and carries provenance (channel, date, link) before it can enter. Not wired yet.
 
 ## Candidate format
@@ -42,4 +42,4 @@ A candidate that cannot fill Non-obvious, Trigger, and Evidence is dropped at dr
 
 - **Not a journal.** A candidate is a proposed KB entry, not a log of what happened.
 - **Not a bypass.** `--auto` flows apply the same admission gates; a queued candidate has no authority a hand-written proposal lacks.
-- **Not durable state.** The queue lives in `workspace/tmp/` and the tmp prune deletes it on the usual schedule. A candidate that survives a drain becomes a KB line or nothing; a drain that leaves candidates undrained reports them, it does not move them to a second home.
+- **Not durable state.** The queue lives in `workspace/tmp/`, but `tmp-prune.py` never deletes `kb-intake-*.md` files: the queue is a templated name a drain reads later by glob. The drain deletes each queue file after every candidate in it is decided and every admitted candidate is applied. A candidate that survives a drain becomes a KB line or nothing; a drain that leaves candidates undecided reports them and leaves the file for the next drain — it does not move them to a second home.

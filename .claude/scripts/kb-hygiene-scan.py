@@ -752,16 +752,18 @@ def curation_scan(
     # Provenance nominations: an externally sourced claim marked high with no
     # resolvable link. The trust ladder in kb-write-routing.md decides the repair
     # (lower the tier, or add the source), so this stays a nomination either way.
+    # The match is a substring heuristic: confidence wording is matched
+    # case-insensitively, and any slack/confluence mention counts as external.
     for section in sections:
         if section["level"] < 2 or is_protected(section, lines):
             continue
         body = "\n".join(lines[section["start"] : section["end"]])
+        body_lower = body.lower()
         confidence = (
-            "**Confidence:** high" in body
-            or "**Confidence**: high" in body
-            or "**Confidence:** High" in body
+            "**confidence:** high" in body_lower
+            or "**confidence**: high" in body_lower
         )
-        external = "slack" in body.lower() or "confluence" in body.lower()
+        external = "slack" in body_lower or "confluence" in body_lower
         if confidence and external and "http" not in body:
             issues.append(
                 issue(

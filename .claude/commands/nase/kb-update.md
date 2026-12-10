@@ -13,13 +13,15 @@ The KB is the workspace's long-term memory - it outlives individual sessions.
 Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-map.md`, cross-reference edits, and split/move operations. Use `python3 .claude/scripts/workspace-write-guard.py stage` for every full-file durable write. Format entries per `.claude/docs/kb-template.md → Writing Conventions`.
 
 **Input:** $ARGUMENTS
-(If empty, reflect on recent work and identify what's worth capturing.)
+(If empty and the intake queue is empty, reflect on recent work and identify what's worth capturing.)
 
 ## Steps
 
 0. **Language:** KB structural headings stay English; freeform KB prose follows `conversation:` unless the target file already has a stronger local convention.
 
 0a. **Confidential marker guard:** Follow `.claude/docs/confidential-marker.md`. Check only user-provided arguments and the session content being persisted, not this command file or policy docs. If that content contains `[CONFIDENTIAL]`, refuse to persist it and ask the user for a sanitized restatement.
+
+0b. **Drain the intake queue first.** Before step 1, read every `workspace/tmp/kb-intake-*.md`, oldest first. Each candidate goes through the Shared admission contract (`.claude/docs/kb-write-routing.md`) exactly like a hand-written proposal from $ARGUMENTS: the recovery-cost gate, the Verification triad (V2 and V3 are gates), and the source tier. Survivors become input to steps 1–9 alongside $ARGUMENTS, if any — resolve each survivor's domain in step 1 and group survivors by target file; a candidate that cannot fill Non-obvious, Trigger, and Evidence, or that fails any gate, is dropped and named in the step 9 report with the gate it failed. Delete a queue file only after every candidate in it is decided and every admitted candidate is applied (step 9); if the run stops at the gate, leave the files — the next drain re-runs admission, and duplicates surface in the step 2a conflict check. If the queue is empty, proceed with $ARGUMENTS as before.
 
 1. Identify the domain from $ARGUMENTS or recent context:
 
@@ -40,7 +42,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - **Hits only in the target file:** update the existing current-state section instead of appending a duplicate, and show that entry in the step 9 diff
    - **No hits:** proceed silently
 
-3. Determine what to add:
+3. Determine what to add (drain survivors from step 0b first, then $ARGUMENTS):
    - New patterns or gotchas discovered
    - Architectural decisions made
    - Constraints clarified
@@ -136,7 +138,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - Do not add frontmatter solely for KB metadata. Preserve existing frontmatter unless the target file already defines its own local metadata contract.
    - Do not write read/access timestamps into `.domain-map.md`; usage telemetry owns access history.
 
-9. Stage every complete changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path. Apply KB content files first and the map shard last, so metadata never claims a content change that did not land. Then confirm what was added, where, whether the file was split, and what links were added.
+9. Stage every complete changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path. Apply KB content files first and the map shard last, so metadata never claims a content change that did not land. Then confirm what was added, where, whether the file was split, what links were added, and which intake candidates were dropped, by name, if any.
 
 ## Error Handling
 

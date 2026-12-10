@@ -13,4 +13,4 @@ Discovery is mode-independent: the value audit runs under `--report-only` too; o
 
 ## Unvalidated rules
 
-The consumption window is whatever the usage report defaults to; no tuning has backed a different window. "First pass covers `high` entries only" is a cost cap, not a claim that `medium` entries cannot contradict a source.
+The consumption window is whatever the usage report defaults to; no tuning has backed a different window. "First pass covers `high` entries only" is a cost cap, not a claim that `medium` entries cannot contradict a source. The `provenance_candidate` nomination is a substring heuristic (a high-confidence wording, a `slack`/`confluence` mention, no `http` string): it over-nominates passing mentions and under-nominates claims whose resolvable link is not an `http` string. A nomination is a prompt for a human judgment, never an automatic repair.

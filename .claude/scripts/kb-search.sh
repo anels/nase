@@ -568,8 +568,14 @@ render_section() {
   while IFS=$'\t' read -r _score _fresh _terms kb_file entry; do
     [ -n "$kb_file" ] || continue
     # The entry text opens with its own heading line; that heading is the section
-    # the report ranks. The dedup window in kb-usage-log.py collapses repeats.
-    section_title=$(printf '%s' "$entry" | tr '\037' '\n' | sed -n '1{s/^##* *//;s/ *$//;p;}')
+    # the report ranks. Only a heading line counts: anything else is entry body,
+    # and recording it would rank a content fragment as a section. The dedup
+    # window in kb-usage-log.py collapses same-section repeats.
+    first_line=$(printf '%s' "$entry" | tr '\037' '\n' | sed -n '1p')
+    case "$first_line" in
+      \#*) section_title=$(printf '%s' "$first_line" | sed 's/^##* *//;s/ *$//') ;;
+      *) section_title="" ;;
+    esac
     log_kb_search_result "$kb_file" "$section_title"
   done < "$TOP_RESULTS_FILE"
 
