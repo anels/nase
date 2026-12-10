@@ -344,6 +344,9 @@ ALLOWED_KEYS = {
 }
 
 
+BLOCK_SCALAR_RE = re.compile(r"^[|>][0-9+-]{0,2}$")
+
+
 def lint_frontmatter(text: str) -> list[str]:
     """Port of the D17/D18 checks; returns human-readable findings."""
     match = re.match(r"^---\n(.*?)\n---\n", text, re.S)
@@ -351,7 +354,11 @@ def lint_frontmatter(text: str) -> list[str]:
         return ["missing frontmatter"]
     fields: list[tuple[str, str]] = []
     findings: list[str] = []
-    for raw in match.group(1).splitlines():
+    lines = match.group(1).splitlines()
+    index = 0
+    while index < len(lines):
+        raw = lines[index]
+        index += 1
         if not raw.strip() or raw.startswith((" ", "#")):
             continue
         if ":" not in raw:
@@ -359,7 +366,20 @@ def lint_frontmatter(text: str) -> list[str]:
             continue
         key, value = raw.split(":", 1)
         key = key.strip()
-        fields.append((key, unquote(value, json_double=True)))
+        value = value.strip()
+        if BLOCK_SCALAR_RE.match(value):
+            # a block scalar hides the value in the indented lines that follow
+            block: list[str] = []
+            while index < len(lines) and (
+                lines[index].startswith((" ", "\t")) or not lines[index].strip()
+            ):
+                block.append(lines[index].strip() if lines[index].strip() else "")
+                index += 1
+            joiner = "\n" if value.startswith("|") else " "
+            value = joiner.join(part for part in block).strip()
+        else:
+            value = unquote(value, json_double=True)
+        fields.append((key, value))
         if key not in ALLOWED_KEYS:
             findings.append(f"unsupported frontmatter key {key!r}")
     mapping = dict(fields)
@@ -399,3 +419,13 @@ def test_frontmatter_linter_catches_drift():
         base.replace("argument-hint: h\n", "")
     ))
     assert lint_frontmatter("no frontmatter here") == ["missing frontmatter"]
+    # block scalars: the folded/literal value is what gets bounded and ASCII-checked
+    long_block = "argument-hint: >-\n    " + "w" * 90 + "\n"
+    assert any("argument-hint length" in f for f in lint_frontmatter(
+        base.replace("argument-hint: h\n", long_block)
+    ))
+    assert any("CJK" in f for f in lint_frontmatter(
+        base.replace("description: d", "description: |\n    摘要")
+    ))
+    block_base = "argument-hint: |\n    h\n"
+    assert lint_frontmatter(base.replace("argument-hint: h\n", block_base)) == []

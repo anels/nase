@@ -115,13 +115,26 @@ for path in ["CLAUDE.md", *sorted(glob.glob(".claude/rules/*.md"))]:
             if m:
                 headings.add(m.group(1))
 
-listing = subprocess.run(
+proc = subprocess.run(
     ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     capture_output=True,
     text=True,
     check=False,
-).stdout
-for path in sorted(set(p for p in listing.split("\0") if p.endswith((".md", ".sh")))):
+)
+if proc.returncode != 0:
+    # fail closed: an empty listing outside a repo would pass the citation check vacuously
+    print(f"DANGLING  git ls-files failed (exit {proc.returncode}): {proc.stderr.strip()[:200]}")
+    sys.exit(1)
+listing = proc.stdout
+files = sorted(set(p for p in listing.split("\0") if p.endswith((".md", ".sh"))))
+if not files and any(
+        name.endswith(".md")
+        for dirpath, dirs, names in os.walk(".")
+        if ".git" not in dirs
+        for name in names):
+    print("DANGLING  git ls-files returned nothing in a repo with .md files")
+    sys.exit(1)
+for path in files:
     if not os.path.isfile(path):
         continue
     with open(path, encoding="utf-8", errors="replace") as fh:

@@ -260,6 +260,54 @@ write_doc history/old-sections.md 'old sections without frontmatter'
 out=$(run_dir)
 assert_not_contains "directory walk skips history/" "$out" "history/old-sections.md"
 
+# --- blocked-by ---------------------------------------------------------------
+
+write_doc blocked-active.md '---
+status: in-progress
+blocked-by: fix-the-thing
+---
+## Lifecycle'
+out=$(run_one blocked-active.md)
+assert_exit "active status with blocked-by fails" 1 "$?"
+assert_contains "active-with-blocker names the rule" "$out" "blocked-by-active"
+
+write_doc blocked-ok.md '---
+status: blocked
+blocked-by:
+  - https://github.com/acme/widget/pull/9
+  - JIRA-1234
+  - waiting on legal
+---
+## Lifecycle'
+out=$(run_one blocked-ok.md)
+assert_exit "blocked status may carry blockers" 0 "$?"
+assert_not_contains "PR and Jira referents are not statically resolvable" "$out" "blocked-by-resolved"
+
+write_doc blocked-placeholder.md '---
+status: blocked
+blocked-by: none
+---
+## Lifecycle'
+out=$(run_one blocked-placeholder.md)
+assert_exit "placeholder blocker fails" 1 "$?"
+assert_contains "placeholder names the delete-the-key rule" "$out" "blocked-by-placeholder"
+
+write_doc done/fix-the-thing.md '---
+status: completed
+pr: https://github.com/acme/widget/pull/9
+---
+## Lifecycle'
+write_doc blocked-resolved.md '---
+status: blocked
+blocked-by: fix-the-thing
+---
+## Lifecycle'
+out=$(run_dir)
+assert_exit "resolved slug blocker fails" 1 "$?"
+assert_contains "resolved slug names the cleanup" "$out" "blocked-by-resolved"
+rm "$EFFORTS/done/fix-the-thing.md" "$EFFORTS/blocked-resolved.md" "$EFFORTS/blocked-active.md" \
+   "$EFFORTS/blocked-ok.md" "$EFFORTS/blocked-placeholder.md"
+
 # --- default path -------------------------------------------------------------
 
 DEFAULT_ROOT=$(mktemp -d)

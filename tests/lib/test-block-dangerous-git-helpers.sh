@@ -12,11 +12,8 @@ fi
 fail=0
 pass=0
 
-test_case() {
-  local desc="$1" cmd="$2" expect="$3"
-  local rc out
-  out=$(printf '{"tool_input":{"command":%s}}' "$(printf '%s' "$cmd" | jq -Rs .)" | bash "$HOOK" 2>&1)
-  rc=$?
+_assert_hook_outcome() {
+  local expect="$1" desc="$2" rc="$3" out="$4"
   if [[ "$expect" == "block" && "$rc" == "2" ]] || [[ "$expect" == "allow" && "$rc" == "0" ]]; then
     printf 'PASS  [%s] %-30s rc=%s\n' "$expect" "$desc" "$rc"
     pass=$((pass+1))
@@ -26,34 +23,27 @@ test_case() {
   fi
 }
 
+test_case() {
+  local desc="$1" cmd="$2" expect="$3" rc out
+  out=$(printf '{"tool_input":{"command":%s}}' "$(printf '%s' "$cmd" | jq -Rs .)" | bash "$HOOK" 2>&1)
+  rc=$?
+  _assert_hook_outcome "$expect" "$desc" "$rc" "$out"
+}
+
 test_case_in_dir() {
-  local desc="$1" cmd="$2" expect="$3" workdir="$4"
-  local rc out
+  local desc="$1" cmd="$2" expect="$3" workdir="$4" rc out
   out=$(printf '{"tool_input":{"command":%s}}' "$(printf '%s' "$cmd" | jq -Rs .)" | (cd "$workdir" && bash "$HOOK") 2>&1)
   rc=$?
-  if [[ "$expect" == "block" && "$rc" == "2" ]] || [[ "$expect" == "allow" && "$rc" == "0" ]]; then
-    printf 'PASS  [%s] %-30s rc=%s\n' "$expect" "$desc" "$rc"
-    pass=$((pass+1))
-  else
-    printf 'FAIL  [%s] %-30s rc=%s\n      out: %s\n' "$expect" "$desc" "$rc" "$out"
-    fail=$((fail+1))
-  fi
+  _assert_hook_outcome "$expect" "$desc" "$rc" "$out"
 }
 
 # Same as test_case, with the tool name a PowerShell call carries.
 test_case_tool() {
-  local tool="$1" desc="$2" cmd="$3" expect="$4" workdir="${5:-.}"
-  local rc out
+  local tool="$1" desc="$2" cmd="$3" expect="$4" workdir="${5:-.}" rc out
   out=$(jq -cn --arg tool "$tool" --arg cmd "$cmd" '{tool_name:$tool,tool_input:{command:$cmd}}' \
     | (cd "$workdir" && bash "$HOOK") 2>&1)
   rc=$?
-  if [[ "$expect" == "block" && "$rc" == "2" ]] || [[ "$expect" == "allow" && "$rc" == "0" ]]; then
-    printf 'PASS  [%s] %-30s rc=%s\n' "$expect" "$desc" "$rc"
-    pass=$((pass+1))
-  else
-    printf 'FAIL  [%s] %-30s rc=%s\n      out: %s\n' "$expect" "$desc" "$rc" "$out"
-    fail=$((fail+1))
-  fi
+  _assert_hook_outcome "$expect" "$desc" "$rc" "$out"
 }
 
 make_git_repo_on_branch() {

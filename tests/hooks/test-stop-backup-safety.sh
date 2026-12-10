@@ -59,7 +59,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$omitbin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup rejects an archive that omits a source file" 1 "$rc" "$out"
-assert_contains "incomplete archive rejection is explicit" "$out" "does not match its source manifest"
+assert_output_contains "incomplete archive rejection is explicit" "$out" "does not match its source manifest"
 if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  incomplete archive creates no external backup\n'
   pass=$((pass + 1))
@@ -91,7 +91,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$authoritybin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup rejects an archiver that rewrites the bound manifest" 1 "$rc" "$out"
-assert_contains "manifest authority rejection is explicit" "$out" "snapshot authority changed"
+assert_output_contains "manifest authority rejection is explicit" "$out" "snapshot authority changed"
 
 extradirbin="$fixture/extradirbin"
 mkdir -p "$extradirbin"
@@ -126,7 +126,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$extradirbin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup rejects an archive with an extra directory" 1 "$rc" "$out"
-assert_contains "extra directory rejection is explicit" "$out" "does not match its source manifest"
+assert_output_contains "extra directory rejection is explicit" "$out" "does not match its source manifest"
 
 repo="$fixture/inside-workspace-repo"
 make_repo "$repo"
@@ -134,7 +134,7 @@ printf 'backup-target=%s\n' "$repo/workspace/backups" > "$repo/.local-paths"
 out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "reject target inside workspace" 1 "$rc" "$out"
-assert_contains "inside-workspace rejection explains boundary" "$out" "backup target must be outside workspace/"
+assert_output_contains "inside-workspace rejection explains boundary" "$out" "backup target must be outside workspace/"
 
 repo="$fixture/canonical-inside-workspace-repo"
 make_repo "$repo"
@@ -142,8 +142,8 @@ printf 'backup-target=%s\n' "$repo/workspace/../workspace/backups" > "$repo/.loc
 out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "reject canonicalized target inside workspace" 1 "$rc" "$out"
-assert_contains "canonical inside-workspace message includes resolved path" "$out" "resolves to:"
-assert_contains "canonical inside-workspace message includes workspace target" "$out" "canonical-inside-workspace-repo/workspace/backups"
+assert_output_contains "canonical inside-workspace message includes resolved path" "$out" "resolves to:"
+assert_output_contains "canonical inside-workspace message includes workspace target" "$out" "canonical-inside-workspace-repo/workspace/backups"
 
 repo="$fixture/no-repo-paths-repo"
 target="$fixture/no-repo-backups"
@@ -198,7 +198,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup rejects workspace symlink before archive" 1 "$rc" "$out"
-assert_contains "symlink rejection names the security preflight" "$out" "workspace security preflight failed"
+assert_output_contains "symlink rejection names the security preflight" "$out" "workspace security preflight failed"
 if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  symlink rejection creates no archive\n'
   pass=$((pass + 1))
@@ -228,7 +228,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && RACE_OUTSIDE="$outside" PATH="$racebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup rejects symlink inserted after live preflight" 1 "$rc" "$out"
-assert_contains "raced snapshot rejection is explicit" "$out" "private workspace snapshot changed during archive creation"
+assert_output_contains "raced snapshot rejection is explicit" "$out" "private workspace snapshot changed during archive creation"
 if ! has_archive "$target" 2>/dev/null; then
   printf 'PASS  raced symlink creates no external archive\n'
   pass=$((pass + 1))
@@ -246,7 +246,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup with quoted plaintext credential still runs" 0 "$rc" "$out"
-assert_contains "quoted plaintext credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
+assert_output_contains "quoted plaintext credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
 if grep -q '\[WARNING\] credential-like values in workspace were backed up' \
   "$repo/workspace/logs/.backup-status" 2>/dev/null; then
   printf 'PASS  the advisory warning is recorded in .backup-status for the next session\n'
@@ -272,7 +272,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup with escaped JSON credential still runs" 0 "$rc" "$out"
-assert_contains "escaped JSON credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
+assert_output_contains "escaped JSON credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
 if has_archive "$target" 2>/dev/null; then
   printf 'PASS  escaped JSON credential is advisory and the archive is created\n'
   pass=$((pass + 1))
@@ -290,7 +290,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup with triple-quoted credential still runs" 0 "$rc" "$out"
-assert_contains "triple-quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
+assert_output_contains "triple-quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
 if has_archive "$target" 2>/dev/null; then
   printf 'PASS  triple-quoted credential is advisory and the archive is created\n'
   pass=$((pass + 1))
@@ -307,7 +307,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup with a short-declaration credential still runs" 0 "$rc" "$out"
-assert_contains "a short-declaration credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
+assert_output_contains "a short-declaration credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
 if has_archive "$target" 2>/dev/null; then
   printf 'PASS  a short-declaration credential is advisory and the archive is created\n'
   pass=$((pass + 1))
@@ -326,7 +326,7 @@ printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "backup with an overlong quoted credential still runs" 0 "$rc" "$out"
-assert_contains "an overlong quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
+assert_output_contains "an overlong quoted credential is reported as a warning" "$out" "credential-like values in workspace were backed up"
 if has_archive "$target" 2>/dev/null; then
   printf 'PASS  an overlong quoted credential is advisory and the archive is created\n'
   pass=$((pass + 1))
@@ -355,7 +355,7 @@ printf 'backup-target=%s\nsource=%s\n' "$target" "$commit_repo" > "$repo/.local-
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "credential-like commit subject is skipped before workspace write" 0 "$rc" "$out"
-assert_contains "credential-like commit subject skip is reported" "$out" "skipped a commit summary containing a credential-like value"
+assert_output_contains "credential-like commit subject skip is reported" "$out" "skipped a commit summary containing a credential-like value"
 if ! grep -R -q subject_canary_2481 "$repo/workspace"; then
   printf 'PASS  credential-like commit subject never reaches workspace\n'
   pass=$((pass + 1))
@@ -424,7 +424,7 @@ else
   printf 'FAIL  existing commit section was rewritten\n      log: %s\n' "$(cat "$repo/workspace/logs/$today.md")" >&2
   fail=$((fail + 1))
 fi
-assert_contains "new commit summary appended" "$(cat "$repo/workspace/logs/$today.md")" "seed workspace"
+assert_output_contains "new commit summary appended" "$(cat "$repo/workspace/logs/$today.md")" "seed workspace"
 
 # --- content dedup: an unchanged workspace must not publish a second archive ----------
 # The hook appends to workspace/logs/.backup-status on every run, so a naive manifest
@@ -453,7 +453,7 @@ sleep 1
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "unchanged rerun succeeds" 0 "$rc" "$out"
-assert_contains "unchanged rerun reports a skip" "$out" "workspace unchanged since last archive"
+assert_output_contains "unchanged rerun reports a skip" "$out" "workspace unchanged since last archive"
 assert_exit "unchanged rerun published no second archive" 1 "$(count_archives "$target")" "$out"
 
 sleep 1

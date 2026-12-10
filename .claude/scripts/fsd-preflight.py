@@ -14,6 +14,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nase_git
+from frontmatter_scalar import extract_frontmatter_scalar, unquote
 from nase_script import utf8_stdio
 
 # The tool probe is the one call here that does not go through nase_git, so it carries
@@ -150,22 +151,10 @@ def tool_availability(root: Path) -> list[dict[str, Any]]:
 
 
 def frontmatter_field(text: str, field: str) -> str:
-    match = re.match(r"^---\n(.*?)\n---\n", text, re.DOTALL)
-    if not match:
+    raw = extract_frontmatter_scalar(text, field)[0]
+    if raw is None:
         return ""
-    for line in match.group(1).splitlines():
-        if line.startswith(f"{field}:"):
-            value = line.split(":", 1)[1].strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-                if value[0] == '"':
-                    try:
-                        value = json.loads(value)
-                    except json.JSONDecodeError:
-                        value = value[1:-1]
-                else:
-                    value = value[1:-1]
-            return re.sub(r"\s+", " ", value).strip()
-    return ""
+    return re.sub(r"\s+", " ", unquote(raw, json_double=True)).strip()
 
 
 def claude_run_skills(repo: Path) -> dict[str, Any]:

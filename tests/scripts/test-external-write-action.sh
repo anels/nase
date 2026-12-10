@@ -6,20 +6,15 @@ ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 SCRIPT="$ROOT/.claude/scripts/external-write-action.py"
 # shellcheck source=tests/lib/platform.sh
 source "$ROOT/tests/lib/platform.sh"
+# shellcheck source=tests/lib/fake-cli.sh
+source "$ROOT/tests/lib/fake-cli.sh"
+# shellcheck source=tests/lib/hook-expect.sh
+source "$ROOT/tests/lib/hook-expect.sh"
 TMPDIR_TEST=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_TEST"' EXIT
 
 mkdir -p "$TMPDIR_TEST/bin" "$TMPDIR_TEST/workspace/tmp"
 
-# Windows cannot launch an extensionless bash script, and a bare `gh` would then
-# resolve to the real CLI further down PATH. A `.cmd` shim keeps the fake first.
-fake_cli() {
-  chmod +x "$1"
-  case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) printf '@bash "%%~dp0%s" %%*
-' "${1##*/}" > "$1.cmd" ;;
-  esac
-}
 export GH_CONFIG_DIR="$TMPDIR_TEST/gh-config"
 git -C "$TMPDIR_TEST" init -q
 git -C "$TMPDIR_TEST" remote add origin https://github.com/owner/example.git
@@ -61,19 +56,6 @@ exit "${NASE_FAKE_EXIT:-0}"
 SH
 fake_cli "$TMPDIR_TEST/bin/gh"
 
-pass=0
-fail=0
-
-report() {
-  local ok="$1" name="$2" detail="${3:-}"
-  if [[ "$ok" -eq 0 ]]; then
-    printf 'PASS  %s\n' "$name"
-    pass=$((pass + 1))
-  else
-    printf 'FAIL  %s%s\n' "$name" "${detail:+: $detail}" >&2
-    fail=$((fail + 1))
-  fi
-}
 
 expect_rc() {
   local name="$1" expected="$2"
@@ -83,18 +65,18 @@ expect_rc() {
   local rc=$?
   set -e
   if [[ "$rc" -eq "$expected" ]]; then
-    report 0 "$name"
+    report 1 "$name"
   else
-    report 1 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
+    report 0 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
   fi
 }
 
 expect_jq() {
   local name="$1" expression="$2" file="$3"
   if jq -e "$expression" "$file" >/dev/null; then
-    report 0 "$name"
-  else
     report 1 "$name"
+  else
+    report 0 "$name"
   fi
 }
 
@@ -108,9 +90,9 @@ expect_guard_rc() {
   rc=$?
   set -e
   if [[ "$rc" -eq "$expected" ]]; then
-    report 0 "$name"
+    report 1 "$name"
   else
-    report 1 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
+    report 0 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
   fi
 }
 
@@ -190,9 +172,9 @@ expect_guard_cwd_rc() {
   rc=$?
   set -e
   if [[ "$rc" -eq "$expected" ]]; then
-    report 0 "$name"
+    report 1 "$name"
   else
-    report 1 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
+    report 0 "$name" "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
   fi
 }
 GQ_SUB="$GQ_DIR/sub"
@@ -239,7 +221,7 @@ if [[ -L "$GQ_SUB/link.graphql" ]]; then
   expect_guard_cwd_rc "graphql-query-file-read: symlink escaping cwd is a write" 10 "$GQ_SUB" \
     "gh api graphql -F query=@link.graphql"
 else
-  report 0 "graphql-query-file-read: symlink escaping cwd (symlinks unavailable on this host, skipped)"
+  report 1 "graphql-query-file-read: symlink escaping cwd (symlinks unavailable on this host, skipped)"
 fi
 # Golden rows driven through the hook as both shells send them. The guard splits words as
 # POSIX does; PowerShell also splits at quotes, other whitespace, and a dot after a
@@ -259,9 +241,9 @@ expect_gq_hook() {
     rc=$?
     set -e
     if [[ "$rc" -eq "$expected" ]]; then
-      report 0 "graphql-query-file-read: [$tool] $command"
+      report 1 "graphql-query-file-read: [$tool] $command"
     else
-      report 1 "graphql-query-file-read: [$tool] $command" \
+      report 0 "graphql-query-file-read: [$tool] $command" \
         "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
     fi
   done
@@ -275,9 +257,9 @@ expect_exact_word_hook() {
     rc=$?
     set -e
     if [[ "$rc" -eq "$expected" ]]; then
-      report 0 "exact-word-rules: [$tool] $command"
+      report 1 "exact-word-rules: [$tool] $command"
     else
-      report 1 "exact-word-rules: [$tool] $command" \
+      report 0 "exact-word-rules: [$tool] $command" \
         "expected $expected, got $rc: $(cat "$TMPDIR_TEST/err")"
     fi
   done
@@ -352,7 +334,7 @@ done
 if [[ "$GQ_SUB_NATIVE" == [A-Za-z]:/* ]]; then
   expect_gq_hook 2 "gh api graphql -F query=@${GQ_SUB_NATIVE#??}/q.graphql"
 else
-  report 0 "graphql-query-file-read: rooted path without a drive (Windows only, skipped)"
+  report 1 "graphql-query-file-read: rooted path without a drive (Windows only, skipped)"
 fi
 # The hook runs under a 15s limit, so its check on the raw command must stay linear: a long
 # run of newlines before a later command must not stall it.
@@ -366,9 +348,9 @@ timeout 15 bash "$GQ_HOOK" < "$TMPDIR_TEST/newlines.json" > "$TMPDIR_TEST/out" 2
 GQ_RC=$?
 set -e
 if [[ "$GQ_RC" -eq 2 ]]; then
-  report 0 "graphql-query-file-read: a mutation after 100000 newlines is blocked within 15s"
+  report 1 "graphql-query-file-read: a mutation after 100000 newlines is blocked within 15s"
 else
-  report 1 "graphql-query-file-read: a mutation after 100000 newlines is blocked within 15s" \
+  report 0 "graphql-query-file-read: a mutation after 100000 newlines is blocked within 15s" \
     "expected 2, got $GQ_RC (124 is a timeout): $(cat "$TMPDIR_TEST/err")"
 fi
 expect_guard_rc "gh pr create inside git rebase -x is blocked" 10 \
@@ -398,9 +380,9 @@ expect_rc "raw-field @file body is blocked because gh sends it literally" 2 \
     --system github --summary "reply with literal path" -- \
     gh api --method POST "$REPLY_ENDPOINT" -f "body=@$TMPDIR_TEST/reply.md"
 if grep -q -- '--input' "$TMPDIR_TEST/err"; then
-  report 0 "raw-field @file rejection names the --input replacement"
+  report 1 "raw-field @file rejection names the --input replacement"
 else
-  report 1 "raw-field @file rejection names the --input replacement" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "raw-field @file rejection names the --input replacement" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 expect_rc "attached raw-field @file body is blocked" 2 \
@@ -444,9 +426,9 @@ for repoless in "pr merge 12 --squash" "pr create --draft" "issue close 3" \
     python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
       --system github --summary "no repository named" -- gh $repoless
   if grep -q 'names no repository' "$TMPDIR_TEST/err"; then
-    report 0 "repo-less refusal says to add -R: gh $repoless"
+    report 1 "repo-less refusal says to add -R: gh $repoless"
   else
-    report 1 "repo-less refusal says to add -R: gh $repoless" "$(cat "$TMPDIR_TEST/err")"
+    report 0 "repo-less refusal says to add -R: gh $repoless" "$(cat "$TMPDIR_TEST/err")"
   fi
 done
 # gh takes the repository option before the verb; the URL owner check must still apply.
@@ -457,9 +439,9 @@ for selector in "-R owner/example pr merge" "--repo owner/example pr merge" \
     python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "other owner" -- \
       gh $selector https://github.com/other/example/pull/1
   if grep -q 'does not match the PR/issue URL' "$TMPDIR_TEST/err"; then
-    report 0 "the refusal names the URL mismatch: gh $selector"
+    report 1 "the refusal names the URL mismatch: gh $selector"
   else
-    report 1 "the refusal names the URL mismatch: gh $selector" "$(cat "$TMPDIR_TEST/err")"
+    report 0 "the refusal names the URL mismatch: gh $selector" "$(cat "$TMPDIR_TEST/err")"
   fi
 done
 for url in https://github.com/other/example/pull/1/ https://github.com/other/example/pull/1/files \
@@ -469,9 +451,9 @@ for url in https://github.com/other/example/pull/1/ https://github.com/other/exa
     python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "other owner" -- \
       gh -R owner/example pr merge "$url"
   if grep -q 'write a PR URL as' "$TMPDIR_TEST/err"; then
-    report 0 "the refusal names the URL spelling: $url"
+    report 1 "the refusal names the URL spelling: $url"
   else
-    report 1 "the refusal names the URL spelling: $url" "$(cat "$TMPDIR_TEST/err")"
+    report 0 "the refusal names the URL spelling: $url" "$(cat "$TMPDIR_TEST/err")"
   fi
 done
 expect_rc "a leading -R accepts the PR URL of its own owner" 0 \
@@ -506,9 +488,9 @@ prepare_config_case() {
 }
 expect_err_has() {
   if grep -Fq -- "$2" "$TMPDIR_TEST/err"; then
-    report 0 "$1"
+    report 1 "$1"
   else
-    report 1 "$1" "stderr lacks '$2': $(cat "$TMPDIR_TEST/err")"
+    report 0 "$1" "stderr lacks '$2': $(cat "$TMPDIR_TEST/err")"
   fi
 }
 
@@ -862,9 +844,9 @@ expect_jq "Terraform global option does not become a payload file" \
 
 manifest=$(prepare_action)
 if [[ -f "$manifest" ]] && jq -e '.action.argv[0] == "gh" and .action.github_host == "github.com" and .action.github_owner == "owner" and .action.github_account == "expected" and .action.payload_sha256' "$manifest" >/dev/null; then
-  report 0 "prepare writes a payload-bound manifest"
-else
   report 1 "prepare writes a payload-bound manifest"
+else
+  report 0 "prepare writes a payload-bound manifest"
 fi
 
 manifest=$(prepare_action)
@@ -874,9 +856,9 @@ NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-token-args" NASE_FAKE_CAPTURE_ENV="$TMPDIR_TES
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ "$(<"$TMPDIR_TEST/gh-token-env")" == "github.com|unset|set|expected" ]] \
   && grep -q -- 'pr create --draft' "$TMPDIR_TEST/gh-token-args"; then
-  report 0 "execute uses the manifest-bound GitHub token without switching accounts"
-else
   report 1 "execute uses the manifest-bound GitHub token without switching accounts"
+else
+  report 0 "execute uses the manifest-bound GitHub token without switching accounts"
 fi
 
 manifest=$(prepare_action)
@@ -911,9 +893,9 @@ NASE_FAKE_OUTPUT="$TMPDIR_TEST/personal-gh-args" NASE_FAKE_CAPTURE_ENV="$TMPDIR_
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ "$(<"$TMPDIR_TEST/personal-gh-env")" == "github.com|unset|set|personal" ]] \
   && grep -q -- 'pr create --draft' "$TMPDIR_TEST/personal-gh-args"; then
-  report 0 "personal target selects the personal GitHub token"
-else
   report 1 "personal target selects the personal GitHub token"
+else
+  report 0 "personal target selects the personal GitHub token"
 fi
 
 manifest=$(prepare_action)
@@ -923,9 +905,9 @@ GH_REPO=personal/example GH_TOKEN=test-only-placeholder \
   PATH="$TMPDIR_TEST/bin:$PATH" \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ "$(<"$TMPDIR_TEST/gh-env")" == "github.com|unset|set|expected" ]]; then
-  report 0 "GitHub execution replaces repository and token environment overrides"
-else
   report 1 "GitHub execution replaces repository and token environment overrides"
+else
+  report 0 "GitHub execution replaces repository and token environment overrides"
 fi
 
 GH_REPO=personal/example python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
@@ -947,9 +929,9 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/n
 NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-args" PATH="$TMPDIR_TEST/bin:$PATH" \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if grep -q -- 'pr create --draft' "$TMPDIR_TEST/gh-args" && [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "authorized action runs once and consumes token"
-else
   report 1 "authorized action runs once and consumes token"
+else
+  report 0 "authorized action runs once and consumes token"
 fi
 
 # A non-GitHub write must not inherit ambient GitHub credentials, while keeping the
@@ -980,21 +962,21 @@ GH_TOKEN=ambient-gh GITHUB_TOKEN=ambient-github GH_REPO=owner/example \
 if grep -qx 'GH_TOKEN=unset' "$TMPDIR_TEST/az-env" \
   && grep -qx 'GITHUB_TOKEN=unset' "$TMPDIR_TEST/az-env" \
   && grep -qx 'GH_REPO=unset' "$TMPDIR_TEST/az-env"; then
-  report 0 "non-GitHub write strips ambient GitHub credentials"
+  report 1 "non-GitHub write strips ambient GitHub credentials"
 else
-  report 1 "non-GitHub write strips ambient GitHub credentials" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
+  report 0 "non-GitHub write strips ambient GitHub credentials" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
 fi
 if grep -qxF "AZURE_CONFIG_DIR=$TMPDIR_TEST/azure-config" "$TMPDIR_TEST/az-env" \
   && grep -qxF "KUBECONFIG=$TMPDIR_TEST/kubeconfig" "$TMPDIR_TEST/az-env"; then
-  report 0 "non-GitHub write keeps its target selectors"
+  report 1 "non-GitHub write keeps its target selectors"
 else
-  report 1 "non-GitHub write keeps its target selectors" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
+  report 0 "non-GitHub write keeps its target selectors" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
 fi
 if grep -q 'AZURE_CONFIG_DIR is set' "$TMPDIR_TEST/az-stderr" \
   && ! grep -q 'KUBECONFIG is set' "$TMPDIR_TEST/az-stderr"; then
-  report 0 "selector note names only the variables its system reads"
+  report 1 "selector note names only the variables its system reads"
 else
-  report 1 "selector note names only the variables its system reads" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-stderr")"
+  report 0 "selector note names only the variables its system reads" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-stderr")"
 fi
 
 manifest=$(prepare_action)
@@ -1012,9 +994,9 @@ PY
 expect_rc "tampered manifest is blocked" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "tamper failure consumes token"
-else
   report 1 "tamper failure consumes token"
+else
+  report 0 "tamper failure consumes token"
 fi
 
 expect_rc "read-only command cannot become an external write action" 2 \
@@ -1025,9 +1007,9 @@ printf '{not valid json\n' > "$TMPDIR_TEST/workspace/.external-write-token"
 expect_rc "malformed token is blocked" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "malformed-token failure consumes token"
-else
   report 1 "malformed-token failure consumes token"
+else
+  report 0 "malformed-token failure consumes token"
 fi
 
 manifest=$(prepare_action)
@@ -1044,9 +1026,9 @@ PY
 expect_rc "expired token is blocked" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "expired-token failure consumes token"
-else
   report 1 "expired-token failure consumes token"
+else
+  report 0 "expired-token failure consumes token"
 fi
 
 PAYLOAD_FILE="$TMPDIR_TEST/pr-body.md"
@@ -1060,9 +1042,9 @@ printf 'changed after approval\n' > "$PAYLOAD_FILE"
 expect_rc "payload drift is blocked" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "payload-drift failure consumes token"
-else
   report 1 "payload-drift failure consumes token"
+else
+  report 0 "payload-drift failure consumes token"
 fi
 
 EQUALS_PAYLOAD="$TMPDIR_TEST/equals-body.json"
@@ -1072,9 +1054,9 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   az rest --method patch --uri https://example.invalid --body="@$EQUALS_PAYLOAD" > "$TMPDIR_TEST/equals-prepared.json"
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/equals-prepared.json")
 if jq -e '.action.payload_files | any(.arg_index == 6 and (.sha256 | type == "string"))' "$manifest" >/dev/null; then
-  report 0 "equals-form payload is hash-bound"
-else
   report 1 "equals-form payload is hash-bound"
+else
+  report 0 "equals-form payload is hash-bound"
 fi
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
 printf '{"changed":true}\n' > "$EQUALS_PAYLOAD"
@@ -1086,27 +1068,27 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "acr build" -- \
   az acr build --registry example --image app:tag . > "$TMPDIR_TEST/acr-build-prepared.json"
 if jq -e '.action.system == "azure"' "$(jq -r '.manifest' "$TMPDIR_TEST/acr-build-prepared.json")" >/dev/null; then
-  report 0 "az acr build is gated as an azure mutation"
-else
   report 1 "az acr build is gated as an azure mutation"
+else
+  report 0 "az acr build is gated as an azure mutation"
 fi
 
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "acr import" -- \
   az acr import --name example --source source/image:tag > "$TMPDIR_TEST/acr-import-prepared.json"
 if jq -e '.action.system == "azure"' "$(jq -r '.manifest' "$TMPDIR_TEST/acr-import-prepared.json")" >/dev/null; then
-  report 0 "az acr import is gated as an azure mutation"
-else
   report 1 "az acr import is gated as an azure mutation"
+else
+  report 0 "az acr import is gated as an azure mutation"
 fi
 
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system terraform --summary "terraform import" -- \
   terraform -chdir=/tmp import aws_instance.example i-123 > "$TMPDIR_TEST/terraform-import-prepared.json"
 if jq -e '.action.system == "terraform"' "$(jq -r '.manifest' "$TMPDIR_TEST/terraform-import-prepared.json")" >/dev/null; then
-  report 0 "terraform import after a global option is gated"
-else
   report 1 "terraform import after a global option is gated"
+else
+  report 0 "terraform import after a global option is gated"
 fi
 
 expect_rc "azure read operand named import stays read-only" 2 \
@@ -1157,9 +1139,9 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/n
 NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-failure-args" NASE_FAKE_EXIT=7 PATH="$TMPDIR_TEST/bin:$PATH" \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest" || failure_rc=$?
 if [[ "${failure_rc:-0}" -eq 7 ]] && [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "command failure consumes token"
-else
   report 1 "command failure consumes token"
+else
+  report 0 "command failure consumes token"
 fi
 
 expect_rc "successful action cannot be repeated" 2 \
@@ -1181,9 +1163,9 @@ expect_rc "claimed token blocks new authorization" 2 \
 wait "$execute_pid"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]] \
   && ! compgen -G "$TMPDIR_TEST/workspace/.external-write-token.executing-*" >/dev/null; then
-  report 0 "claimed token is consumed after execution"
-else
   report 1 "claimed token is consumed after execution"
+else
+  report 0 "claimed token is consumed after execution"
 fi
 
 # A rejected timeout must be caught before the token is claimed, otherwise bad input
@@ -1194,9 +1176,9 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/n
 expect_rc "non-positive execute timeout is rejected" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest" --timeout-seconds 0
 if [[ -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
-  report 0 "a rejected timeout leaves the approval token unspent"
-else
   report 1 "a rejected timeout leaves the approval token unspent"
+else
+  report 0 "a rejected timeout leaves the approval token unspent"
 fi
 
 # Exit 11, not the generic failure code: a killed write may already have landed, so
@@ -1211,9 +1193,9 @@ if [[ "$timeout_rc" -eq 11 ]] \
   && grep -q 'MAY already have been applied' "$TMPDIR_TEST/timeout.err" \
   && [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]] \
   && ! compgen -G "$TMPDIR_TEST/workspace/.external-write-token.executing-*" >/dev/null; then
-  report 0 "hung write is killed, reported as unknown-outcome, and consumes the token"
+  report 1 "hung write is killed, reported as unknown-outcome, and consumes the token"
 else
-  report 1 "hung write is killed, reported as unknown-outcome, and consumes the token" \
+  report 0 "hung write is killed, reported as unknown-outcome, and consumes the token" \
     "rc=$timeout_rc err=$(tr '\n' ' ' < "$TMPDIR_TEST/timeout.err")"
 fi
 
@@ -1248,9 +1230,9 @@ raise SystemExit(module.main())
 PY
 if [[ "$preflight_rc" -eq 2 ]] && grep -q 'timed out' "$TMPDIR_TEST/preflight.err" \
   && grep -q 'nothing was mutated' "$TMPDIR_TEST/preflight.err"; then
-  report 0 "a hung preflight gh call is bounded and reported as nothing-mutated"
+  report 1 "a hung preflight gh call is bounded and reported as nothing-mutated"
 else
-  report 1 "a hung preflight gh call is bounded and reported as nothing-mutated" \
+  report 0 "a hung preflight gh call is bounded and reported as nothing-mutated" \
     "rc=$preflight_rc err=$(tr '\n' ' ' < "$TMPDIR_TEST/preflight.err")"
 fi
 
@@ -1271,9 +1253,9 @@ expect_bound() {
     && jq -e --arg suffix "$suffix" \
       '.action.payload_files | length >= 1 and all(.[]; .arg and .sha256) and any(.[]; .path | endswith($suffix))' \
       "$TMPDIR_TEST/bound.json" > /dev/null; then
-    report 0 "$name"
+    report 1 "$name"
   else
-    report 1 "$name" "$(cat "$TMPDIR_TEST/err") $(cat "$TMPDIR_TEST/bound.json")"
+    report 0 "$name" "$(cat "$TMPDIR_TEST/err") $(cat "$TMPDIR_TEST/bound.json")"
   fi
 }
 
@@ -1325,26 +1307,26 @@ manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --sum
   gh pr comment 1 -F bind-dash.md -R owner/example | jq -r .manifest)
 expect_rc "a -F body file is held to the prose gate" 2 run_gh_execute "$manifest"
 if grep -q 'plain-writing gate' "$TMPDIR_TEST/err"; then
-  report 0 "the -F prose gate failure names the gate"
+  report 1 "the -F prose gate failure names the gate"
 else
-  report 1 "the -F prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the -F prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
 fi
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "dash merge" -- \
   gh -R owner/example pr merge 1 -F bind-dash.md | jq -r .manifest)
 expect_rc "a -F body after a leading -R is held to the prose gate" 2 run_gh_execute "$manifest"
 if grep -q 'plain-writing gate' "$TMPDIR_TEST/err"; then
-  report 0 "the leading -R prose gate failure names the gate"
+  report 1 "the leading -R prose gate failure names the gate"
 else
-  report 1 "the leading -R prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the leading -R prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
 fi
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "merge" -- \
   gh -R owner/example pr merge 1 --squash | jq -r .manifest)
 expect_rc "a leading -R merge executes" 0 run_gh_execute "$manifest"
 if grep -qx -- '-R owner/example pr merge 1 --squash' "$TMPDIR_TEST/section-gh-args"; then
-  report 0 "a leading -R merge runs the argv as approved"
+  report 1 "a leading -R merge runs the argv as approved"
 else
-  report 1 "a leading -R merge runs the argv as approved" "$(cat "$TMPDIR_TEST/section-gh-args")"
+  report 0 "a leading -R merge runs the argv as approved" "$(cat "$TMPDIR_TEST/section-gh-args")"
 fi
 
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "short body" -- \
@@ -1407,9 +1389,9 @@ expect_symlink_rc "a file replaced by a symlink after approval is refused" 2 run
 if [[ ! -L "$TMPDIR_TEST/link.md" ]]; then
   skip_symlink_case "the retarget refusal names the cause"
 elif grep -q 'resolves elsewhere' "$TMPDIR_TEST/err"; then
-  report 0 "the retarget refusal names the cause"
+  report 1 "the retarget refusal names the cause"
 else
-  report 1 "the retarget refusal names the cause" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the retarget refusal names the cause" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 # --- reads and mutations with global flags ------------------------------------
@@ -1550,9 +1532,9 @@ manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system confluence -
   --page-id 123 --account a@b.c | jq -r .manifest)
 expect_rc "an approved attach runs through the helper" 0 run_gh_execute "$manifest"
 if grep -q 'attach --plan cplan/plan.json' "$TMPDIR_TEST/stub/confluence-publish.py.ran" 2>/dev/null; then
-  report 0 "the approved attach argv reaches the script"
-else
   report 1 "the approved attach argv reaches the script"
+else
+  report 0 "the approved attach argv reaches the script"
 fi
 
 printf '{"pages":[{"index":0,"body_file":"cplan/page-000.body.html","visuals":[{"png":"chart-01.png","status":"pending"}]},{"index":1,"body_file":"cplan/page-001.body.html","visuals":[{"png":"missing-02.png","status":"skipped:no-renderer"}]}]}\n' \
@@ -1629,9 +1611,9 @@ dash_text=$(printf 'Fix the thing \342\200\224 now')
 manifest=$(inline_prepare gh issue create --title "$dash_text" --body "Clean body." -R owner/example)
 expect_rc "an inline --title with an em dash is held to the prose gate" 2 run_gh_execute "$manifest"
 if grep -q 'FMT-DASH' "$TMPDIR_TEST/err"; then
-  report 0 "the inline title finding names the rule"
+  report 1 "the inline title finding names the rule"
 else
-  report 1 "the inline title finding names the rule" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the inline title finding names the rule" "$(cat "$TMPDIR_TEST/err")"
 fi
 manifest=$(inline_prepare gh issue create --title "Clean title" --body "Clean body." -R owner/example)
 expect_rc "a clean issue create passes the prose gate" 0 run_gh_execute "$manifest"
@@ -1660,26 +1642,26 @@ expect_rc "NASE_PROSE_LINT=0 lets the inline text through" 0 \
   env NASE_PROSE_LINT=0 NASE_FAKE_OUTPUT="$TMPDIR_TEST/section-gh-args" PATH="$TMPDIR_TEST/bin:$PATH" \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if grep -q 'NASE_PROSE_LINT=0' "$TMPDIR_TEST/err"; then
-  report 0 "skipping the lint through NASE_PROSE_LINT=0 is announced"
+  report 1 "skipping the lint through NASE_PROSE_LINT=0 is announced"
 else
-  report 1 "skipping the lint through NASE_PROSE_LINT=0 is announced" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "skipping the lint through NASE_PROSE_LINT=0 is announced" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 manifest=$(inline_prepare gh issue create --title "Clean title" --body "Clean body." -R owner/example)
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 expect_rc "a missing prose-lint.py does not block the write" 0 run_gh_execute "$manifest"
 if grep -q 'prose-lint.py is missing' "$TMPDIR_TEST/err"; then
-  report 0 "a missing prose-lint.py is warned about on stderr"
+  report 1 "a missing prose-lint.py is warned about on stderr"
 else
-  report 1 "a missing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "a missing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
 fi
 printf 'raise SystemExit(3)\n' > "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 manifest=$(inline_prepare gh issue create --title "Clean title" --body "Clean body." -R owner/example)
 expect_rc "a crashing prose-lint.py does not block the write" 0 run_gh_execute "$manifest"
 if grep -q 'prose-lint failed on' "$TMPDIR_TEST/err"; then
-  report 0 "a crashing prose-lint.py is warned about on stderr"
+  report 1 "a crashing prose-lint.py is warned about on stderr"
 else
-  report 1 "a crashing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "a crashing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
 fi
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 
@@ -1703,9 +1685,9 @@ claim=$(claim_name "$dead_pid" $((now + 600)) 1)
 printf '{}' > "$claim"
 expect_rc "a claim whose executor died is reclaimed by authorize" 0 authorize_manifest
 if [[ -f "$TOKEN" && ! -e "$claim" ]] && grep -q 'abandoned external-write claim' "$TMPDIR_TEST/err"; then
-  report 0 "the dead claim is removed, announced, and replaced by a fresh token"
+  report 1 "the dead claim is removed, announced, and replaced by a fresh token"
 else
-  report 1 "the dead claim is removed, announced, and replaced by a fresh token" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the dead claim is removed, announced, and replaced by a fresh token" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 reset_token_state
@@ -1713,9 +1695,9 @@ claim=$(claim_name "$$" $((now + 600)) 2)
 printf '{}' > "$claim"
 expect_rc "a claim held by a live executor still blocks authorize" 2 authorize_manifest
 if [[ -e "$claim" && ! -e "$TOKEN" ]]; then
-  report 0 "a live claim is left in place"
-else
   report 1 "a live claim is left in place"
+else
+  report 0 "a live claim is left in place"
 fi
 
 reset_token_state
@@ -1723,9 +1705,9 @@ claim=$(claim_name "$$" $((now - 3600)) 3)
 printf '{}' > "$claim"
 expect_rc "a claim past its own deadline is reclaimed even with a live pid" 0 authorize_manifest
 if [[ -f "$TOKEN" && ! -e "$claim" ]]; then
-  report 0 "the overdue claim is replaced by a fresh token"
-else
   report 1 "the overdue claim is replaced by a fresh token"
+else
+  report 0 "the overdue claim is replaced by a fresh token"
 fi
 
 reset_token_state
@@ -1750,9 +1732,9 @@ path.write_text(json.dumps(token))
 PY
 expect_rc "an expired unclaimed token is replaced by authorize" 0 authorize_manifest
 if jq -e '.created_at > "2001"' "$TOKEN" >/dev/null && grep -q 'expired external-write token' "$TMPDIR_TEST/err"; then
-  report 0 "the expired token is announced and replaced by a fresh one"
+  report 1 "the expired token is announced and replaced by a fresh one"
 else
-  report 1 "the expired token is announced and replaced by a fresh one" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "the expired token is announced and replaced by a fresh one" "$(cat "$TMPDIR_TEST/err")"
 fi
 printf '{not valid json\n' > "$TOKEN"
 expect_rc "an unreadable unclaimed token is replaced by authorize" 0 authorize_manifest
@@ -1769,9 +1751,9 @@ done
 wait
 wins=$(cat "$TMPDIR_TEST"/parallel-* | grep -c '^0$' || true)
 if [[ "$wins" -eq 1 ]]; then
-  report 0 "of parallel authorizes over a dead claim exactly one wins"
+  report 1 "of parallel authorizes over a dead claim exactly one wins"
 else
-  report 1 "of parallel authorizes over a dead claim exactly one wins" "$wins won"
+  report 0 "of parallel authorizes over a dead claim exactly one wins" "$wins won"
 fi
 rm -f "$TMPDIR_TEST"/parallel-*
 reset_token_state
@@ -1783,9 +1765,9 @@ expect_rc "a manifest that is a JSON list is refused" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize \
     --manifest "$TMPDIR_TEST/workspace/tmp/external-actions/list.json"
 if grep -q 'manifest schema is invalid' "$TMPDIR_TEST/err" && ! grep -q Traceback "$TMPDIR_TEST/err"; then
-  report 0 "a list manifest names the schema problem without a traceback"
+  report 1 "a list manifest names the schema problem without a traceback"
 else
-  report 1 "a list manifest names the schema problem without a traceback" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "a list manifest names the schema problem without a traceback" "$(cat "$TMPDIR_TEST/err")"
 fi
 manifest=$(prepare_action)
 printf '[]\n' > "$TOKEN"
@@ -1793,9 +1775,9 @@ expect_rc "a token that is a JSON list is refused" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if ! grep -q Traceback "$TMPDIR_TEST/err" && [[ ! -e "$TOKEN" ]] \
   && ! compgen -G "$TOKEN.executing-*" >/dev/null; then
-  report 0 "a list token is consumed and leaves no claim behind"
+  report 1 "a list token is consumed and leaves no claim behind"
 else
-  report 1 "a list token is consumed and leaves no claim behind" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "a list token is consumed and leaves no claim behind" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 # A timestamp with no offset used to raise TypeError when subtracted from an aware now.
@@ -1814,9 +1796,9 @@ PY
 expect_rc "a token timestamp with no offset is a clean refusal" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if ! grep -q Traceback "$TMPDIR_TEST/err"; then
-  report 0 "a naive token timestamp raises no traceback"
+  report 1 "a naive token timestamp raises no traceback"
 else
-  report 1 "a naive token timestamp raises no traceback" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "a naive token timestamp raises no traceback" "$(cat "$TMPDIR_TEST/err")"
 fi
 reset_token_state
 
@@ -1877,9 +1859,9 @@ big_start=$(python3 -c 'import time; print(time.time())')
 expect_guard_rc "a 115 KB heredoc that only mentions the names is allowed" 0 "$big_heredoc"
 big_seconds=$(python3 -c 'import sys, time; print(time.time() - float(sys.argv[1]))' "$big_start")
 if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) < 1 else 1)' "$big_seconds"; then
-  report 0 "a 115 KB heredoc is scanned in under 1s (${big_seconds}s, ${#big_heredoc} bytes)"
+  report 1 "a 115 KB heredoc is scanned in under 1s (${big_seconds}s, ${#big_heredoc} bytes)"
 else
-  report 1 "a 115 KB heredoc is scanned in under 1s" "${big_seconds}s for ${#big_heredoc} bytes"
+  report 0 "a 115 KB heredoc is scanned in under 1s" "${big_seconds}s for ${#big_heredoc} bytes"
 fi
 
 # --- parallel authorizes with no prior token: exactly one wins ------------------
@@ -1924,9 +1906,9 @@ for round in 1 2 3 4; do
   rm -f "$TMPDIR_TEST"/race-*
 done
 if [[ "$race_ok" -eq 1 ]]; then
-  report 0 "of 16 synchronized authorizes with no prior token exactly one wins, over 4 rounds"
+  report 1 "of 16 synchronized authorizes with no prior token exactly one wins, over 4 rounds"
 else
-  report 1 "of 16 synchronized authorizes with no prior token exactly one wins" "$race_detail"
+  report 0 "of 16 synchronized authorizes with no prior token exactly one wins" "$race_detail"
 fi
 reset_token_state
 
@@ -1974,9 +1956,9 @@ wait "$m9_execute"
 m9_rc=$?
 set -e
 if [[ "$m9_claimed" -eq 0 && "$m9_rc" -eq 0 && -f "$TMPDIR_TEST/gh-m9-args" ]]; then
-  report 0 "claim_token waits for the authorize lock before claiming"
+  report 1 "claim_token waits for the authorize lock before claiming"
 else
-  report 1 "claim_token waits for the authorize lock before claiming" \
+  report 0 "claim_token waits for the authorize lock before claiming" \
     "claimed_while_locked=$m9_claimed rc=$m9_rc $(cat "$TMPDIR_TEST/m9.err" 2>/dev/null)"
 fi
 reset_token_state
@@ -1994,9 +1976,9 @@ set -e
 if [[ "$bare_rc" -ne 0 ]] \
   && grep -q "no external-write token present" "$bare_root/err" \
   && ! grep -q "Traceback" "$bare_root/err"; then
-  report 0 "execute without a token or workspace dir fails cleanly"
+  report 1 "execute without a token or workspace dir fails cleanly"
 else
-  report 1 "execute without a token or workspace dir fails cleanly" \
+  report 0 "execute without a token or workspace dir fails cleanly" \
     "rc=$bare_rc $(tail -n 2 "$bare_root/err")"
 fi
 rm -rf "$bare_root"
@@ -2025,28 +2007,28 @@ if [[ "$ledger_rc" -eq 0 && "$(wc -l < "$LEDGER" | tr -d ' ')" -eq 1 ]] \
   && jq -e --arg m "$(basename "$manifest")" \
     '.manifest == $m and .outcome == "ok" and .exit == 0 and .system == "github" and .summary == "create draft PR" and (.action_sha256 | length == 64) and (.ts | type == "string")' \
     "$LEDGER" >/dev/null; then
-  report 0 "a successful execute writes one ok ledger row"
+  report 1 "a successful execute writes one ok ledger row"
 else
-  report 1 "a successful execute writes one ok ledger row" "rc=$ledger_rc $(cat "$LEDGER" 2>/dev/null)"
+  report 0 "a successful execute writes one ok ledger row" "rc=$ledger_rc $(cat "$LEDGER" 2>/dev/null)"
 fi
 if [[ "$(stat -c '%a' "$LEDGER" 2>/dev/null || stat -f '%Lp' "$LEDGER")" == "600" ]]; then
-  report 0 "the ledger is created with mode 0600"
-else
   report 1 "the ledger is created with mode 0600"
+else
+  report 0 "the ledger is created with mode 0600"
 fi
 if ! grep -q -e 'Example' -e '--draft' -e 'payload' -e 'pr create' "$LEDGER"; then
-  report 0 "a ledger row holds no argv element"
+  report 1 "a ledger row holds no argv element"
 else
-  report 1 "a ledger row holds no argv element" "$(cat "$LEDGER")"
+  report 0 "a ledger row holds no argv element" "$(cat "$LEDGER")"
 fi
 
 reset_ledger_state
 ledger_execute 3 "" 5
 if [[ "$ledger_rc" -eq 3 ]] \
   && jq -e '.outcome == "failed" and .exit == 3' "$LEDGER" >/dev/null; then
-  report 0 "a failing CLI writes one failed ledger row and keeps its exit code"
+  report 1 "a failing CLI writes one failed ledger row and keeps its exit code"
 else
-  report 1 "a failing CLI writes one failed ledger row and keeps its exit code" "rc=$ledger_rc"
+  report 0 "a failing CLI writes one failed ledger row and keeps its exit code" "rc=$ledger_rc"
 fi
 
 reset_ledger_state
@@ -2055,9 +2037,9 @@ if [[ "$ledger_rc" -eq 11 ]] \
   && [[ "$(wc -l < "$LEDGER" | tr -d ' ')" -eq 1 ]] \
   && jq -e '.outcome == "unknown" and .exit == null' "$LEDGER" >/dev/null \
   && grep -q 'MAY already have been applied' "$TMPDIR_TEST/ledger.err"; then
-  report 0 "a timed-out execute writes one unknown row and still returns 11"
+  report 1 "a timed-out execute writes one unknown row and still returns 11"
 else
-  report 1 "a timed-out execute writes one unknown row and still returns 11" "rc=$ledger_rc"
+  report 0 "a timed-out execute writes one unknown row and still returns 11" "rc=$ledger_rc"
 fi
 
 reset_ledger_state
@@ -2072,9 +2054,9 @@ printf 'changed after approval\n' > "$PAYLOAD_FILE"
 expect_rc "a drifted payload still fails before the CLI runs" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 if [[ ! -e "$LEDGER" ]]; then
-  report 0 "an ActionError before the CLI runs writes no ledger row"
+  report 1 "an ActionError before the CLI runs writes no ledger row"
 else
-  report 1 "an ActionError before the CLI runs writes no ledger row" "$(cat "$LEDGER")"
+  report 0 "an ActionError before the CLI runs writes no ledger row" "$(cat "$LEDGER")"
 fi
 
 reset_ledger_state
@@ -2082,9 +2064,9 @@ mkdir -p "$LEDGER"
 ledger_execute 3 "" 5
 if [[ "$ledger_rc" -eq 3 ]] \
   && [[ "$(grep -c 'WARNING: could not record outcome ledger row' "$TMPDIR_TEST/ledger.err")" -eq 1 ]]; then
-  report 0 "an unwritable ledger warns once and keeps the CLI exit code"
+  report 1 "an unwritable ledger warns once and keeps the CLI exit code"
 else
-  report 1 "an unwritable ledger warns once and keeps the CLI exit code" "rc=$ledger_rc $(cat "$TMPDIR_TEST/ledger.err")"
+  report 0 "an unwritable ledger warns once and keeps the CLI exit code" "rc=$ledger_rc $(cat "$TMPDIR_TEST/ledger.err")"
 fi
 
 reset_ledger_state
@@ -2129,9 +2111,9 @@ row = json.loads(Path(ledger).read_text(encoding="utf-8"))
 assert row["summary"] is None and row["system"] == "github", row
 PY
 then
-  report 0 "a manifest without a summary still records an outcome row"
-else
   report 1 "a manifest without a summary still records an outcome row"
+else
+  report 0 "a manifest without a summary still records an outcome row"
 fi
 reset_ledger_state
 
@@ -2202,9 +2184,9 @@ expect_bound "terraform -chdir=DIR apply binds the plan inside DIR" terraform tf
   terraform -chdir=infra apply tfplan
 if jq -e '.action.payload_files | any(.[]; .path | test("infra[/\\\\]tfplan$"))' \
   "$TMPDIR_TEST/bound.json" >/dev/null; then
-  report 0 "terraform -chdir plan path resolves under the chdir directory"
+  report 1 "terraform -chdir plan path resolves under the chdir directory"
 else
-  report 1 "terraform -chdir plan path resolves under the chdir directory" \
+  report 0 "terraform -chdir plan path resolves under the chdir directory" \
     "$(cat "$TMPDIR_TEST/bound.json")"
 fi
 chdir_manifest=$(jq -r '.manifest' "$TMPDIR_TEST/bound.json")
@@ -2214,9 +2196,9 @@ printf 'swapped infra plan\n' > "$TMPDIR_TEST/infra/tfplan"
 expect_rc "terraform -chdir plan changed after approval is blocked" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$chdir_manifest"
 if grep -q 'payload file changed after approval' "$TMPDIR_TEST/err"; then
-  report 0 "terraform -chdir drift is reported as a changed payload"
+  report 1 "terraform -chdir drift is reported as a changed payload"
 else
-  report 1 "terraform -chdir drift is reported as a changed payload" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "terraform -chdir drift is reported as a changed payload" "$(cat "$TMPDIR_TEST/err")"
 fi
 reset_token_state
 expect_rc "terraform -chdir=DIR apply without a plan can be prepared" 0 \
@@ -2246,14 +2228,14 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$launch_manifest" 
 expect_rc "a CLI that cannot be launched exits with the launch code" 12 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$launch_manifest"
 if grep -q 'could not launch' "$TMPDIR_TEST/err" && ! grep -q 'Traceback' "$TMPDIR_TEST/err"; then
-  report 0 "launch failure is an error message, not a traceback"
+  report 1 "launch failure is an error message, not a traceback"
 else
-  report 1 "launch failure is an error message, not a traceback" "$(cat "$TMPDIR_TEST/err")"
+  report 0 "launch failure is an error message, not a traceback" "$(cat "$TMPDIR_TEST/err")"
 fi
 if [[ ! -f "$TOKEN" ]] && ! compgen -G "$TOKEN.executing-*" >/dev/null; then
-  report 0 "launch failure consumes the token"
-else
   report 1 "launch failure consumes the token"
+else
+  report 0 "launch failure consumes the token"
 fi
 expect_jq "launch failure writes a not-launched ledger row" \
   '.outcome == "not-launched" and .exit == null and .system == "kubernetes"' "$LEDGER"

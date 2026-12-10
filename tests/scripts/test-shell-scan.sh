@@ -7,19 +7,8 @@ set -euo pipefail
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 SCAN="$ROOT/.claude/scripts/shell_scan.py"
 
-pass=0
-fail=0
-
-report() {
-  local ok="$1" label="$2" detail="${3:-}"
-  if [ "$ok" -eq 1 ]; then
-    printf 'PASS  %s\n' "$label"
-    pass=$((pass + 1))
-  else
-    printf 'FAIL  %s%s\n' "$label" "${detail:+: $detail}" >&2
-    fail=$((fail + 1))
-  fi
-}
+# shellcheck source=tests/lib/hook-expect.sh
+source "$ROOT/tests/lib/hook-expect.sh"
 
 # check <label> <command> <jq predicate over the scan result>
 check() {

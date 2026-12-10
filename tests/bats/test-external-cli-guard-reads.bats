@@ -7,22 +7,8 @@
 # bare commands: a non-zero return fails the test.
 
 HOOK=$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/.claude/hooks/external-cli-write-guard.sh
-
-guard() {
-  jq -nc --arg c "$1" --arg d "$BATS_TEST_TMPDIR" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | bash "$HOOK"
-}
-
-allowed() {
-  run guard "$1"
-  [ "$status" -eq 0 ]
-}
-
-denied() {
-  run guard "$1"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"BLOCKED"* ]]
-}
+# shellcheck source=tests/bats/guard-helpers.bash
+source "$(dirname "$BATS_TEST_FILENAME")/guard-helpers.bash"
 
 # --- a guarded read inside a command substitution -------------------------------------
 

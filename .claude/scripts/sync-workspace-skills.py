@@ -33,6 +33,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+from frontmatter_scalar import frontmatter_entry
 from nase_fs import atomic_write
 from nase_script import utf8_stdio
 from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
@@ -138,27 +139,6 @@ def yaml_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"')
 
 
-def frontmatter_block(front: list[str], key: str) -> str:
-    """The frontmatter entry for `key`, including a block's indented lines."""
-    captured: list[str] = []
-    collecting = False
-    for line in front:
-        if collecting:
-            if KEY_RE.match(line):
-                break
-            if line == "" or line[:1] in (" ", "\t"):
-                captured.append(line)
-                continue
-            break
-        if line.startswith(f"{key}:"):
-            captured.append(line)
-            value = line.split(":", 1)[1].lstrip()
-            if value:
-                break
-            collecting = True
-    return "\n".join(captured).rstrip("\n")
-
-
 def render_stub(name: str, description: str, blocks: list[str]) -> bytes:
     """The wrapper file content for one skill."""
     lines = [
@@ -203,7 +183,8 @@ def sync(root: pathlib.Path) -> tuple[int, int, int, list[str]]:
             )
             continue
         try:
-            lines = skill_file.read_text(encoding="utf-8").splitlines()
+            text = skill_file.read_text(encoding="utf-8")
+            lines = text.splitlines()
         except (OSError, UnicodeDecodeError) as error:
             messages.append(
                 f"[session-start] WARNING: could not read workspace skill {name}: {error}"
@@ -213,17 +194,17 @@ def sync(root: pathlib.Path) -> tuple[int, int, int, list[str]]:
         description = yaml_escape(compact_description(description_source(front, body)))
         # An imported skill never gets its tool pre-approvals or run context copied into
         # a model-invocable wrapper. The user can still read them in the source file.
-        imported = bool(frontmatter_block(front, IMPORTED_MARKER_KEY))
+        imported = bool(frontmatter_entry(text, IMPORTED_MARKER_KEY))
         blocks = [
             block
             for block in (
-                frontmatter_block(front, key)
+                frontmatter_entry(text, key)
                 for key in FORWARDED_KEYS
                 if not (imported and key in PRIVILEGED_KEYS)
             )
             if block
         ]
-        invocation = frontmatter_block(front, INVOCATION_KEY)
+        invocation = frontmatter_entry(text, INVOCATION_KEY)
         if invocation:
             blocks.append(invocation)
         data = render_stub(name, description, blocks)
