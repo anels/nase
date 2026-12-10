@@ -45,12 +45,9 @@ inventory, the security-and-propagation triage, the authoritative-state checks, 
 contract checks, each with the shared doc it applies. Discovery is mode-independent: run every check
 there even under `--report-only`.
 
-Two of its checks are non-negotiable and stated here so they cannot be lost in a pointer. Verify every
-documented command from its exact documented working directory in a fixture or dry-run before reporting
-it as working; reading it is not evidence it runs. And when exercising the backup writer against
-unchanged content, changed content inside one timestamp granularity, and concurrent runs,
-archive names must be collision-safe, because a collision silently replaces the undo path this command
-depends on.
+Then run the value audit (`.claude/docs/kb-value-audit.md`): consumption, distillation, cross-source contradiction, provenance, ownership staleness, question recall. Discovery is mode-independent; writes are gated.
+
+Two of its checks are non-negotiable (spelled out under `Non-negotiable checks` in that doc, so a pointer cannot lose them): documented commands are verified by running them from their exact documented working directory, and backup archive names are collision-safe.
 
 ## Repair classes
 
@@ -104,7 +101,7 @@ backup_relied_on: "<archive name or timestamp>"
 coverage:
   reviewed: "<path:line-range>, ..."
   unreviewed: "<path:line-range>, ..."
-counts: { applied: N, deleted: N, checkpointed: N, gated: N, unverified: N, open: N }
+counts: { applied: N, deleted: N, distilled: N, archived: N, checkpointed: N, gated: N, unverified: N, open: N }
 net_lines: <signed integer across curated content files>
 known_stale:
   - "<claim> - unverified as of YYYY-MM-DD"

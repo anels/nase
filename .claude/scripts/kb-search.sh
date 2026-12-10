@@ -36,8 +36,12 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 log_kb_search_result() {
   local file_path="$1"
+  local section_title="${2:-}"
   command -v python3 >/dev/null 2>&1 || return 0
   local args=(record --file "$file_path" --access search-result --source kb-search)
+  # The matched entry's own heading, so the usage report can rank sections inside a
+  # file instead of only whole files. Stripped of its `#` marks and trailing space.
+  [ -n "$section_title" ] && args+=(--section "$section_title")
   # No --session: kb-usage-log.py reads the session id from the environment
   # itself (CLAUDE_CODE_SESSION_ID first), so the chain lives in one place.
   python3 "$SCRIPT_DIR/kb-usage-log.py" "${args[@]}" >/dev/null 2>&1 || true
@@ -561,9 +565,13 @@ render_section() {
     echo ""
   fi
 
-  cut -f4 "$TOP_RESULTS_FILE" | sort -u | while IFS= read -r kb_file; do
-    [ -n "$kb_file" ] && log_kb_search_result "$kb_file"
-  done
+  while IFS=$'\t' read -r _score _fresh _terms kb_file entry; do
+    [ -n "$kb_file" ] || continue
+    # The entry text opens with its own heading line; that heading is the section
+    # the report ranks. The dedup window in kb-usage-log.py collapses repeats.
+    section_title=$(printf '%s' "$entry" | tr '\037' '\n' | sed -n '1{s/^##* *//;s/ *$//;p;}')
+    log_kb_search_result "$kb_file" "$section_title"
+  done < "$TOP_RESULTS_FILE"
 
   local score fresh_date matched_terms kb_file entry decoded total_lines remaining
   while IFS=$'\t' read -r score fresh_date matched_terms kb_file entry; do

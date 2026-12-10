@@ -49,6 +49,18 @@ Applies to project KBs and general KB entries written by `/nase:learn`, `/nase:k
 
 **State the boundary for actionable guidance.** Say when the guidance does *not* apply and name any blind spot in the source, not only when to apply it. A trigger without a boundary is incomplete; `/nase:kb-review` flags it. This adapts the same source's RIA++ **B (Boundary)** field: the counter-example is often the load-bearing half.
 
+**Entry schema - the seven fields a durable entry carries.** Recovery-cost admission (useful: it will be needed again; costly to re-derive: losing it costs real rediscovery; not in the codebase: reading code or running a generator cannot produce it) decides *whether* an entry exists; these fields decide how it is written. A field the entry cannot fill is the admission gate saying no.
+
+- **Non-obvious** - one line on why code cannot re-derive this. If it cannot be written, the entry is descriptive and does not go in.
+- **Trigger** - the situation that needs this entry, so retrieval hits by scenario rather than by title keyword.
+- **Evidence** - at least one resolvable link (PR, doc, thread, file). A claim without evidence is a hypothesis, and hypotheses do not enter the active KB.
+- **Confidence + tier** - the Verification triad, plus a source tier: GitHub (code/PR) above Confluence (a written decision) above Slack (a discussion). A Slack-only claim caps at `**Confidence:** medium` no matter how confident the writer is, and V2/V3 still gate admission.
+- **Decay** - `stable` (judged by the staleness tiers) or `volatile` (people and process facts, judged by interaction recency per `kb-staleness.md -> Decay`). Ownership entries are always volatile.
+- **Provenance** - source, date, and link. Mandatory for anything not derived from repo `HEAD`; an externally sourced entry without provenance is malformed.
+- **Links** - `> See also:` cross-references, per `kb-write-routing.md -> Reciprocal cross-link`.
+
+Failed attempts are entries too: "tried X, failed because Y" enters the same files under the same bar as a success pattern, because the negative result is the part code cannot re-derive.
+
 **Where a dated entry goes.** File a durable dated event as a `### YYYY-MM-DD - title` entry under the file's topical `##` section, or under a `## Dated Findings` section when none fits. Never append it below a `##` whose title is itself one dated event. `kb-search` treats a `##` section as everything up to the next `##`, so a match in that title's own text returns the whole run of later entries as one result and hides each of them. One file reached 44 entries under a single incident title this way.
 
 **Page shapes** - use as section types within KB files:

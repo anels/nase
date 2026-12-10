@@ -1,0 +1,45 @@
+# KB Intake - the candidate queue
+
+> How knowledge reaches the KB without waiting for someone to remember `/nase:kb-update`. Referenced from `/nase:wrap-up`, `/nase:reflect`, `/nase:onboard`. Edit here, not in the skills.
+
+## Contents
+
+- The queue
+- Sources
+- Candidate format
+- What the queue is not
+
+## The queue
+
+Durable knowledge enters the KB as a *candidate* first, a file second. Wrap-up and reflect append candidates to `workspace/tmp/kb-intake-{YYYY-MM-DD}.md`, one `### Candidate - {topic}` heading per entry. The next `/nase:onboard` or `/nase:kb-update` run drains the queue before drafting: every candidate goes through the Shared admission contract (`kb-write-routing.md`) like a hand-written proposal, and only survivors reach the KB. Automation stops knowledge from dying in a session transcript; it never lowers the admission bar. The human stays the gatekeeper.
+
+## Sources
+
+- **Session wrap-up** (`/nase:wrap-up`): decisions made, constraints learned, failed attempts, from the session just ended. The default source.
+- **Reflect** (`/nase:reflect`): recurring mistakes and lessons. Lessons that clear the promotion threshold in `kb-staleness.md -> Step D` still pass through the queue, so admission stays in one place.
+- **Confluence** (`/nase:onboard`): a page read during onboarding can yield a durable decision the repo does not hold. Source tier: Confluence grounds `medium`, never `high`, per `kb-template.md -> Entry schema`.
+- **Slack digests** (deferred): a channel digest can propose candidates, but a Slack-sourced candidate caps at `medium` and carries provenance (channel, date, link) before it can enter. Not wired yet.
+
+## Candidate format
+
+The seven fields of `kb-template.md -> Entry schema`, as far as the source supports them, plus the queue line:
+
+```markdown
+### Candidate - {one-line topic}
+- Source: {wrap-up | reflect | confluence | slack} - {channel/page, date, link}
+- Non-obvious: ...
+- Trigger: ...
+- Evidence: ...
+- Confidence: {high | medium | low} ({tier})
+- Decay: {stable | volatile}
+- Provenance: ...
+- Links: ...
+```
+
+A candidate that cannot fill Non-obvious, Trigger, and Evidence is dropped at drain time, not carried forward: an unfillable candidate is noise with a timestamp, and the drain names what it dropped.
+
+## What the queue is not
+
+- **Not a journal.** A candidate is a proposed KB entry, not a log of what happened.
+- **Not a bypass.** `--auto` flows apply the same admission gates; a queued candidate has no authority a hand-written proposal lacks.
+- **Not durable state.** The queue lives in `workspace/tmp/` and the tmp prune deletes it on the usual schedule. A candidate that survives a drain becomes a KB line or nothing; a drain that leaves candidates undrained reports them, it does not move them to a second home.

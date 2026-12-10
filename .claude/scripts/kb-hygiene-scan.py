@@ -749,6 +749,35 @@ def curation_scan(
             )
         )
 
+    # Provenance nominations: an externally sourced claim marked high with no
+    # resolvable link. The trust ladder in kb-write-routing.md decides the repair
+    # (lower the tier, or add the source), so this stays a nomination either way.
+    for section in sections:
+        if section["level"] < 2 or is_protected(section, lines):
+            continue
+        body = "\n".join(lines[section["start"] : section["end"]])
+        confidence = (
+            "**Confidence:** high" in body
+            or "**Confidence**: high" in body
+            or "**Confidence:** High" in body
+        )
+        external = "slack" in body.lower() or "confluence" in body.lower()
+        if confidence and external and "http" not in body:
+            issues.append(
+                issue(
+                    line=section["start"],
+                    category="provenance_candidate",
+                    action="curate",
+                    message=(
+                        "External-sourced claim marked high with no resolvable link; "
+                        "lower the confidence to the source tier or add the "
+                        "thread/page link as provenance."
+                    ),
+                    text=lines[section["start"] - 1],
+                    section=" > ".join(section["path"]),
+                )
+            )
+
     issues.extend(merge_candidates(sections, lines))
 
     top_sections = [item for item in sections if item["level"] == 2]

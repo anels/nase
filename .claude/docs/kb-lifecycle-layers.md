@@ -43,6 +43,17 @@ The ADR layer maps to the `Decision` page shape in `.claude/docs/kb-template.md 
 4. In the dated block, replace the gotcha text with one line, `Promoted -> <target anchor> (YYYY-MM-DD)`.
 5. Leave the dated block's remaining measurements untouched.
 
+## Batch distillation
+
+The single-entry promotion above scales to a whole file: `/nase:kb-review` distills a Dated layer that has accumulated past usefulness into topical Living entries, then archives the dated blocks.
+
+1. Group the dated blocks by the subsystem or topic they describe, never by date.
+2. Distill each group into a present-tense topical entry under the Living section that owns it, dropping incident narrative and keeping the constraint. The promotion rules above apply per fact: a gotcha that does not survive re-verification is archived, not distilled.
+3. Move the dated originals to the archive path, or delete them where the domain map says git history holds the archive. The distilled entry carries the dated blocks' evidence links.
+4. Leave a `Promoted -> <target anchor> (YYYY-MM-DD)` line only where individual facts promote out of a dated block that stays; a fully distilled block just goes.
+
+Distillation rewrites wording and chooses groupings, so it is judgment-bearing in `/nase:kb-review`: one batched checkpoint, never silent.
+
 ## Two times, always
 
 A `Correction` or `Supersedes` link MUST carry both the recording time and the time the fact started being true.

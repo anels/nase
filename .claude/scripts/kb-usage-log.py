@@ -282,6 +282,10 @@ def record(args: argparse.Namespace) -> int:
             }
             if args.chars is not None and len(normalized_files) == 1:
                 event["chars"] = args.chars
+            if args.section and len(normalized_files) == 1:
+                title = " ".join(args.section[0].split())[:200]
+                if title:
+                    event["section"] = title
             if recent_duplicate(jsonl, event, now):
                 continue
             with jsonl.open("a", encoding="utf-8", newline="\n") as handle:
@@ -316,6 +320,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--chars",
         type=int,
         help="size of the tool result, only recorded for a single file",
+    )
+    record_parser.add_argument(
+        "--section",
+        nargs="+",
+        help="enclosing section title of the match, only recorded for a single file",
     )
     record_parser.add_argument("--skill")
     record_parser.add_argument("--session")
