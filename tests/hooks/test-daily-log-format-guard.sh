@@ -129,6 +129,10 @@ fi
 run_hook "$(edit_payload 'C:\repo\workspace\logs\2026-10-03.md' "" "$BAD")"
 expect_block "A backslash log path is still checked" "[done]"
 
+# JSON-escaped separators in the file_path value must not hide the log path.
+run_hook '{"tool_name": "Write", "tool_input": {"file_path": "'"$TMP"'/workspace\u002flogs\u002f2026-10-04.md", "content": "# Work Log\n\n## Sessions\n\n'"$BAD"'"}}'
+expect_block "A \\u002f-escaped log path is still checked" "[done]"
+
 # An edit elsewhere whose body mentions the log directory must not reach python at all.
 TRIP="$TMP/trip/.claude"
 mkdir -p "$TRIP/hooks" "$TRIP/scripts"

@@ -36,5 +36,10 @@ fi
 if [ -z "$MESSAGE" ]; then
   exit 0
 fi
-nase_require jq || exit 0
-jq -cn --arg msg "$MESSAGE" '{systemMessage:$msg}'
+if command -v jq >/dev/null 2>&1; then
+  jq -cn --arg msg "$MESSAGE" '{systemMessage:$msg}'
+else
+  # A missing jq must not silently drop the reminder; escape for a JSON string.
+  MSG_ESC=$(printf '%s' "$MESSAGE" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '{"systemMessage":"%s"}\n' "$MSG_ESC"
+fi

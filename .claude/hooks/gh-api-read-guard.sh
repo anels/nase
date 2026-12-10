@@ -33,7 +33,7 @@ except Exception:
 if payload.get("tool_name") not in {"Bash", "Monitor", "PowerShell"}:
     sys.exit(0)
 command = str((payload.get("tool_input") or {}).get("command", "") or "")
-if not re.search(r"(?:^|[\s;&|(])gh\s+api\b", command):
+if not re.search(r"(?:^|[\s;&|(])(?:\S*/)?gh\s+api\b", command):
     sys.exit(0)
 write_flag = (
     # `-fkey=value` and `-Fkey=value` are the attached shorthand forms.

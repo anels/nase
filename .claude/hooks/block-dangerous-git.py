@@ -74,18 +74,22 @@ class S:
 
 
 def run_scanner(command_string):
-    proc = subprocess.run(
-        [
-            "python3", "-S", "-c",
-            "import sys; sys.path.insert(0, sys.argv[1]);"
-            " import shell_scan; sys.exit(shell_scan.main(sys.argv[2:]))",
-            SCANNER_DIR, "--argv0", "git",
-        ],
-        input=command_string.encode("utf-8", "surrogateescape"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [
+                "python3", "-S", "-c",
+                "import sys; sys.path.insert(0, sys.argv[1]);"
+                " import shell_scan; sys.exit(shell_scan.main(sys.argv[2:]))",
+                SCANNER_DIR, "--argv0", "git",
+            ],
+            input=command_string.encode("utf-8", "surrogateescape"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=30,
+        )
+    except subprocess.TimeoutExpired:
+        block("shell scanner timed out (failing closed)")
     out = proc.stdout.decode("utf-8", "replace")
     return out.split("\0")[:-1]  # drop the trailing NUL, like `read -d ''` does
 

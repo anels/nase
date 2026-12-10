@@ -70,7 +70,7 @@ fi
 # ---------------------------------------------------------------------------
 LOCAL_PATHS="$NASE_ROOT/.local-paths"
 if [ -f "$LOCAL_PATHS" ]; then
-  TARGET=$(grep -E '^backup-target=' "$LOCAL_PATHS" 2>/dev/null | head -1 | cut -d= -f2- || true)
+  TARGET=$(sed -nE 's/^[[:space:]]*backup-target[[:space:]]*=[[:space:]]*//p' "$LOCAL_PATHS" 2>/dev/null | head -1 || true)
 else
 
   exit 0
