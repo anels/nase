@@ -63,7 +63,10 @@ cp "$SCRIPT" "$work/selfrepo/scripts/"
 cp "$TEMPLATE" "$work/selfrepo/templates/"
 (cd "$work/selfrepo" && git init -q . && git -C "$work/selfrepo" add -A)
 out=$(cd "$work/selfrepo" && python3 scripts/gen-shared-conventions.py)
-assert_contains "default run writes its own repo root" "$out" "$(printf 'WROTE %s/.claude/rules/shared-conventions.md' "$work/selfrepo")"
+# The generator prints native separators (backslashes on Windows), so match
+# the target name rather than a joined path.
+assert_contains "default run writes its own repo root" "$out" "selfrepo"
+assert_contains "default run targets the rules file" "$out" "shared-conventions.md"
 
 printf '\n%d pass, %d fail\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
