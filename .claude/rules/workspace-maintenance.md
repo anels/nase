@@ -11,6 +11,9 @@ paths:
   - ".github/workflows/**"
   - "docs/architecture.md"
   - ".ruff.toml"
+  - ".claude/roles.yaml"
+  - ".githooks/**"
+  - "evals/**"
 ---
 
 # Workspace Maintenance

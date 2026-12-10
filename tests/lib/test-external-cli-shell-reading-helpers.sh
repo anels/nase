@@ -8,19 +8,8 @@ TMP_ROOT=$(mktemp -d)
 trap 'rm -rf "$TMP_ROOT"' EXIT
 mkdir -p "$TMP_ROOT/workspace/logs"
 
-pass=0
-fail=0
-
-report() {
-  local ok="$1" label="$2" detail="${3:-}"
-  if [ "$ok" -eq 1 ]; then
-    printf 'PASS  %-45s %s\n' "$label" "$detail"
-    pass=$((pass + 1))
-  else
-    printf 'FAIL  %-45s %s\n' "$label" "$detail"
-    fail=$((fail + 1))
-  fi
-}
+# shellcheck source=tests/lib/hook-expect.sh
+source "$ROOT/tests/lib/hook-expect.sh"
 
 run_hook() {
   local script="$1" input="$2"

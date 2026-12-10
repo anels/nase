@@ -38,8 +38,8 @@ printf 'backup_retention: weeks:4\nbackup_min_interval_minutes: 0\n' > "$repo/wo
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "unusable retention policy still backs up" 0 "$rc" "$out"
-assert_contains "unusable retention policy warns" "$out" "invalid retention clause"
-assert_contains "unusable retention policy skips cleanup" "$out" "no usable retention clause in 'weeks:4' - retention cleanup skipped for this run"
+assert_output_contains "unusable retention policy warns" "$out" "invalid retention clause"
+assert_output_contains "unusable retention policy skips cleanup" "$out" "no usable retention clause in 'weeks:4' - retention cleanup skipped for this run"
 
 # A zero count would delete the archive that was just published. Treat it as
 # unusable input and skip cleanup for the run.
@@ -51,7 +51,7 @@ printf 'backup_retention: count:0\nbackup_min_interval_minutes: 0\n' > "$repo/wo
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "zero retention count still backs up" 0 "$rc" "$out"
-assert_contains "zero retention count warns" "$out" "invalid retention clause"
+assert_output_contains "zero retention count warns" "$out" "invalid retention clause"
 assert_exit "zero retention count cannot delete the new archive" 1 "$(count_archives "$target")" "$out"
 
 # A required replacement must not fail when the current second still maps to
@@ -108,7 +108,7 @@ printf 'changed content\n' > "$repo/workspace/context.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "throttled rerun succeeds" 0 "$rc" "$out"
-assert_contains "throttled rerun reports the throttle" "$out" "throttled (backup_min_interval_minutes: 30)"
+assert_output_contains "throttled rerun reports the throttle" "$out" "throttled (backup_min_interval_minutes: 30)"
 assert_exit "throttled rerun published no second archive" 1 "$(count_archives "$target")" "$out"
 
 # The throttle is anchored on the newest archive, not on a state file: once every
@@ -141,7 +141,7 @@ printf 'backup_min_interval_minutes: half-hour\n' > "$repo/workspace/config.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "invalid throttle interval still backs up" 0 "$rc" "$out"
-assert_contains "invalid throttle interval warns" "$out" "invalid backup_min_interval_minutes"
+assert_output_contains "invalid throttle interval warns" "$out" "invalid backup_min_interval_minutes"
 sleep 1
 printf 'changed again\n' > "$repo/workspace/context.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
@@ -165,7 +165,7 @@ printf 'changed content\n' > "$repo/workspace/context.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "configured interval rerun succeeds" 0 "$rc" "$out"
-assert_contains "configured interval takes effect" "$out" "throttled (backup_min_interval_minutes: 7)"
+assert_output_contains "configured interval takes effect" "$out" "throttled (backup_min_interval_minutes: 7)"
 
 # A conflicting duplicate or a key outside the top level must fall back to the default
 # interval with a WARNING, never to the first entry or a silent default.
@@ -177,11 +177,11 @@ printf 'backup_min_interval_minutes: 0\nbackup_min_interval_minutes: 5\n' > "$re
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "conflicting interval still backs up" 0 "$rc" "$out"
-assert_contains "conflicting interval warns" "$out" "backup_min_interval_minutes is ambiguous in workspace/config.md"
+assert_output_contains "conflicting interval warns" "$out" "backup_min_interval_minutes is ambiguous in workspace/config.md"
 sleep 1
 printf 'changed content\n' > "$repo/workspace/context.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
-assert_contains "conflicting interval falls back to the default" "$out" "throttled (backup_min_interval_minutes: 30)"
+assert_output_contains "conflicting interval falls back to the default" "$out" "throttled (backup_min_interval_minutes: 30)"
 
 repo="$fixture/throttle-misplaced-repo"
 target="$fixture/throttle-misplaced-backups"
@@ -191,11 +191,11 @@ printf '## Backup\nbackup_min_interval_minutes: 0\n' > "$repo/workspace/config.m
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "misplaced interval still backs up" 0 "$rc" "$out"
-assert_contains "misplaced interval warns" "$out" "backup_min_interval_minutes is set outside the top level of workspace/config.md"
+assert_output_contains "misplaced interval warns" "$out" "backup_min_interval_minutes is set outside the top level of workspace/config.md"
 sleep 1
 printf 'changed content\n' > "$repo/workspace/context.md"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
-assert_contains "misplaced interval falls back to the default" "$out" "throttled (backup_min_interval_minutes: 30)"
+assert_output_contains "misplaced interval falls back to the default" "$out" "throttled (backup_min_interval_minutes: 30)"
 
 # --- retention fails closed on a value the hook cannot trust --------------------------
 # Seeding 102 archives separates a skip from the count:100 default: the default would
@@ -218,7 +218,7 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "skipped retention still backs up" 0 "$rc" "$out"
 assert_exit "skipped retention removed none of the 102 seeded archives" 103 "$(count_archives "$target")" "$out"
-assert_contains "skipped retention is recorded in .backup-status" "$(cat "$repo/workspace/logs/.backup-status")" "retention cleanup skipped for this run"
+assert_output_contains "skipped retention is recorded in .backup-status" "$(cat "$repo/workspace/logs/.backup-status")" "retention cleanup skipped for this run"
 
 repo="$fixture/retention-configured-repo"
 target="$fixture/retention-configured-backups"
@@ -240,8 +240,8 @@ printf 'backup_retention: count:5\nbackup_retention: count:6\nbackup_min_interva
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "conflicting retention still backs up" 0 "$rc" "$out"
-assert_contains "conflicting retention warns" "$out" "backup_retention is ambiguous in workspace/config.md"
-assert_contains "conflicting retention skips cleanup" "$out" "retention cleanup skipped for this run"
+assert_output_contains "conflicting retention warns" "$out" "backup_retention is ambiguous in workspace/config.md"
+assert_output_contains "conflicting retention skips cleanup" "$out" "retention cleanup skipped for this run"
 assert_exit "conflicting retention removed no archive" 103 "$(count_archives "$target")" "$out"
 
 repo="$fixture/retention-misplaced-repo"
@@ -253,8 +253,8 @@ printf 'backup_min_interval_minutes: 0\n## Backup\nbackup_retention: count:5\n' 
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "misplaced retention still backs up" 0 "$rc" "$out"
-assert_contains "misplaced retention warns" "$out" "backup_retention is set outside the top level of workspace/config.md"
-assert_contains "misplaced retention skips cleanup" "$out" "retention cleanup skipped for this run"
+assert_output_contains "misplaced retention warns" "$out" "backup_retention is set outside the top level of workspace/config.md"
+assert_output_contains "misplaced retention skips cleanup" "$out" "retention cleanup skipped for this run"
 assert_exit "misplaced retention removed no archive" 103 "$(count_archives "$target")" "$out"
 
 printf '\n--- %d pass, %d fail, %d skipped ---\n' "$pass" "$fail" "$skips"

@@ -21,10 +21,10 @@ mkdir -p "$target/.backup-lock"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "fresh lock without a pid skips the run" 0 "$rc" "$out"
-assert_contains "fresh lock without a pid is reported as in progress" "$out" "another backup is already in progress"
+assert_output_contains "fresh lock without a pid is reported as in progress" "$out" "another backup is already in progress"
 lock_present=no
 [ -d "$target/.backup-lock" ] && lock_present=yes
-assert_contains "fresh lock without a pid is left in place" "$lock_present" "yes"
+assert_output_contains "fresh lock without a pid is left in place" "$lock_present" "yes"
 assert_exit "fresh lock without a pid publishes no archive" 0 "$(count_archives "$target")" "$out"
 
 # The same lock dir left behind by a run that died before writing its pid is stale.
@@ -32,7 +32,7 @@ touch -t "$(date -v-5M +%Y%m%d%H%M.%S 2>/dev/null || date -d '-5 minutes' +%Y%m%
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "old lock without a pid is recovered" 0 "$rc" "$out"
-assert_contains "old lock without a pid is reported stale" "$out" "removing stale backup lock"
+assert_output_contains "old lock without a pid is reported stale" "$out" "removing stale backup lock"
 assert_exit "old lock without a pid lets the backup publish" 1 "$(count_archives "$target")" "$out"
 
 # Several runs that all see the same dead owner must not each reclaim the lock. The harness
@@ -110,14 +110,14 @@ probe_lock() { # <setup snippet>
   t=$(mktemp -d "$fixture/lock-probe.XXXXXX")
   bash "$stale_probe" "$t" "$1" 2>&1
 }
-assert_contains "fresh lock with an unwritten pid is held" \
+assert_output_contains "fresh lock with an unwritten pid is held" \
   "$(probe_lock 'mkdir "$LOCK_DIR"; : > "$LOCK_PID"')" "held"
-assert_contains "old lock with an empty pid is stale" \
+assert_output_contains "old lock with an empty pid is stale" \
   "$(probe_lock 'mkdir "$LOCK_DIR"; : > "$LOCK_PID"; touch -t 200001010000 "$LOCK_DIR"')" "stale"
-assert_contains "a lock released before the check is not reclaimed" "$(probe_lock ':')" "held"
-assert_contains "a lock whose owner exits during the check is not reclaimed" \
+assert_output_contains "a lock released before the check is not reclaimed" "$(probe_lock ':')" "held"
+assert_output_contains "a lock whose owner exits during the check is not reclaimed" \
   "$(probe_lock 'mkdir "$LOCK_DIR"; echo 4242 > "$LOCK_PID"; kill() { rm -rf "$LOCK_DIR"; return 1; }')" "held"
-assert_contains "a dead owner that left its lock is stale" \
+assert_output_contains "a dead owner that left its lock is stale" \
   "$(probe_lock 'mkdir "$LOCK_DIR"; echo 4242 > "$LOCK_PID"; kill() { return 1; }')" "stale"
 
 # A reclaim mutex released between the failed claim and its age check may already belong
@@ -143,16 +143,16 @@ mutex_left_after_probe() {
   if [ -e "$mutex" ]; then echo present; else echo removed; fi
 }
 printf '1\n' > "$mutex"
-assert_contains "an abandoned reclaim mutex is removed" "$(mutex_left_after_probe)" "removed"
+assert_output_contains "an abandoned reclaim mutex is removed" "$(mutex_left_after_probe)" "removed"
 # Earlier versions of the hook made the mutex a directory.
 mkdir "$mutex"
-assert_contains "an abandoned reclaim mutex directory is removed" "$(mutex_left_after_probe)" "removed"
+assert_output_contains "an abandoned reclaim mutex directory is removed" "$(mutex_left_after_probe)" "removed"
 # A fresh directory belongs to an older hook that is reclaiming right now.
 mkdir "$mutex"
 bash "$acq_mutex" "$t" >/dev/null 2>&1
 state=reclaimed
 [ -d "$mutex" ] && [ -d "$t/.backup-lock" ] && state=held
-assert_contains "a fresh reclaim mutex directory holds the reclaim off" "$state" "held"
+assert_output_contains "a fresh reclaim mutex directory holds the reclaim off" "$state" "held"
 rmdir "$mutex"
 
 # The exit trap must not delete a lock that another run has since taken over.
@@ -163,7 +163,7 @@ t=$(mktemp -d "$fixture/lock-own.XXXXXX")
 bash "$acq_own" "$t" >/dev/null 2>&1
 lock_present=no
 [ -d "$t/.backup-lock" ] && lock_present=yes
-assert_contains "exit trap leaves a lock that another pid owns" "$lock_present" "yes"
+assert_output_contains "exit trap leaves a lock that another pid owns" "$lock_present" "yes"
 t=$(mktemp -d "$fixture/lock-own2.XXXXXX")
 : > "$t/go"
 acq_plain="$fixture/lock-acq-plain.sh"
@@ -171,7 +171,7 @@ lock_block_script "$HOOK" "$acq_plain" 'true'
 bash "$acq_plain" "$t" >/dev/null 2>&1
 lock_present=no
 [ -d "$t/.backup-lock" ] && lock_present=yes
-assert_contains "exit trap removes the lock its own run holds" "$lock_present" "no"
+assert_output_contains "exit trap removes the lock its own run holds" "$lock_present" "no"
 
 # --- .local-paths without a backup-target= line -------------------------------------
 # grep exits 1 on no match; under pipefail that used to abort the script silently, so the
@@ -182,7 +182,7 @@ printf 'Repo=%s\n' "$fixture/some-repo" > "$repo/.local-paths"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "missing backup-target line exits 1" 1 "$rc" "$out"
-assert_contains "missing backup-target line reports the empty target" "$out" "backup target path is empty"
+assert_output_contains "missing backup-target line reports the empty target" "$out" "backup target path is empty"
 
 # --- NASE_ROOT exported by hook-dispatch.sh wins over the cwd's git toplevel ---------
 repo="$fixture/nase-root-override-repo"
@@ -360,9 +360,9 @@ else
 fi
 tmp_zip=$(find "$target" -name 'nase-backup-*.zip' -print -quit 2>/dev/null)
 tmp_listing=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$tmp_zip" 2>&1)
-assert_contains "archive keeps a nested tmp directory" "$tmp_listing" "logs/tmp/keep.txt"
-assert_contains "archive keeps dotfiles" "$tmp_listing" ".hidden-note"
-assert_contains "archive keeps top-level files" "$tmp_listing" "context.md"
+assert_output_contains "archive keeps a nested tmp directory" "$tmp_listing" "logs/tmp/keep.txt"
+assert_output_contains "archive keeps dotfiles" "$tmp_listing" ".hidden-note"
+assert_output_contains "archive keeps top-level files" "$tmp_listing" "context.md"
 if grep -q 'big-scratch' <<< "$tmp_listing"; then
   printf 'FAIL  archive contains top-level tmp\n' >&2
   fail=$((fail + 1))
@@ -411,7 +411,7 @@ if [ -z "$link_zip" ]; then
   pass=$((pass + 1))
 else
   link_listing=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$link_zip" 2>&1)
-  assert_contains "symlinked workspace is copied, not archived empty" "$link_listing" "context.md"
+  assert_output_contains "symlinked workspace is copied, not archived empty" "$link_listing" "context.md"
 fi
 fi
 
@@ -498,13 +498,13 @@ if command -v cygpath >/dev/null 2>&1 && [[ "$(cygpath -m "$fixture")" == [A-Za-
   out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
   rc=$?
   assert_exit "reject backslash target inside workspace" 1 "$rc" "$out"
-  assert_contains "backslash inside-workspace rejection explains boundary" "$out" "backup target must be outside workspace/"
+  assert_output_contains "backslash inside-workspace rejection explains boundary" "$out" "backup target must be outside workspace/"
 
   printf 'backup-target=%s\n' "$(cygpath -w "$fixture" | tr '[:upper:]' '[:lower:]')" > "$repo/.local-paths"
   out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
   rc=$?
   assert_exit "reject lower-cased backslash ancestor target" 1 "$rc" "$out"
-  assert_contains "lower-cased ancestor rejection names the guard" "$out" "target is ancestor of NASE_ROOT"
+  assert_output_contains "lower-cased ancestor rejection names the guard" "$out" "target is ancestor of NASE_ROOT"
 
   printf 'backup-target=%s\n' "$(cygpath -w "$HOME")" > "$repo/.local-paths"
   out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
@@ -516,7 +516,7 @@ if command -v cygpath >/dev/null 2>&1 && [[ "$(cygpath -m "$fixture")" == [A-Za-
   out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
   rc=$?
   assert_exit "reject a system directory under the drive root" 1 "$rc" "$out"
-  assert_contains "system directory rejection is the denylist" "$out" "unsafe target path"
+  assert_output_contains "system directory rejection is the denylist" "$out" "unsafe target path"
 
   printf 'backup-target=%s\n' "$drive\\" > "$repo/.local-paths"
   out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)

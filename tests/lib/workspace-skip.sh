@@ -5,11 +5,11 @@
 # gate that passed. Source this file, route every workspace-only skip through
 # `ws_count_skip`, and call `ws_skip_summary` last so the total is on screen.
 #
-# Rule: no `workspace/skills/*.md` means a fresh clone, CI, or a workspace with no local
-# skills (`/nase:init` creates the directory empty), so a missing named file is a skip.
-# Once any local skill file exists, the file list is checkable here, so a missing named
-# file is a failure (`ws_file_status` returns 2) - a renamed or deleted skill must not
-# turn its assertions into silent skips.
+# Rule (matches tests/lib/workspace_skip.py): a missing file outside workspace/ is a
+# tracked file gone, so `ws_file_status` returns 2. A missing `workspace/skills/*.md`
+# is a failure when that directory holds any skill file (a renamed or deleted skill
+# must not turn its assertions into silent skips) and a counted skip on a fresh clone
+# or a workspace with no local skills. Any other missing workspace/ file is a skip.
 #
 # Usage:
 #   source "$ROOT/tests/lib/workspace-skip.sh"
@@ -25,10 +25,14 @@ WS_SKIP_FILE=""
 
 ws_file_status() {
   [[ -f "$1" ]] && return 0
-  if compgen -G 'workspace/skills/*.md' >/dev/null; then
-    return 2
-  fi
-  return 1
+  case "$1" in
+    workspace/skills/*)
+      compgen -G 'workspace/skills/*.md' >/dev/null || return 1
+      return 2
+      ;;
+    workspace/*) return 1 ;;
+    *) return 2 ;;
+  esac
 }
 
 ws_count_skip() {

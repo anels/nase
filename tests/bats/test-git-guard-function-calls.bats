@@ -7,22 +7,8 @@
 # Each case sends the hook payload to the real hook.
 
 HOOK=$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/.claude/hooks/block-dangerous-git.sh
-
-guard() {
-  jq -nc --arg c "$1" --arg d "$BATS_TEST_TMPDIR" \
-    '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}' | bash "$HOOK"
-}
-
-allowed() {
-  run guard "$1"
-  [ "$status" -eq 0 ]
-}
-
-denied() {
-  run guard "$1"
-  [ "$status" -eq 2 ]
-  [[ "$output" == *"BLOCKED"* ]]
-}
+# shellcheck source=tests/bats/guard-helpers.bash
+source "$(dirname "$BATS_TEST_FILENAME")/guard-helpers.bash"
 
 # --- helpers that cannot reach git ---------------------------------------------------
 

@@ -20,19 +20,8 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) export NASE_WEAK_LOCK=1 ;;
 esac
 
-pass=0
-fail=0
-
-report() {
-  local ok="$1" label="$2" detail="${3:-}"
-  if [ "$ok" -eq 1 ]; then
-    printf 'PASS  %-45s %s\n' "$label" "$detail"
-    pass=$((pass + 1))
-  else
-    printf 'FAIL  %-45s %s\n' "$label" "$detail"
-    fail=$((fail + 1))
-  fi
-}
+# shellcheck source=tests/lib/hook-expect.sh
+source "$ROOT/tests/lib/hook-expect.sh"
 
 run_hook() {
   local script="$1" input="$2"
@@ -56,35 +45,7 @@ expect_rc() {
   report 1 "$label" "rc=$RC"
 }
 
-expect_missing_jq() {
-  local label="$1" script="$2" input="$3"
-  set +e
-  # Use an absolute bash and a PATH that contains no jq on either macOS or Ubuntu
-  # (Ubuntu's /bin is a symlink to /usr/bin which contains jq, so PATH=/bin is unsafe).
-  BASH_BIN=$(command -v bash)
-  OUTPUT=$(printf '%s' "$input" | env -i PATH=/nonexistent-nase-jq-test NASE_ROOT="$TMP_ROOT" "$BASH_BIN" "$script" 2>&1)
-  RC=$?
-  set -e
-  if [ "$RC" -eq 2 ] && [[ "$OUTPUT" == *"jq is required"* ]]; then
-    report 1 "$label"
-  else
-    report 0 "$label" "rc=$RC output=$OUTPUT"
-  fi
-}
 
-expect_missing_python3() {
-  local label="$1" script="$2" input="$3"
-  set +e
-  BASH_BIN=$(command -v bash)
-  OUTPUT=$(printf '%s' "$input" | env -i PATH=/nonexistent-nase-python3-test NASE_ROOT="$TMP_ROOT" "$BASH_BIN" "$script" 2>&1)
-  RC=$?
-  set -e
-  if [ "$RC" -eq 2 ] && [[ "$OUTPUT" == *"python3 is required"* ]]; then
-    report 1 "$label"
-  else
-    report 0 "$label" "rc=$RC output=$OUTPUT"
-  fi
-}
 
 payload_sha() {
   printf '%s' "$1" | jq -cS '.tool_input // {}' | tr -d '\r' | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
@@ -129,7 +90,7 @@ expect_rc "atlassian unnamed generic write blocked" .claude/hooks/atlassian-gene
 expect_rc "atlassian executeRead allowed" .claude/hooks/atlassian-generic-write-guard.sh "$atlassian_read" 0
 expect_rc "atlassian discover allowed" .claude/hooks/atlassian-generic-write-guard.sh "$atlassian_discover" 0
 expect_rc "atlassian generic malformed JSON blocked" .claude/hooks/atlassian-generic-write-guard.sh "{" 2 "could not parse"
-expect_missing_jq "atlassian generic missing jq blocked" .claude/hooks/atlassian-generic-write-guard.sh "$atlassian_write"
+expect_missing jq "atlassian generic missing jq blocked" .claude/hooks/atlassian-generic-write-guard.sh "$atlassian_write"
 
 # createConfluenceComment is the one catalog write with no named tool, so the
 # guard gates it on the payload it can actually read. The rejects below are the
@@ -804,12 +765,12 @@ else
 fi
 rm -f "$TMP_ROOT/workspace/.jira-write-token"
 
-expect_missing_jq "slack missing jq blocked" .claude/hooks/slack-send-guard.sh "$slack_send"
+expect_missing jq "slack missing jq blocked" .claude/hooks/slack-send-guard.sh "$slack_send"
 # The ported jira guard parses with python, not jq, so its hard dependency is
 # python3 (checked by the shim); the jq probe would now pass through ungated.
-expect_missing_python3 "jira missing python3 blocked" .claude/hooks/jira-write-guard.sh "$jira_transition"
-expect_missing_jq "confluence missing jq blocked" .claude/hooks/confluence-size-guard.sh "$small_confluence"
-expect_missing_python3 "external CLI missing python3 blocked" .claude/hooks/external-cli-write-guard.sh "$github_write"
+expect_missing python3 "jira missing python3 blocked" .claude/hooks/jira-write-guard.sh "$jira_transition"
+expect_missing jq "confluence missing jq blocked" .claude/hooks/confluence-size-guard.sh "$small_confluence"
+expect_missing python3 "external CLI missing python3 blocked" .claude/hooks/external-cli-write-guard.sh "$github_write"
 
 # A Windows jq ends every output line with CR. The tool name then no longer matches any
 # guarded pattern, and a guard that matches on it would allow the write.

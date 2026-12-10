@@ -33,8 +33,9 @@ roles:
 
   verifier:
     # nase-verifier (.claude/agents/nase-verifier.md, tools Read, Grep, Glob) is the enforced read-only agent; Bash here is not.
+    # effort=high matches .claude/agents/nase-verifier.md; design.md ("verifier high") and model-routing.md assume high too.
     model: sonnet
-    effort: medium
+    effort: high
     tools: [Read, Grep, Glob, Bash]
     description: Read-only reasoning pass for spec-vs-artifact or review-thread verification
     prompt_prefix: "This is an independent read-only verification pass. Do not edit files. Report outcomes faithfully: state a failed check as failed with the evidence, name any step you skipped, and do not soften or celebrate incomplete work. A pass is stated plainly; uncertainty is stated as uncertainty."

@@ -74,7 +74,7 @@ make_repo() {
   printf 'backup_min_interval_minutes: 0\n' > "$repo_path/workspace/config.md"
 }
 
-assert_contains() {
+assert_output_contains() {
   local desc="$1" haystack="$2" needle="$3"
   if grep -qF -- "$needle" <<< "$haystack"; then
     printf 'PASS  %s\n' "$desc"
