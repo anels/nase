@@ -351,6 +351,14 @@ check "eval is reported" 'eval ls' '.top_opaque | index("eval") != null'
 check "source is reported" 'source ./x.sh' '.top_opaque | index("source") != null'
 check "dot is reported" '. ./x.sh' '.top_opaque | index("source") != null'
 check "alias is reported" 'alias ll=ls' '.top_opaque | index("alias") != null'
+check "alias call resolves to its value" 'alias g=git; g push --force' \
+  '.invocations | length == 2 and .[1].argv == ["git","push","--force"]'
+check "alias value words join the argv" 'alias gs="git status"; gs' \
+  '.invocations | length == 2 and .[1].argv == ["git","status"]'
+check "call through a dynamic alias keeps its own words" "alias g='git \$x'; g push --force" \
+  '.invocations | length == 2 and .[1].argv == ["g","push","--force"]'
+check "benign alias resolves" 'alias ll="ls -l"; ll /tmp' \
+  '.invocations | length == 2 and .[1].argv == ["ls","-l","/tmp"]'
 
 # --- unparseable input ----------------------------------------------------------------
 check "unterminated single quote" "printf 'unterminated" '.unparseable == true'

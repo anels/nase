@@ -152,6 +152,10 @@ test_case "restore worktree dot" "g""it res""tore --worktree ."                 
 test_case "stash drop"          "g""it st""ash dr""op"                          block
 test_case "stash drop ref"      "g""it st""ash dr""op stash@{2}"                block
 test_case "stash pop"           "g""it st""ash pop"                             allow
+# a call through a shell alias resolves to the aliased program
+test_case "alias push force"    "al""ias g=git; g pu""sh --force origin main"   block
+test_case "alias reset hard"    "al""ias g=git; g re""set --hard"               block
+test_case "alias git status"    "al""ias g=git; g st""atus"                     allow
 # worktree remove only discards uncommitted changes with --force.
 test_case "worktree remove force" "g""it wo""rktree re""move --force ../wt"     block
 test_case "worktree remove -f"  "g""it wo""rktree re""move -f ../wt"            block

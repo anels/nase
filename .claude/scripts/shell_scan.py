@@ -235,6 +235,7 @@ class Invocation:
     script_stdin: bool = False
     function_call: bool = False
     function_inert: bool = False
+    alias_dynamic: bool = False
 
     @property
     def name(self) -> str:
@@ -263,6 +264,8 @@ class Invocation:
         if name.lower() == program or (self.function_call and not self.function_inert):
             return True
         if self.glob and self.glob[0] and fnmatch.fnmatchcase(program, name):
+            return True
+        if self.alias_dynamic:
             return True
         return self.head_dynamic and any(ch in name for ch in "$`{(")
 
@@ -378,6 +381,11 @@ class _Scan:
         self.lits: list[str | _Heredoc] = []
         self.cuts: list[tuple[int, int]] = []
         self.functions: set[str] = set()
+        # Shell aliases defined in this command: name -> value words (static only).
+        self.aliases: dict[str, list[str]] = {}
+        # Names whose value the scanner cannot read statically; a call to one of
+        # them may run any program.
+        self.dynamic_aliases: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -1678,6 +1686,18 @@ class _Parser:
             argv.append(XARGS_INPUT)
             dyn.append(True)
             glob.append(False)
+        if argv and rest[0].text in self.scan.aliases:
+            value = self.scan.aliases[rest[0].text]
+            argv = value + argv[1:]
+            dyn = [False] * len(value) + dyn[1:]
+            glob = [False] * len(value) + glob[1:]
+            via = (*via, f"alias:{rest[0].text}")
+            alias_dynamic = False
+        elif argv and rest[0].text in self.scan.dynamic_aliases:
+            alias_dynamic = True
+            via = (*via, f"alias:{rest[0].text}")
+        else:
+            alias_dynamic = False
         inv = Invocation(
             argv=argv,
             dyn=dyn,
@@ -1688,6 +1708,7 @@ class _Parser:
             env_dynamic=frozenset(env_dyn),
             cwds=cwds,
             stdin="pipe" if cmd.piped else cmd.stdin,
+            alias_dynamic=alias_dynamic,
         )
         self.scan.invocations.append(inv)
         if inv.name in self.scan.functions and not inv.head_dynamic:
@@ -1730,6 +1751,18 @@ class _Parser:
             return
         if name == "alias":
             self._event("alias")
+            for arg in args:
+                if arg.startswith("-") or "=" not in arg:
+                    continue
+                alias_name, _, value = arg.partition("=")
+                if not alias_name or not value.strip():
+                    continue
+                if any(ch in alias_name for ch in "$`{(") or any(
+                    ch in value for ch in "$`{("
+                ):
+                    self.scan.dynamic_aliases.add(alias_name)
+                else:
+                    self.scan.aliases[alias_name] = value.split()
             return
         if name == "trap":
             positional = [a for a in args if not a.startswith("-")]
