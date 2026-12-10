@@ -123,63 +123,39 @@ If applied, update `<!-- Last updated: ... -->` on the tracker.
 
 ## 6c. Contract Consistency Check
 
-For each repo KB's outbound calls (Step 3b → `## Outbound Calls`), verify the target repo's KB advertises a matching inbound endpoint.
+Both sides of a contract claim are read from code, not from the KB. The KB no longer
+stores inbound/outbound endpoint tables: they are derivable from source, and a stale
+KB copy once sent this check after ghosts.
 
-### Algorithm
-
-0. **Early-exit guard** - count KBs that contain a non-empty `## Outbound Calls` table (rows beyond the header). If zero, emit one line and skip the rest of 6c:
-   ```
-   ## Contract consistency
-   - skipped — no repos have populated `## Outbound Calls` tables yet. Re-onboard repos to populate (the new schema is in `.claude/docs/kb-template.md`).
-   ```
-   This avoids a wall of 🟦 Unknown during the rollout window when most KBs predate the new template.
-1. Build a map of all repos with KB files: `{repo_name → kb_path}`.
-2. For each repo, parse its `## Outbound Calls` table. Each row claims `(target_repo, method/topic, path/queue, payload_shape)`.
-3. For each claim, open the target repo's KB and check its `## Inbound Endpoints` (REST/gRPC) or `## API Surface → message queue topics`:
-   - **Route match**: target has a row with the same method + path (or queue + message shape).
-   - **Auth match**: target's auth column matches the source's claim (e.g. both say JWT, or both say MSI).
-   - **Payload shape**: target documents a request schema that's compatible with what source sends.
-4. Classify each outbound claim:
-   - ✅ **Verified** - target advertises matching endpoint with compatible auth + payload.
-   - ⚠️ **Partial match** - endpoint exists but auth or payload differs.
-   - ❌ **Drift** - target has no matching endpoint.
-   - 🟦 **Unknown** - target repo has no KB or no `## Inbound Endpoints` section.
-
-### Output format
-
-```markdown
-## Contract consistency
-
-### ❌ Drift ({N} claims with no match on target)
-- `{source_repo}` claims `{METHOD} {target_repo}{path}` ({source KB line ref}) — target KB has no matching endpoint
-- ...
-
-### ⚠️ Partial match ({N} mismatched auth or payload)
-- `{source_repo}` → `{METHOD} {target_repo}{path}` — source says `{auth_a}`, target says `{auth_b}`
-- ...
-
-### 🟦 Unknown ({N} claims point to repos without KB)
-- `{source_repo}` → `{target_repo}{path}` — no KB at `workspace/kb/projects/{target_domain}.md`
-- ...
-
-### ✅ Verified ({N} claims passed)
-- (collapsed by default; show count only)
-```
+1. Scan each in-scope repo's source for outbound call sites (HTTP clients, queue
+   publishers, gRPC clients) and each referenced target repo for matching inbound
+   handlers (routes, consumers). The comparison is the one the old KB-table flow
+   used: route match, auth match, payload shape.
+2. Classify each claim:
+   - ✅ **Verified** - target advertises a compatible handler.
+   - ⚠️ **Partial match** - handler exists but auth or payload differs.
+   - ❌ **Drift** - target has no matching handler.
+   - 🟦 **Unknown** - target repo is not available locally.
+3. Write into the KB only the surprise: a `Drift`, or a contract that changed
+   without either side knowing, one line under the source repo's `## Related
+   Repos` with the evidence. A Verified claim is a run receipt, not knowledge,
+   and never touches the KB (`.claude/docs/kb-template.md -> Related Repos`).
 
 ### How to act on it
 
 For each `❌` and `⚠️` row, suggest concrete fixes:
-- If target repo has the endpoint but it's just not in its KB → run `/nase:onboard {target_repo}` to refresh.
-- If target repo genuinely no longer has the endpoint → source repo's KB is stale; re-onboard source.
-- If both are current → real contract drift; open an effort doc to coordinate the cross-team fix.
+- If the target repo has the handler but the scan missed it → fix the scan, not the claim.
+- If the target repo genuinely no longer has the endpoint → real contract drift; open
+  an effort doc to coordinate the cross-team fix.
 
-Never auto-fix. The whole point is to catch drift the LLM can't safely resolve without human context.
+Never auto-fix. The whole point is to catch drift the LLM can't safely resolve without
+human context.
 
 ---
 
 ## Performance
 
-All three checks read KB files only (from the shared map built in Inputs) plus run a few `git log` queries (Step 6a only). Total cost on a 20-repo workspace: < 30s when all repos have current KBs. Add a `--skip-cross-validation` flag for users who want to bypass.
+6a and 6b read KB files (from the shared map built in Inputs); 6c scans source code on both sides of each claim. Both plus a few `git log` queries (Step 6a only). Total cost on a 20-repo workspace: < 30s when all repos have current KBs. Add a `--skip-cross-validation` flag for users who want to bypass.
 
 In batch mode, dispatch 6a / 6b / 6c **in parallel** - their inputs are independent. Buffer outputs and render the final report in fixed `6a → 6b → 6c` order so the user reads it top-to-bottom.
 
@@ -195,6 +171,6 @@ contract`; otherwise keep the KB byte-identical.
 - **KB missing for a referenced repo** - note as 🟦 Unknown, do not block.
 - **`context.md` has no `## Team` section** - skip 6a, print one-line warning.
 - **No cross-project tracker exists yet** - skip 6b silently.
-- **No `## Outbound Calls` in any KB** - skip 6c silently (most repos haven't been re-scanned with the deeper schema yet; it'll populate over time).
+- **No repos in 6c scope** - skip 6c silently.
 
 Always emit the report header even if all sections are empty - gives the user proof the check ran.

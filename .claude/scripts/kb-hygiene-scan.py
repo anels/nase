@@ -705,7 +705,7 @@ def curation_scan(
             continue
 
         # A dated heading is what marks an entry as a log rather than a topic, so
-        # `## API Surface` stays whatever dates its body happens to cite.
+        # `## Architecture` stays whatever dates its body happens to cite.
         own = heading_date(section["title"])
         if own is None or is_protected(section, lines):
             continue

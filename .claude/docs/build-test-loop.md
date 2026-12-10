@@ -17,7 +17,7 @@ Shared reference for skills that need to build and test after code changes.
 
 ## Step 1: Command Discovery
 
-Get build, **lint, typecheck**, and test commands from the repo's KB file (`Build & Run Commands` section) or the repo's `CLAUDE.md`. Lint and typecheck are first-class gates - not optional polish. If they exist for the repo, they must run.
+Get build, **lint, typecheck**, and test commands from the repo itself - `CLAUDE.md`, README, or the build files (`Makefile`, `package.json`). The KB no longer carries a Build & Run Commands section; those commands are code-readable. Lint and typecheck are first-class gates - not optional polish. If they exist for the repo, they must run.
 
 If commands are not documented, infer from project files. Lint/typecheck commands often live alongside build/test in the same config:
 
