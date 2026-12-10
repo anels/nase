@@ -45,7 +45,7 @@ Every name a phase populates stays live for later phases; the owning document de
 | 8b | `effort-lifecycle.md -> Per-Skill Edits`. | - |
 | 9-10 | This entrypoint owns Phase 9 worktree quarantine; `.claude/docs/fsd-closeout.md` owns Phase 10 closeout, closure ledger, report, logging, and error handling. Phase 8.6 already read it when it ran. | `worktree_report` |
 
-Suggested effort: interview (2) and first pass (3.5-6.1) `low`; candidate review (6.4), reducer, verification (8.5) `high`. The model and effort the user picks for the run governs over this suggestion.
+Suggested effort: interview (2) and first pass (3.5-6.1) `low`; candidate review (6.4), reducer, verification (8.5) `high`. The run's model and effort choice governs.
 
 ## Phase 0: Input Guard
 

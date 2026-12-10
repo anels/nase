@@ -30,7 +30,7 @@ Strip the first matching flag and route in this order:
 - `--interactive`: follow the workflow below with one approach-choice checkpoint.
 - `--auto`, or no flag: read `.claude/docs/design-auto-mode.md`.
 
-Suggested effort: `--interactive`/`--auto` `low`; `--grill`/`--review`/verifier `high`. The model and effort the user picks for the run governs over this suggestion.
+Suggested effort: `--interactive`/`--auto` `low`; `--grill`/`--review`/verifier `high`. The run's model and effort choice governs.
 
 If `$ARGUMENTS` is empty, ask for the request. Resolve repo and KB context before asking any design question, apart from the ETA opt-in, which comes first.
 

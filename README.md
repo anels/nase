@@ -25,6 +25,10 @@ cd my-workspace
 claude                        # open Claude Code in this directory
 ```
 
+## Per-run model and effort
+
+Commands carry no `model:` or `effort:` frontmatter: pick both with `/model` before you run one, and your choice governs. Each workflow still suggests an effort per mode (see `.claude/docs/model-routing.md`), and subagent routing stays pinned in `.claude/roles.yaml`.
+
 Then inside Claude Code:
 
 ```
@@ -115,10 +119,6 @@ in `.claude/docs/cli-tooling.md`.
 [Configure MCP servers](https://code.claude.com/docs/en/mcp) with `claude mcp add`; Claude Code stores project-scoped servers in `.mcp.json` and user- or local-scoped servers in `~/.claude.json`. GitHub workflows use `gh` CLI by default.
 
 ---
-
-## Per-run model and effort
-
-Commands carry no `model:` or `effort:` frontmatter: pick both with `/model` before you run one, and your choice governs. Each workflow still suggests an effort per mode (see `.claude/docs/model-routing.md`), and subagent routing stays pinned in `.claude/roles.yaml`.
 
 ## What nase is
 
