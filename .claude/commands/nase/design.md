@@ -3,8 +3,6 @@ name: nase:design
 description: "Research and write an implementation design without coding. Use for design, brainstorm, plan feature, kickoff, grill a plan, or review a design."
 argument-hint: "<feature/request> [--auto|--interactive|--grill|--review]"
 category: Design & implementation
-model: sonnet
-effort: high
 ---
 
 Turn a request into a concrete, tracked, junior-implementable design. This command never edits product code.
@@ -32,7 +30,7 @@ Strip the first matching flag and route in this order:
 - `--interactive`: follow the workflow below with one approach-choice checkpoint.
 - `--auto`, or no flag: read `.claude/docs/design-auto-mode.md`.
 
-Effort: `--interactive`/`--auto` `low`; `--grill`/`--review`/verifier `high`. Governs over frontmatter.
+Suggested effort: `--interactive`/`--auto` `low`; `--grill`/`--review`/verifier `high`. The model and effort the user picks for the run governs over this suggestion.
 
 If `$ARGUMENTS` is empty, ask for the request. Resolve repo and KB context before asking any design question, apart from the ETA opt-in, which comes first.
 

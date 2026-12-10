@@ -3,8 +3,6 @@ name: nase:kb-review
 description: "Audit KB and workspace hygiene, apply repairs. Use for review KB, curate KB, stale data, or clean up KB. Missing topics: the user runs --gaps."
 argument-hint: "[workspace/path] [--kb-only] [--report-only|--repair] | --gaps [flags]"
 category: Knowledge base
-model: sonnet
-effort: medium
 ---
 Audit the KB and the workspace mechanisms that keep it trustworthy, apply the repairs whose correct value is already decided, and gate the rest. Follow `.claude/docs/skill-contract.md` and `.claude/docs/workspace-write-guard.md`.
 Content rules: kb-lifecycle-layers.md. This file owns scope, scanning, repair authority, and the report.

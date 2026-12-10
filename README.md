@@ -116,6 +116,10 @@ in `.claude/docs/cli-tooling.md`.
 
 ---
 
+## Per-run model and effort
+
+Commands carry no `model:` or `effort:` frontmatter: pick both with `/model` before you run one, and your choice governs. Each workflow still suggests an effort per mode (see `.claude/docs/model-routing.md`), and subagent routing stays pinned in `.claude/roles.yaml`.
+
 ## What nase is
 
 A personal AI engineering workbench for Claude Code. It is organized like a

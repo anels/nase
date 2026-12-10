@@ -3,8 +3,6 @@ name: nase:prep-merge
 description: "Prepare a PR for merge: threads, history, verification, metadata. Use with a PR URL only for explicit prep merge, ready-to-merge, or squash and push."
 argument-hint: "<pr-url-or-number>"
 category: Git workflow
-model: sonnet
-effort: high
 ---
 
 Prepare one PR without merging it. Follow `.claude/docs/pr-input-guard.md`, `.claude/docs/repo-task-flow.md`, `.claude/docs/external-mutation-policy.md`, and `.claude/docs/effort-lifecycle.md -> Per-Skill Edits`.

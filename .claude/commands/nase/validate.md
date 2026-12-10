@@ -3,8 +3,6 @@ name: nase:validate
 description: "Run a code change to prove it does what it claims and breaks nothing. Use for validate or verify a PR, reproduce a bug, blast radius, or when /nase:discuss-pr or /nase:fsd needs runtime proof; not for reading-only review or writing code."
 argument-hint: "[pr-url | owner/repo#N | repo-path] [--verbose]"
 category: Git workflow
-model: sonnet
-effort: high
 ---
 
 Prove by execution what a change does. Run the code before and after, test each claim the author makes, then look for what else it can break. The output is a verdict per claim with the command that produced it.

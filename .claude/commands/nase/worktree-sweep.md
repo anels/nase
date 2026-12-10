@@ -3,8 +3,6 @@ name: nase:worktree-sweep
 description: "Sweep spent worktrees under the shared root so it stops growing. Use for worktree cleanup, reclaiming disk, or freeing worktrees; wrap-up Step 13 calls this."
 argument-hint: "[--max-age-days N]"
 category: Git workflow
-model: haiku
-effort: low
 ---
 
 Sweep spent worktrees in one bounded pass. `.claude/docs/worktree-pattern.md → Sweep` owns the rules and `.claude/scripts/worktree-sweep.py` owns the decisions; this skill exists because deletion is permanent, so the script never prompts and this skill gates it once. Follow `.claude/docs/skill-contract.md`.

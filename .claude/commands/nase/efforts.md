@@ -3,8 +3,6 @@ name: nase:efforts
 description: "Inventory active efforts and validate them offline. Use for effort status, effort audit, stalled work, or what am I working on."
 argument-hint: "[--by-scope|--by-repo] [--verbose]"
 category: Reporting
-model: sonnet
-effort: medium
 ---
 
 ## Purpose
