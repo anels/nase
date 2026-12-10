@@ -33,8 +33,8 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from nase_fs import atomic_write
 from frontmatter_scalar import frontmatter_entry
+from nase_fs import atomic_write
 from nase_script import utf8_stdio
 from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
 

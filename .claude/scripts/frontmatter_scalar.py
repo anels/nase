@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import re
 
-
 # One definition of the frontmatter block, for every reader in this directory:
 # `\s*` after the opening `---` absorbs a CRLF line ending so a file written on
 # Windows still parses instead of reporting missing frontmatter.

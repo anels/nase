@@ -164,12 +164,16 @@ def blocked_by_entries(text: str) -> list[tuple[int, str]]:
             break
         if BLOCKED_BY_KEY_RE.match(line):
             in_list = True
-            for value in _blocked_by_values(line.split(":", 1)[1].strip()):
-                entries.append((lineno, value))
+            entries.extend(
+                (lineno, value)
+                for value in _blocked_by_values(line.split(":", 1)[1].strip())
+            )
         elif in_list:
             if stripped.startswith("-"):
-                for value in _blocked_by_values(stripped.lstrip("-").strip()):
-                    entries.append((lineno, value))
+                entries.extend(
+                    (lineno, value)
+                    for value in _blocked_by_values(stripped.lstrip("-").strip())
+                )
             elif stripped and not stripped.startswith("#"):
                 in_list = False
     return entries
