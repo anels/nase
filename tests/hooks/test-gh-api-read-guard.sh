@@ -20,6 +20,12 @@ expect() {
   fi
 }
 expect "write flag without --method is denied" 2 'gh api repos/a/b -f body=x'
+expect "attached -f shorthand without --method is denied" 2 'gh api repos/a/b -fbody=x'
+expect "combined short group hiding -f is denied" 2 'gh api repos/a/b -sfbody=x'
+expect "combined short group with separate value is denied" 2 'gh api repos/a/b -sf body=x'
+expect "path-qualified gh with write flag is denied" 2 '/usr/bin/gh api repos/a/b -f body=x'
+expect "non-gh word is not treated as gh" 0 'echo ugh api repos/a/b -f body=x'
+expect "attached -F shorthand without --method is denied" 2 'gh api repos/a/b -Fbody=x'
 expect "--field= without --method is denied" 2 'gh api repos/a/b --field=name=x'
 expect "--raw-field without --method is denied" 2 'gh api repos/a/b --raw-field q=x'
 expect "--input without --method is denied" 2 'gh api repos/a/b --input p.json'

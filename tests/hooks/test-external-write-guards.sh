@@ -77,6 +77,14 @@ expect_rc "slack canvas read allowed" .claude/hooks/slack-send-guard.sh "$slack_
 expect_rc "slack reaction still blocked" .claude/hooks/slack-send-guard.sh "$slack_reaction" 2 "slack_add_reaction writes to Slack"
 expect_rc "slack empty stdin blocked" .claude/hooks/slack-send-guard.sh "" 2 "no tool_name"
 
+# A renamed or new write tool falls closed on message content, while reads pass.
+slack_renamed_send='{"tool_name":"mcp__plugin_slack_slack__slack_post_message","tool_input":{"channel_id":"C1","text":"hi"}}'
+slack_renamed_read='{"tool_name":"mcp__plugin_slack_slack__slack_get_channel_history","tool_input":{"channel_id":"C1"}}'
+slack_renamed_reaction='{"tool_name":"mcp__plugin_slack_slack__slack_toggle_reaction","tool_input":{"channel_id":"C1","reaction":"eyes","timestamp":"1.1"}}'
+expect_rc "renamed slack send blocked on content" .claude/hooks/slack-send-guard.sh "$slack_renamed_send" 2 "update slack-send-guard.sh"
+expect_rc "renamed slack read passes" .claude/hooks/slack-send-guard.sh "$slack_renamed_read" 0
+expect_rc "renamed slack reaction blocked on content" .claude/hooks/slack-send-guard.sh "$slack_renamed_reaction" 2 "update slack-send-guard.sh"
+
 # The Atlassian generic runners perform any catalog write under an opaque
 # payload, so they bypass both named Atlassian gates.
 atlassian_write='{"tool_name":"mcp__plugin_atlassian_atlassian__executeWrite","tool_input":{"name":"updateConfluenceContent","cloudId":"c","inputs":{"contentId":"1"}}}'
@@ -134,6 +142,12 @@ comment_token "$comment_footer"
 expect_rc "atlassian comment footer allowed" .claude/hooks/atlassian-generic-write-guard.sh "$comment_footer" 0
 comment_token "$comment_inline"
 expect_rc "atlassian comment inline allowed" .claude/hooks/atlassian-generic-write-guard.sh "$comment_inline" 0
+comment_unknown_top=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",pageId:"1",inputs:{parentCommentId:"9",body:{format:"markdown",value:"reply"}}}}')
+comment_unknown_inputs=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",inputs:{parentCommentId:"9",template:"x",body:{format:"markdown",value:"reply"}}}}')
+comment_unknown_body=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",inputs:{parentCommentId:"9",body:{format:"markdown",value:"reply",storage:"x"}}}}')
+expect_rc "atlassian comment unknown tool_input field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_top" 2 "unknown tool_input field"
+expect_rc "atlassian comment unknown inputs field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_inputs" 2 "unknown inputs field"
+expect_rc "atlassian comment unknown body field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_body" 2 "unknown inputs.body field"
 
 # Prose lint runs before the token is spent: a gate finding blocks and keeps the token.
 em_dash=$(printf '\xe2\x80\x94')
@@ -799,6 +813,14 @@ expect_rc_crlf_jq "slack direct send blocked under a CR-printing jq" .claude/hoo
 expect_rc_crlf_jq "jira transition blocked under a CR-printing jq" .claude/hooks/jira-write-guard.sh "$jira_transition" 2
 expect_rc_crlf_jq "atlassian executeWrite blocked under a CR-printing jq" .claude/hooks/atlassian-generic-write-guard.sh "$atlassian_write" 2
 expect_rc_crlf_jq "oversized confluence write blocked under a CR-printing jq" .claude/hooks/confluence-size-guard.sh "$large_confluence" 2
+
+# A renamed Confluence write tool falls closed on a body-shaped payload; reads pass.
+confl_renamed_write='{"tool_name":"mcp__atlassian__updateConfluencePageV2","tool_input":{"pageId":"1","body":{"format":"markdown","value":"x"}}}'
+confl_renamed_read='{"tool_name":"mcp__atlassian__readConfluencePage","tool_input":{"pageId":"1"}}'
+confl_unknown_no_body='{"tool_name":"mcp__atlassian__getConfluenceSpaces","tool_input":{}}'
+expect_rc "renamed confluence write blocked on body" .claude/hooks/confluence-size-guard.sh "$confl_renamed_write" 2 "update confluence-size-guard.sh"
+expect_rc "renamed confluence read passes" .claude/hooks/confluence-size-guard.sh "$confl_renamed_read" 0
+expect_rc "unknown confluence tool without body passes" .claude/hooks/confluence-size-guard.sh "$confl_unknown_no_body" 0
 
 # PowerShell reads `\` as a path separator. The POSIX scanner reads it as an escape and
 # drops it, so a drive-letter path to a guarded CLI must be scanned with `/` instead.

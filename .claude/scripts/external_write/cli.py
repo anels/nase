@@ -87,10 +87,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    if hasattr(signal, "alarm") and sys.argv[1:2] == ["guard"]:
-        signal.alarm(shell_scan.SCAN_TIMEOUT_SECONDS)
     args = build_parser().parse_args()
     args.root = args.root.resolve()
+    if hasattr(signal, "alarm") and args.command == "guard":
+        signal.alarm(shell_scan.SCAN_TIMEOUT_SECONDS)
     try:
         return args.func(args)
     except ActionError as exc:

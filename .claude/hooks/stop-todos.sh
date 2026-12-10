@@ -36,5 +36,13 @@ fi
 if [ -z "$MESSAGE" ]; then
   exit 0
 fi
-nase_require jq || exit 0
-jq -cn --arg msg "$MESSAGE" '{systemMessage:$msg}'
+if command -v jq >/dev/null 2>&1; then
+  jq -cn --arg msg "$MESSAGE" '{systemMessage:$msg}'
+elif command -v python3 >/dev/null 2>&1; then
+  printf '%s' "$MESSAGE" | python3 -c 'import json,sys; print(json.dumps({"systemMessage": sys.stdin.read()}))'
+else
+  # No jq or python3: escape for a JSON string. MESSAGE is newline-joined, and
+  # sed works line by line, so awk also encodes the newlines and tabs.
+  MSG_ESC=$(printf '%s' "$MESSAGE" | awk 'BEGIN{ORS=""} {gsub(/\\/,"\\\\"); gsub(/"/,"\\\""); gsub(/\t/,"\\t"); if (NR>1) print "\\n"; print}')
+  printf '{"systemMessage":"%s"}\n' "$MSG_ESC"
+fi

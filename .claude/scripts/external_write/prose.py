@@ -5,10 +5,11 @@ import os
 import re
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 from typing import Any
 
-from .classification import gh_noun_first
+from .classification import gh_noun_first, program_name
 
 PROSE_SURFACES: tuple[tuple[tuple[str, ...], str], ...] = (
     (("pr", "create"), "github-pr-body"),
@@ -31,12 +32,23 @@ PROSE_BODY_KEYS = {"body", "body_text"}
 PROSE_API_ENDPOINTS = re.compile(
     r"(?:^|/)(?:pulls|issues|releases)(?:[/?]|$)", re.IGNORECASE
 )
+# gh's own value-taking global flags; a value after one is an argument, not a noun.
+GH_GLOBAL_VALUE_FLAGS = frozenset({"-R", "--repo", "--hostname"})
 
 
 def prose_surface(argv: list[str]) -> str | None:
-    if not argv or Path(argv[0]).name != "gh":
+    if not argv or program_name(argv[0]) != "gh":
         return None
-    words = [token for token in gh_noun_first(argv)[1:] if not token.startswith("-")]
+    words: list[str] = []
+    skip_value = False
+    for token in gh_noun_first(argv)[1:]:
+        if skip_value:
+            skip_value = False
+            continue
+        if token.startswith("-"):
+            skip_value = token in GH_GLOBAL_VALUE_FLAGS and "=" not in token
+            continue
+        words.append(token)
     if not words:
         return None
     if words[0] == "api":
@@ -94,23 +106,24 @@ def prose_bodies(path: Path) -> list[tuple[str, str]]:
         return []
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
 
+    # Walked with a queue instead of recursion: a pathological payload can nest
+    # deep enough to exhaust the interpreter stack, and prepare must not crash.
     found: list[tuple[str, str]] = []
-
-    def walk(node: Any, trail: str) -> None:
+    queue: deque[tuple[Any, str]] = deque([(payload, "")])
+    while queue:
+        node, trail = queue.popleft()
         if isinstance(node, dict):
             for key, value in node.items():
                 if key in PROSE_BODY_KEYS and isinstance(value, str) and value.strip():
                     found.append((f"{path.name}{trail}.{key}", value))
                 else:
-                    walk(value, f"{trail}.{key}")
+                    queue.append((value, f"{trail}.{key}"))
         elif isinstance(node, list):
             for index, value in enumerate(node):
-                walk(value, f"{trail}[{index}]")
-
-    walk(payload, "")
+                queue.append((value, f"{trail}[{index}]"))
     return found
 
 
@@ -164,9 +177,26 @@ def lint_prose_texts(
                 file=sys.stderr,
             )
             continue
-        findings.extend(
-            f"{label}:{item['line']} {item['rule']} {item['message']} -> fix: {item['fix']}"
-            for item in report.get("findings", [])
-            if item.get("kind") == "gate"
-        )
+        report_findings = report.get("findings") if isinstance(report, dict) else None
+        if not isinstance(report_findings, list):
+            print(
+                f"WARNING: prose-lint on {label} returned an unexpected report "
+                "shape; it was not linted.",
+                file=sys.stderr,
+            )
+            continue
+        for item in report_findings:
+            if not isinstance(item, dict) or item.get("kind") != "gate":
+                continue
+            fields = {key: item.get(key) for key in ("line", "rule", "message", "fix")}
+            if any(not isinstance(value, (str, int)) for value in fields.values()):
+                print(
+                    f"WARNING: prose-lint finding on {label} is malformed; skipped.",
+                    file=sys.stderr,
+                )
+                continue
+            findings.append(
+                f"{label}:{fields['line']} {fields['rule']} {fields['message']}"
+                f" -> fix: {fields['fix']}"
+            )
     return findings

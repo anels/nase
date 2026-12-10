@@ -161,7 +161,8 @@ PACKAGE_DATA_SUBCOMMANDS = frozenset({
     "install", "i", "add", "remove", "uninstall", "update", "upgrade", "info", "view",
     "search", "list", "ls", "show", "test", "outdated",
 })
-# A heredoc can run to thousands of lines; no command in it is longer than this window.
+# First window size for the loose-token read of inline code; grown below when a
+# longer tail stays unrecognized (a mutating flag can sit beyond any fixed window).
 INLINE_TOKEN_WINDOW = 32
 # Interpreters whose inline code or stdin script cannot be parsed here.
 INTERPRETERS_RE = re.compile(r"^(?:python[\d.]*|pypy3?|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|awk|gawk|mawk|pwsh|powershell|tclsh|expect|groovy|jshell)$")
@@ -171,6 +172,35 @@ INTERPRETER_EXEC_RE = re.compile(
     r"Open3|shell_exec|passthru|do shell script|IO\.popen|Runtime\.getRuntime|ProcessBuilder",
 )
 SCRIPT_FILE_RE = re.compile(r"\.(?:py|js|mjs|cjs|ts|rb|pl|php|lua|sh)$")
+
+
+# vim, vi, less, and more run `!command` shell escapes from their arguments
+# (`vim -c '!gh pr merge 1'`, `less '!gh pr merge 1'`); man hands its arguments
+# to the same pagers. The escape payload is a command, not data, while search
+# patterns like `+/gh pr merge` carry no `!` and stay data.
+SHELL_ESCAPE_PROGRAMS = frozenset({"vim", "vi", "view", "less", "more", "man"})
+
+
+def _escape_payloads(argv: list[str]):
+    """Token lists for shell-escape payloads inside an editor or pager command.
+
+    The first escape joins the rest of the argv because the lexer may split the
+    quoted escape into several words; later escapes are covered by that join,
+    so only their own word is scanned (a long argv would otherwise rescan its
+    whole tail once per escape).
+    """
+    words = argv[1:]
+    first_escape = next((i for i, w in enumerate(words) if "!" in w), None)
+    for index, word in enumerate(words):
+        marker = word.find("!")
+        if marker < 0:
+            continue
+        payload = word[marker + 1 :].strip("\"'")
+        if index == first_escape:
+            payload += " " + " ".join(words[index + 1 :])
+        tokens = re.findall(r"[\w./:=@-]+", payload)
+        if tokens:
+            yield tokens
 
 
 def _carried_words(argv: list[str]) -> list[str]:
@@ -223,6 +253,33 @@ def _interpreter_code(inv: shell_scan.Invocation, command: str) -> str | None:
     return None
 
 
+def _interpreter_mutation_windows(tokens: list[str]):
+    """Yield mutation-classified tails that start at a guarded CLI token.
+
+    Inline code is read as loose tokens, so a mutation longer than the first
+    window would be missed unless the window grows. Growth is bounded: four
+    steps per guarded token (32, 96, 288, 864) and a global budget of grown
+    windows, because a document that mentions the names every line would make
+    growth quadratic like the heredoc scan once was.
+    """
+    growth_budget = 24
+    for i, token in enumerate(tokens):
+        if program_name(token) not in GUARDED_EXECUTABLES:
+            continue
+        size = INLINE_TOKEN_WINDOW
+        for _ in range(4):
+            window = tokens[i : i + size]
+            if classify(window).kind == "mutation":
+                yield window
+                break
+            if i + size >= len(tokens):
+                break
+            if growth_budget <= 0:
+                break
+            growth_budget -= 1
+            size *= 3
+
+
 def carrier_argvs(result: shell_scan.ScanResult, command: str):
     """Yield argv tails of guarded CLIs that a non-guarded, non-inert program would run.
 
@@ -241,6 +298,10 @@ def carrier_argvs(result: shell_scan.ScanResult, command: str):
         name = program_name(argv[0])
         if name in UNBINDABLE_HEADS:
             continue
+        if name in SHELL_ESCAPE_PROGRAMS:
+            for tokens in _escape_payloads(argv):
+                if classify(tokens).kind == "mutation":
+                    yield tokens
         if name in GUARDED_EXECUTABLES or name in INERT_PROGRAMS or inv.is_shell():
             continue
         if _package_data_call(name, argv):
@@ -250,13 +311,7 @@ def carrier_argvs(result: shell_scan.ScanResult, command: str):
             if code is not None:
                 if INTERPRETER_EXEC_RE.search(code):
                     tokens = re.findall(r"[\w./:=@-]+|--?[\w-]+", code)
-                    for i, token in enumerate(tokens):
-                        window = tokens[i : i + INLINE_TOKEN_WINDOW]
-                        if (
-                            program_name(token) in GUARDED_EXECUTABLES
-                            and classify(window).kind == "mutation"
-                        ):
-                            yield window
+                    yield from _interpreter_mutation_windows(tokens)
                 continue
         words = _carried_words(argv)
         guarded_at = next(

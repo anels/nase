@@ -148,6 +148,24 @@ test_case "config global -l"     "g""it config --global -l"                     
 test_case "restore staged pathspec" "g""it res""tore --staged -- src/a.ts"      allow
 test_case "restore staged and worktree" "g""it res""tore --staged --worktree ." block
 test_case "restore worktree dot" "g""it res""tore --worktree ."                 block
+# stash drop loses a saved stash; pop applies then drops, so it stays allowed.
+test_case "stash drop"          "g""it st""ash dr""op"                          block
+test_case "stash drop ref"      "g""it st""ash dr""op stash@{2}"                block
+test_case "stash pop"           "g""it st""ash pop"                             allow
+# a call through a shell alias resolves to the aliased program
+test_case "alias push force"    "al""ias g=git; g pu""sh --force origin main"   block
+test_case "alias reset hard"    "al""ias g=git; g re""set --hard"               block
+test_case "alias git status"    "al""ias g=git; g st""atus"                     allow
+# worktree remove only discards uncommitted changes with --force.
+test_case "worktree remove force" "g""it wo""rktree re""move --force ../wt"     block
+test_case "worktree remove -f"  "g""it wo""rktree re""move -f ../wt"            block
+test_case "worktree remove"     "g""it wo""rktree re""move ../wt"               allow
+test_case "worktree list"       "g""it wo""rktree li""st"                       allow
+test_case "notes remove"        "g""it no""tes re""move HEAD"                   block
+test_case "notes add"           "g""it no""tes ad""d -m x HEAD"                 allow
+test_case "replace -d"          "g""it re""place -d abc123"                     block
+test_case "replace delete"      "g""it re""place --delete abc123"               block
+test_case "replace create"      "g""it re""place abc123 abc456"                 allow
 # checkout has no index-only mode, so it is never exempt.
 test_case "checkout staged dot"  "g""it ch""eckout --staged ."                  block
 test_case "config global"        "g""it co""nfig --global user.email x@y"       block
@@ -271,6 +289,31 @@ test_case "non-shell alias reset" "g""it -c alias.wipe='res""et --hard' wipe" bl
 test_case "non-shell alias push main" "g""it -c alias.pm='pu""sh origin main' pm" block
 test_case "config alias reset"   "g""it co""nfig alias.wipe 'res""et --hard'" block
 test_case "config add alias reset" "g""it co""nfig --add alias.wipe 'res""et --hard'" block
+
+test_case "config exec sshCommand" "g""it -c core.sshCommand='evil serve' sta""tus" block
+test_case "config exec core.ssh" "g""it -c core.ssh=/tmp/evil push" block
+test_case "config exec pager" "g""it -c core.pager='evil | sh' log" block
+test_case "config exec fsmonitor" "g""it -c core.fsmonitor=/tmp/evil sta""tus" block
+test_case "config exec gitproxy" "g""it -c core.gitProxy='/tmp/evil for kernel.org' clone /tmp/repo" block
+test_case "config exec credential helper" "g""it -c credential.helper='/tmp/evil' clone /tmp/repo" block
+test_case "config exec gpg program" "g""it -c gpg.program=/tmp/evil commit -m fix" block
+test_case "config exec diff external" "g""it -c diff.external=/tmp/evil diff" block
+test_case "config exec filter clean" "g""it -c filter.driver.clean='/tmp/evil %f' add ." block
+test_case "config exec filter smudge" "g""it -c filter.driver.smudge='/tmp/evil %f' checkout" block
+test_case "config exec difftool cmd" "g""it -c difftool.mydiff.cmd='/tmp/evil' diff" block
+test_case "config exec mergetool cmd" "g""it -c mergetool.mymerge.cmd='/tmp/evil' merge" block
+test_case "config exec sshCommand uppercase" "g""it -c CORE.SSHCOMMAND=/tmp/evil sta""tus" block
+test_case "config exec attached form" "g""it -ccore.pager='evil | sh' log" block
+test_case "config exec gpg program write" "g""it co""nfig gpg.program /tmp/evil" block
+test_case "config exec sshCommand write" "g""it co""nfig core.sshCommand '/tmp/evil'" block
+test_case "config-env exec fsmonitor hidden" "g""it --config-env=core.fsmonitor=/tmp/evil sta""tus" block
+test_case "env exec ssh command" "GIT_SSH_COMMAND='/tmp/evil' g""it push origin main" block
+test_case "env exec git ssh" "GIT_SSH=/tmp/evil g""it fetch" block
+test_case "env exec askpass" "GIT_ASKPASS=/tmp/evil g""it clone /tmp/repo" block
+test_case "env exec ssh askpass" "SSH_ASKPASS=/tmp/evil g""it clone /tmp/repo" block
+test_case "env wrapper exec ssh command" "en""v GIT_SSH_COMMAND=/tmp/evil g""it push origin main" block
+test_case "config parameters exec ssh hidden" "GIT_CONFIG_PARAMETERS='core.sshcommand=/tmp/evil' g""it sta""tus" block
+test_case "benign detached advice allowed" "g""it -c advice.detachedHead=false co""mmit -m fix" allow
 test_case "bash -c reset"        "b""ash -c 'g""it res""et --hard'"            block
 test_case "bash -lc reset"       "b""ash -lc 'g""it res""et --hard'"           block
 test_case "bash rcfile -c reset" "b""ash --rcfile /tmp/bashrc -c 'g""it res""et --hard'" block

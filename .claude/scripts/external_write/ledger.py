@@ -53,7 +53,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     malformed = 0
     try:
         lines = ledger_path(args.root).read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
+    except OSError:
         lines = []
     for line in lines:
         try:

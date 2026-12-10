@@ -104,6 +104,13 @@ def windows_msys_path(path):
     return out or path
 
 
+def jq_number(value):
+    """Render a JSON number the way jq prints it (1.0 becomes 1)."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def jq_raw(value):
     """Render a JSON value the way `jq -r` prints it ("" for null and false)."""
     if value is None or value is False:
@@ -111,7 +118,7 @@ def jq_raw(value):
     if value is True:
         return "true"
     if isinstance(value, (int, float)):
-        return str(value)
+        return jq_number(value)
     return str(value)
 
 
@@ -122,7 +129,7 @@ def jq_tostring(value):
     if value is False:
         return "false"
     if isinstance(value, (int, float)):
-        return str(value)
+        return jq_number(value)
     return str(value)
 
 
@@ -230,6 +237,10 @@ def nase_root():
 
 def parse_epoch(stamp):
     """Epoch seconds for a YYYY-MM-DDTHH:MM:SSZ stamp, or "" when unparseable."""
+    if isinstance(stamp, str):
+        # jq and python emit fractional seconds differently; the fraction
+        # carries no precision we use, so drop it before parsing.
+        stamp = re.sub(r"\.\d+(?=[+-]\d\d:?\d\d|Z|$)", "", stamp)
     try:
         parsed = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z")
     except (ValueError, TypeError):
@@ -654,7 +665,7 @@ def main():
     except OSError:
         block_without_log("could not create Jira mutation audit directory")
 
-    S["TS"] = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M:%S")
+    S["TS"] = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
 
     if not shutil.which("python3"):
         block_without_log("python3 is required to serialize Jira token consumption")

@@ -37,7 +37,7 @@ test_case "switch dynamic flag"  "g""it sw""itch -\$F main"                     
 test_case "switch -c"            "g""it sw""itch -c feat/x"                     allow
 test_case "switch branch"        "g""it sw""itch main"                          allow
 test_case "stash clear"          "g""it sta""sh clear"                          block
-test_case "stash drop"           "g""it sta""sh drop stash@{0}"                 allow
+test_case "stash drop"           "g""it sta""sh drop stash@{0}"                 block
 test_case "stash pop"            "g""it sta""sh pop"                            allow
 test_case "update-ref -d branch" "g""it upda""te-ref -d refs/heads/feat/x"      block
 test_case "update-ref -d tag"    "g""it upda""te-ref -d refs/tags/v1"           block
@@ -50,7 +50,7 @@ test_case "update-ref --stdin"   "g""it upda""te-ref --stdin"                   
 test_case "update-ref -d heads in -m text" "g""it upda""te-ref -m \"cleanup heads/foo\" -d refs/nase/x" allow
 test_case "update-ref -d nase ref plain" "g""it upda""te-ref -d refs/nase/x"    allow
 test_case "update-ref set"       "g""it upda""te-ref refs/nase/x HEAD"          allow
-test_case "worktree remove --force" "g""it wor""ktree remove --force /tmp/wt"   allow
+test_case "worktree remove --force" "g""it wor""ktree remove --force /tmp/wt"   block
 test_case "branch delete merged" "g""it br""anch --delete feat/done"            allow
 test_case "reset soft"           "g""it res""et HEAD~1"                         allow
 test_case "reset path named hard" "g""it res""et -- --hard"                     allow

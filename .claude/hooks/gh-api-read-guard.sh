@@ -33,10 +33,12 @@ except Exception:
 if payload.get("tool_name") not in {"Bash", "Monitor", "PowerShell"}:
     sys.exit(0)
 command = str((payload.get("tool_input") or {}).get("command", "") or "")
-if not re.search(r"(?:^|[\s;&|(])gh\s+api\b", command):
+if not re.search(r"(?:^|[\s;&|(])(?:\S*/)?gh\s+api\b", command):
     sys.exit(0)
 write_flag = (
-    re.search(r"(?:^|\s)-[fF](?:$|\s)", command)
+    # `-fkey=value` and `-Fkey=value` are the attached shorthand forms.
+    # A combined short group may hide the field flag: -sfbody=x is a write.
+    re.search(r"(?:^|\s)-[a-z]*[fF](?:$|\s|[^\s-])", command)
     or re.search(r"(?:^|\s)--(?:raw-)?field(?:=|\s)", command)
     or re.search(r"(?:^|\s)--input(?:=|\s)", command)
 )

@@ -771,7 +771,10 @@ expect_guard_rc "az devops invoke with a body file is blocked" 10 "az devops inv
 expect_guard_rc "az rest without --method defaults to GET" 0 "az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/example/_apis/build/builds/1"
 expect_guard_rc "az rest short -m PATCH is blocked" 10 "az rest -m patch --url https://example.invalid"
 expect_guard_rc "az rest with a body and no method is blocked" 10 "az rest --url https://example.invalid --body {}"
-expect_guard_rc "az rest global --output json stays read-only" 0 "az rest --url https://example.invalid --output json"
+expect_guard_rc "az rest GET to a non-Microsoft host is blocked" 10 \
+  "az rest --url https://example.invalid --output json"
+expect_guard_rc "az rest GET to management.azure.com stays read-only" 0 \
+  "az rest --url https://management.azure.com/subscriptions/x --output json"
 expect_guard_rc "az rest with a trailing --method and no value is blocked" 10 "az rest --url https://example.invalid --method"
 expect_guard_rc "az rest attached -mPOST is blocked" 10 "az rest --url https://example.invalid -mPOST"
 expect_guard_rc "az rest --method=POST is blocked" 10 "az rest --url https://example.invalid --method=POST"
@@ -951,7 +954,7 @@ fake_cli "$TMPDIR_TEST/bin/az"
 
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "patch pipeline" -- \
-  az rest --method patch --uri https://example.invalid --body '{}' > "$TMPDIR_TEST/az-prepared.json"
+  az rest --method patch --uri https://management.azure.com/subscriptions/x --body '{}' > "$TMPDIR_TEST/az-prepared.json"
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/az-prepared.json")
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
 GH_TOKEN=ambient-gh GITHUB_TOKEN=ambient-github GH_REPO=owner/example \
@@ -1051,7 +1054,7 @@ EQUALS_PAYLOAD="$TMPDIR_TEST/equals-body.json"
 printf '{"approved":true}\n' > "$EQUALS_PAYLOAD"
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "patch pipeline payload" -- \
-  az rest --method patch --uri https://example.invalid --body="@$EQUALS_PAYLOAD" > "$TMPDIR_TEST/equals-prepared.json"
+  az rest --method patch --uri https://management.azure.com/subscriptions/x --body="@$EQUALS_PAYLOAD" > "$TMPDIR_TEST/equals-prepared.json"
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/equals-prepared.json")
 if jq -e '.action.payload_files | any(.arg_index == 6 and (.sha256 | type == "string"))' "$manifest" >/dev/null; then
   report 1 "equals-form payload is hash-bound"
@@ -1319,6 +1322,52 @@ if grep -q 'plain-writing gate' "$TMPDIR_TEST/err"; then
 else
   report 0 "the leading -R prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
 fi
+if unit_rc=$(python3 - "$ROOT/.claude/scripts" <<'PROSEUNIT'
+import json, pathlib, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from external_write.prose import prose_bodies, prose_surface
+
+plain = ["gh", "pr", "comment", "1", "-F", "f.md"]
+assert prose_surface(plain) == "github-review-reply", prose_surface(plain)
+assert prose_surface(["gh.exe", *plain[1:]]) == "github-review-reply"
+assert prose_surface([r"C:\bin\GH.EXE", *plain[1:]]) == "github-review-reply"
+for spelling in (["-R", "o/r"], ["--repo", "o/r"], ["--hostname", "h"]):
+    assert (
+        prose_surface(["gh", *spelling, "pr", "comment", "1", "-F", "f.md"])
+        == "github-review-reply"
+    ), spelling
+assert prose_surface(["gh", "api", "--repo", "o/r", "repos/o/r/issues/1/comments"]) == (
+    "github-review-reply"
+)
+text = '{"body": "fine"}'
+for _ in range(300):
+    text = '{"wrap": [' + text + ']}'
+with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+    handle.write(text)
+    name = handle.name
+found = prose_bodies(pathlib.Path(name))
+assert len(found) == 1 and found[0][0].endswith(".body") and found[0][1] == "fine", found
+PROSEUNIT
+); then
+  report 1 "prose_surface reads noun and verb past every value flag"
+else
+  report 0 "prose_surface reads noun and verb past every value flag" "$unit_rc"
+fi
+cp "$TMPDIR_TEST/bin/gh" "$TMPDIR_TEST/bin/gh.exe"
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "exe gh" -- \
+  gh.exe pr comment 1 -R owner/example -F bind-dash.md | jq -r .manifest)
+expect_rc "gh.exe is held to the prose gate" 2 run_gh_execute "$manifest"
+python3 - "$TMPDIR_TEST/deep-body.json" <<'JSONEOF'
+import sys
+node = '{"body": "This is fine, really."}'
+for _ in range(500):
+    node = '{"wrap": [' + node + ']}'
+with open(sys.argv[1], "w") as handle:
+    handle.write(node)
+JSONEOF
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "deep json" -- \
+  gh pr comment 1 -R owner/example --body-file "$TMPDIR_TEST/deep-body.json" | jq -r .manifest)
+expect_rc "a deeply nested payload does not crash the prose gate" 0 run_gh_execute "$manifest"
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "merge" -- \
   gh -R owner/example pr merge 1 --squash | jq -r .manifest)
@@ -1508,6 +1557,10 @@ expect_guard_rc "confluence-publish attach with python options is a raw external
   "python3 -B .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
 expect_guard_rc "preparing an attach is not itself a raw write" 0 \
   "python3 .claude/scripts/external-write-action.py prepare --system confluence --summary x -- python3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
+expect_guard_rc "confluence-publish attach via pythonw is a raw external write" 10 \
+  "pythonw .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
+expect_guard_rc "confluence-publish attach via pypy3 is a raw external write" 10 \
+  "pypy3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
 expect_guard_rc "confluence-publish plan stays local" 0 \
   "python3 .claude/scripts/confluence-publish.py plan --source a.html --out-dir out"
 expect_guard_rc "confluence-publish render stays local" 0 \
@@ -1617,6 +1670,7 @@ else
 fi
 manifest=$(inline_prepare gh issue create --title "Clean title" --body "Clean body." -R owner/example)
 expect_rc "a clean issue create passes the prose gate" 0 run_gh_execute "$manifest"
+
 manifest=$(inline_prepare gh issue edit 3 "--body=$dash_text" -R owner/example)
 expect_rc "an equals-form --body with an em dash is held to the prose gate" 2 run_gh_execute "$manifest"
 manifest=$(inline_prepare gh release create v1.0 --notes "$dash_text" -R owner/example)
@@ -1662,6 +1716,21 @@ if grep -q 'prose-lint failed on' "$TMPDIR_TEST/err"; then
   report 1 "a crashing prose-lint.py is warned about on stderr"
 else
   report 0 "a crashing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
+fi
+rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
+
+cat > "$TMPDIR_TEST/.claude/scripts/prose-lint.py" <<'LINTSTUB'
+#!/usr/bin/env python3
+import json, sys
+json.dump({"findings": "not-a-list"}, sys.stdout)
+LINTSTUB
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "bad report" -- \
+  gh pr comment 1 -R owner/example --body-file "$TMPDIR_TEST/bind-dash.md" | jq -r .manifest)
+expect_rc "a malformed linter report does not block the write" 0 run_gh_execute "$manifest"
+if grep -q 'unexpected report shape' "$TMPDIR_TEST/err"; then
+  report 1 "a malformed linter report is named on stderr"
+else
+  report 0 "a malformed linter report is named on stderr" "$(cat "$TMPDIR_TEST/err")"
 fi
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 
@@ -1817,6 +1886,15 @@ expect_guard_rc "fd -x grep with a mutation pattern is allowed" 0 \
 expect_guard_rc "parallel grep with a mutation pattern is allowed" 0 \
   "parallel grep 'gh pr merge' ::: a.md b.md"
 expect_guard_rc "vim with a mutation search is allowed" 0 "vim '+/gh pr merge' notes.md"
+expect_guard_rc "vim with a shell-escape mutation is blocked" 10 \
+  "vim -c '!gh pr merge 123' notes.md"
+expect_guard_rc "less with a shell-escape mutation is blocked" 10 \
+  "less '!gh pr merge 123'"
+expect_guard_rc "man gh stays allowed" 0 "man gh"
+long_fields=""
+for i in $(seq 0 19); do long_fields="$long_fields -H h$i"; done
+expect_guard_rc "inline mutation longer than the token window is blocked" 10 \
+  "python3 -c 'import subprocess; subprocess.run(\"gh api x$long_fields --method DELETE\".split())'"
 expect_guard_rc "uv run pytest with a mutation filter is allowed" 0 \
   "uv run pytest tests -k 'gh pr merge'"
 expect_guard_rc "python -m pytest with a mutation filter is allowed" 0 \

@@ -107,7 +107,10 @@ def token_is_expired(path: Path, now: float | None = None) -> bool:
         if now is None
         else datetime.fromtimestamp(now, timezone.utc)
     )
-    return (current - created).total_seconds() > ttl
+    delta = (current - created).total_seconds()
+    # A future-dated token never passes verify_token, so the cleanup path must
+    # not keep reporting it as active.
+    return delta < 0 or delta > ttl
 
 
 def discard_dead_file(path: Path, reason: str) -> None:
@@ -206,12 +209,27 @@ def cmd_execute(args: argparse.Namespace) -> int:
     if args.timeout_seconds <= 0:
         raise ActionError("execute timeout must be a positive number of seconds")
     token_file: Path | None = None
+    manifest_path: Path | None = None
+    manifest: dict[str, Any] | None = None
     try:
-        token_file, token = claim_token(args.root, args.timeout_seconds)
-        manifest_path, manifest = load_manifest(args.root, args.manifest)
-        verify_token(token, manifest)
-        action = manifest["action"]
-        verify_payload_files(args.root, action)
+        # An unexpected preflight crash after the manifest loads is an attempt
+        # the audit ledger should show; before that there is nothing to record,
+        # and a deliberate ActionError rejection leaves no row because nothing
+        # was attempted and the token is unspent.
+        try:
+            token_file, token = claim_token(args.root, args.timeout_seconds)
+            manifest_path, manifest = load_manifest(args.root, args.manifest)
+            verify_token(token, manifest)
+            action = manifest["action"]
+            verify_payload_files(args.root, action)
+        except ActionError:
+            raise
+        except Exception as exc:
+            if manifest is not None:
+                record_outcome(
+                    args.root, manifest_path, manifest["action"], None, "not-launched"
+                )
+            raise ActionError(f"execution preflight failed: {exc}") from exc
         try:
             if action["system"] == "github":
                 completed = run_github_action(args.root, action, args.timeout_seconds)

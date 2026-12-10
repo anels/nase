@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlparse
 
 import shell_scan
 
@@ -327,6 +328,37 @@ def azure_secret_listing_options(words: list[str]) -> list[str]:
     return kept
 
 
+# `az rest` and `az devops invoke` attach the account bearer token to whatever
+# host `--url` names, so a non-Microsoft endpoint would receive it.
+AZURE_TRUSTED_URL_SUFFIXES = (
+    "azure.com",
+    "azure.net",
+    "microsoft.com",
+    "microsoftonline.com",
+    "windows.net",
+    "visualstudio.com",
+    "dev.azure.com",
+)
+
+
+def azure_url_host_is_trusted(argv: list[str]) -> bool:
+    hosts = option_values(argv[1:], "--url", "--uri")
+    # A bare --organization value is an org name the CLI resolves against its
+    # configured default host; only a dotted value names a host here. The same
+    # dot rule skips `az rest --resource` app-ID GUIDs and `az devops invoke
+    # --resource` path segments, neither of which bears a token.
+    hosts += [value for value in option_values(argv[1:], "--organization", "--org") if "." in value]
+    hosts += [value for value in option_values(argv[1:], "--resource") if "." in value]
+    for raw in hosts:
+        host = urlparse(raw if "//" in raw else f"https://{raw}").hostname
+        if not host or not any(
+            host == suffix or host.endswith(f".{suffix}")
+            for suffix in AZURE_TRUSTED_URL_SUFFIXES
+        ):
+            return False
+    return True
+
+
 def azure_http_read_only(
     argv: list[str], flags: tuple[tuple[str, ...], set[str]]
 ) -> bool:
@@ -444,7 +476,7 @@ def confluence_publish_subcommand(argv: list[str]) -> str | None:
     executable = program_name(argv[0])
     if executable == CONFLUENCE_PUBLISH_SCRIPT:
         rest = argv[1:]
-    elif re.fullmatch(r"python[0-9.]*", executable):
+    elif re.fullmatch(r"(?:python|pypy)w?[0-9.]*", executable):
         # The script is the first word that is not an interpreter option, so the
         # helper's own `prepare ... -- python3 confluence-publish.py attach` command,
         # which only names the script as data, is not read as running it.
@@ -792,6 +824,12 @@ def classify_az(argv: list[str], words: list[str]) -> Classification:
         command_path[:2] == ["pipelines", "run"]
     ):
         return _mutation("azure", "az request or pipeline run that writes")
+    # A read to a non-Microsoft host sends the account bearer token there; a
+    # mutation is gated above instead, so only reads are refused here.
+    if http_flags and not azure_url_host_is_trusted(argv):
+        return _unrecognized(
+            "az read to a non-Microsoft host carries the account bearer token"
+        )
     if command_path not in AZURE_LOCAL_CONFIG_COMMANDS:
         # The last verb decides: `pipelines build list` is a read although `build` alone
         # queues one, and `config set key=value` still ends on `set`.

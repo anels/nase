@@ -12,10 +12,12 @@ command -v python3 >/dev/null 2>&1 || exit 0
 [ -r "$CHECK" ] || exit 0
 
 payload=$(cat)
-# Leave before python unless the edited path is a workspace log. Matching the key in the
-# raw JSON keeps the common case free of jq; the checker still makes the real decision,
-# and it also gets anything that is not a JSON object so it can say it was not checked.
+# The raw-JSON fast path stays for the common case; a JSON-escaped value
+# (\u002f, \\ separators) can hide workspace/logs from it, so any file_path
+# value containing a backslash also goes to the checker. The checker still
+# makes the real decision and reports what it could not check.
 LOG_PATH_KEY='"file_path"[[:space:]]*:[[:space:]]*"[^"]*workspace[/\\]+logs[/\\]'
-[[ $payload =~ $LOG_PATH_KEY || $payload != \{* ]] || exit 0
+LOG_PATH_ESCAPED_KEY='"file_path"[[:space:]]*:[[:space:]]*"[^"]*\\'
+[[ $payload =~ $LOG_PATH_KEY || $payload =~ $LOG_PATH_ESCAPED_KEY || $payload != \{* ]] || exit 0
 
 printf '%s' "$payload" | python3 "$CHECK"
