@@ -134,6 +134,12 @@ comment_token "$comment_footer"
 expect_rc "atlassian comment footer allowed" .claude/hooks/atlassian-generic-write-guard.sh "$comment_footer" 0
 comment_token "$comment_inline"
 expect_rc "atlassian comment inline allowed" .claude/hooks/atlassian-generic-write-guard.sh "$comment_inline" 0
+comment_unknown_top=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",pageId:"1",inputs:{parentCommentId:"9",body:{format:"markdown",value:"reply"}}}}')
+comment_unknown_inputs=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",inputs:{parentCommentId:"9",template:"x",body:{format:"markdown",value:"reply"}}}}')
+comment_unknown_body=$(jq -cn '{tool_name:"mcp__plugin_atlassian_atlassian__executeWrite",tool_input:{name:"createConfluenceComment",cloudId:"c",inputs:{parentCommentId:"9",body:{format:"markdown",value:"reply",storage:"x"}}}}')
+expect_rc "atlassian comment unknown tool_input field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_top" 2 "unknown tool_input field"
+expect_rc "atlassian comment unknown inputs field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_inputs" 2 "unknown inputs field"
+expect_rc "atlassian comment unknown body field blocked" .claude/hooks/atlassian-generic-write-guard.sh "$comment_unknown_body" 2 "unknown inputs.body field"
 
 # Prose lint runs before the token is spent: a gate finding blocks and keeps the token.
 em_dash=$(printf '\xe2\x80\x94')

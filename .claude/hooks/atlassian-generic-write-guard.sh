@@ -115,7 +115,19 @@ if [ "$RUNNER" = "write" ] && [ "$OPERATION" = "createConfluenceComment" ]; then
         | ($i.contentId // "") as $content
         | ($i.commentType // "") as $ctype
         | ($i.inlineSelection // null) as $sel
-        | if (nonempty($t.cloudId // "") | not) then "is missing cloudId"
+        | ([($t | keys_unsorted[]) as $k
+            | select((["name", "cloudId", "inputs"] | index($k)) | not) | $k] | sort) as $textra
+        | ([($i | keys_unsorted[]) as $k
+            | select((["body", "parentCommentId", "contentId", "commentType", "inlineSelection"] | index($k)) | not) | $k] | sort) as $iextra
+        | ([($b | objects | keys_unsorted[]) as $k
+            | select((["format", "value"] | index($k)) | not) | $k] | sort) as $bextra
+        | ([($sel | objects | keys_unsorted[]) as $k
+            | select((["selectedText", "matchIndex", "matchCount"] | index($k)) | not) | $k] | sort) as $selextra
+        | if (($textra | length) > 0) then "sent unknown tool_input field(s): " + ($textra | join(", "))
+          elif (($iextra | length) > 0) then "sent unknown inputs field(s): " + ($iextra | join(", "))
+          elif (($bextra | length) > 0) then "sent unknown inputs.body field(s): " + ($bextra | join(", "))
+          elif (($selextra | length) > 0) then "sent unknown inlineSelection field(s): " + ($selextra | join(", "))
+          elif (nonempty($t.cloudId // "") | not) then "is missing cloudId"
           elif ($b | type) != "object" then "needs inputs.body as an object with format and value"
           elif ($fmt != "markdown" and $fmt != "html") then
             "sent inputs.body.format \"" + (if $fmt == "" then "<unset>" else $fmt end) + "\", expected \"markdown\" or \"html\""
