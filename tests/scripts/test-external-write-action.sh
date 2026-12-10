@@ -1359,7 +1359,7 @@ manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --sum
 expect_rc "gh.exe is held to the prose gate" 2 run_gh_execute "$manifest"
 python3 - "$TMPDIR_TEST/deep-body.json" <<'JSONEOF'
 import sys
-node = '{"body": "This is fine \u2014 really."}'
+node = '{"body": "This is fine, really."}'
 for _ in range(500):
     node = '{"wrap": [' + node + ']}'
 with open(sys.argv[1], "w") as handle:
