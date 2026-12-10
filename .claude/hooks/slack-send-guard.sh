@@ -71,6 +71,11 @@ if [[ "$TOOL" == *__slack_schedule_message ]]; then
 fi
 
 case "$TOOL" in
+  # The draft path and canvases are policy-allowed and carry content, so they
+  # must be matched before the unknown-tool backstop below.
+  *__slack_send_message_draft | *__slack_create_canvas | *__slack_update_canvas)
+    exit 0
+    ;;
   *__slack_add_reaction | *__slack_create_conversation | \
     *__slack_add_list_record | *__slack_update_list_record | \
     *__slack_add_list_comment | *__slack_update_list_comment | \
@@ -86,6 +91,20 @@ case "$TOOL" in
     if [[ -n "$CHANNEL" ]]; then
       block_file_share
     fi
+    exit 0
+    ;;
+esac
+
+# A renamed or new write tool falls through every branch above, so fall closed on
+# any Slack-named tool whose input carries message content. Reads carry ids and
+# queries, never prose, so they still pass; a legitimately new tool gets this
+# guard taught its name.
+if ! WRITE_KEYS=$(printf '%s' "$INPUT" | jq -r '(.tool_input // {}) | keys_unsorted | join(" ")' 2>/dev/null | tr -d '\r'); then
+  block "could not parse tool input keys"
+fi
+case " $WRITE_KEYS " in
+  *" text "*|*" message "*|*" blocks "*|*" attachments "*|*" comment "*|*" content "*|*" contents "*|*" markdown "*|*" reaction "*|*" document_content "*)
+    block "${TOOL##*__} is not a Slack tool this guard recognizes, but its input carries message content; update slack-send-guard.sh"
     ;;
 esac
 

@@ -79,12 +79,29 @@ if ! TOOL=$(printf '%s' "$INPUT" | jq -r '.tool_name // ""' 2>/dev/null | tr -d 
   block "could not parse tool input JSON"
 fi
 
+# Reads and searches are known-safe names. Anything else Confluence-named is
+# checked for a body-shaped payload below, so an upstream rename cannot turn a
+# page write into an ungated call while this guard still runs on it.
 case "$TOOL" in
+  *__getConfluence*|*__searchConfluence*)
+    exit 0
+    ;;
   *__updateConfluencePage|*__createConfluencePage)
     ACCEPTED_FORMATS=(adf html markdown)
     ;;
   *__updateConfluenceContent|*__createConfluenceContent)
     ACCEPTED_FORMATS=(html markdown svg csv url)
+    ;;
+  *Confluence*)
+    if ! WRITE_KEYS=$(printf '%s' "$INPUT" | jq -r '(.tool_input // {}) | keys_unsorted | join(" ")' 2>/dev/null | tr -d '\r'); then
+      block "could not parse tool input keys"
+    fi
+    case " $WRITE_KEYS " in
+      *" body "*|*" value "*|*" edits "*|*" contentFormat "*)
+        block "$TOOL is not a Confluence write tool this guard recognizes, but its input carries a body; update confluence-size-guard.sh"
+        ;;
+    esac
+    exit 0
     ;;
   *) exit 0 ;;
 esac
