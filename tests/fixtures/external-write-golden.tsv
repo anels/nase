@@ -298,6 +298,7 @@ block:unrecognized	refuse:command is not an allowlisted external mutation	gh --r
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh -Rowner/example pr merge 1
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh pr --repo=owner/example merge 1
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh -R owner/example pr view 1
+block:unrecognized	refuse:command is not an allowlisted external mutation	gh --repo owner/example pr comment 1
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh -R owner/example pr close 1
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh -R owner/example pr checkout 1
 block:unrecognized	refuse:command is not an allowlisted external mutation	gh -R owner/example issue create

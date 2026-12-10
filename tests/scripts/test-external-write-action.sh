@@ -1322,6 +1322,52 @@ if grep -q 'plain-writing gate' "$TMPDIR_TEST/err"; then
 else
   report 0 "the leading -R prose gate failure names the gate" "$(cat "$TMPDIR_TEST/err")"
 fi
+if unit_rc=$(python3 - "$ROOT/.claude/scripts" <<'PROSEUNIT'
+import json, pathlib, sys, tempfile
+sys.path.insert(0, sys.argv[1])
+from external_write.prose import prose_bodies, prose_surface
+
+plain = ["gh", "pr", "comment", "1", "-F", "f.md"]
+assert prose_surface(plain) == "github-review-reply", prose_surface(plain)
+assert prose_surface(["gh.exe", *plain[1:]]) == "github-review-reply"
+assert prose_surface([r"C:\bin\GH.EXE", *plain[1:]]) == "github-review-reply"
+for spelling in (["-R", "o/r"], ["--repo", "o/r"], ["--hostname", "h"]):
+    assert (
+        prose_surface(["gh", *spelling, "pr", "comment", "1", "-F", "f.md"])
+        == "github-review-reply"
+    ), spelling
+assert prose_surface(["gh", "api", "--repo", "o/r", "repos/o/r/issues/1/comments"]) == (
+    "github-review-reply"
+)
+text = '{"body": "fine"}'
+for _ in range(300):
+    text = '{"wrap": [' + text + ']}'
+with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+    handle.write(text)
+    name = handle.name
+found = prose_bodies(pathlib.Path(name))
+assert len(found) == 1 and found[0][0].endswith(".body") and found[0][1] == "fine", found
+PROSEUNIT
+); then
+  report 1 "prose_surface reads noun and verb past every value flag"
+else
+  report 0 "prose_surface reads noun and verb past every value flag" "$unit_rc"
+fi
+cp "$TMPDIR_TEST/bin/gh" "$TMPDIR_TEST/bin/gh.exe"
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "exe gh" -- \
+  gh.exe pr comment 1 -R owner/example -F bind-dash.md | jq -r .manifest)
+expect_rc "gh.exe is held to the prose gate" 2 run_gh_execute "$manifest"
+python3 - "$TMPDIR_TEST/deep-body.json" <<'JSONEOF'
+import sys
+node = '{"body": "This is fine \u2014 really."}'
+for _ in range(500):
+    node = '{"wrap": [' + node + ']}'
+with open(sys.argv[1], "w") as handle:
+    handle.write(node)
+JSONEOF
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "deep json" -- \
+  gh pr comment 1 -R owner/example --body-file "$TMPDIR_TEST/deep-body.json" | jq -r .manifest)
+expect_rc "a deeply nested payload does not crash the prose gate" 0 run_gh_execute "$manifest"
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "merge" -- \
   gh -R owner/example pr merge 1 --squash | jq -r .manifest)
@@ -1624,6 +1670,7 @@ else
 fi
 manifest=$(inline_prepare gh issue create --title "Clean title" --body "Clean body." -R owner/example)
 expect_rc "a clean issue create passes the prose gate" 0 run_gh_execute "$manifest"
+
 manifest=$(inline_prepare gh issue edit 3 "--body=$dash_text" -R owner/example)
 expect_rc "an equals-form --body with an em dash is held to the prose gate" 2 run_gh_execute "$manifest"
 manifest=$(inline_prepare gh release create v1.0 --notes "$dash_text" -R owner/example)
@@ -1669,6 +1716,21 @@ if grep -q 'prose-lint failed on' "$TMPDIR_TEST/err"; then
   report 1 "a crashing prose-lint.py is warned about on stderr"
 else
   report 0 "a crashing prose-lint.py is warned about on stderr" "$(cat "$TMPDIR_TEST/err")"
+fi
+rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
+
+cat > "$TMPDIR_TEST/.claude/scripts/prose-lint.py" <<'LINTSTUB'
+#!/usr/bin/env python3
+import json, sys
+json.dump({"findings": "not-a-list"}, sys.stdout)
+LINTSTUB
+manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "bad report" -- \
+  gh pr comment 1 -R owner/example --body-file "$TMPDIR_TEST/bind-dash.md" | jq -r .manifest)
+expect_rc "a malformed linter report does not block the write" 0 run_gh_execute "$manifest"
+if grep -q 'unexpected report shape' "$TMPDIR_TEST/err"; then
+  report 1 "a malformed linter report is named on stderr"
+else
+  report 0 "a malformed linter report is named on stderr" "$(cat "$TMPDIR_TEST/err")"
 fi
 rm -f "$TMPDIR_TEST/.claude/scripts/prose-lint.py"
 
