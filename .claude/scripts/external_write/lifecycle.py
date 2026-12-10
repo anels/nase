@@ -212,9 +212,10 @@ def cmd_execute(args: argparse.Namespace) -> int:
     manifest_path: Path | None = None
     manifest: dict[str, Any] | None = None
     try:
-        # An unexpected preflight crash (OSError on a read, malformed JSON) is an
-        # attempt the audit ledger should show; a deliberate ActionError rejection
-        # leaves no row because nothing was attempted and the token is unspent.
+        # An unexpected preflight crash after the manifest loads is an attempt
+        # the audit ledger should show; before that there is nothing to record,
+        # and a deliberate ActionError rejection leaves no row because nothing
+        # was attempted and the token is unspent.
         try:
             token_file, token = claim_token(args.root, args.timeout_seconds)
             manifest_path, manifest = load_manifest(args.root, args.manifest)

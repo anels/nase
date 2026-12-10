@@ -37,7 +37,8 @@ if not re.search(r"(?:^|[\s;&|(])(?:\S*/)?gh\s+api\b", command):
     sys.exit(0)
 write_flag = (
     # `-fkey=value` and `-Fkey=value` are the attached shorthand forms.
-    re.search(r"(?:^|\s)-[fF](?:$|\s|[^\s-])", command)
+    # A combined short group may hide the field flag: -sfbody=x is a write.
+    re.search(r"(?:^|\s)-[a-z]*[fF](?:$|\s|[^\s-])", command)
     or re.search(r"(?:^|\s)--(?:raw-)?field(?:=|\s)", command)
     or re.search(r"(?:^|\s)--input(?:=|\s)", command)
 )

@@ -342,9 +342,12 @@ AZURE_TRUSTED_URL_SUFFIXES = (
 
 
 def azure_url_host_is_trusted(argv: list[str]) -> bool:
-    hosts = option_values(argv[1:], "--url", "--uri", "--organization", "--org")
-    # `az rest --resource` may be an app-ID GUID and `az devops invoke
-    # --resource` an API path segment; neither names a token-bearing host.
+    hosts = option_values(argv[1:], "--url", "--uri")
+    # A bare --organization value is an org name the CLI resolves against its
+    # configured default host; only a dotted value names a host here. The same
+    # dot rule skips `az rest --resource` app-ID GUIDs and `az devops invoke
+    # --resource` path segments, neither of which bears a token.
+    hosts += [value for value in option_values(argv[1:], "--organization", "--org") if "." in value]
     hosts += [value for value in option_values(argv[1:], "--resource") if "." in value]
     for raw in hosts:
         host = urlparse(raw if "//" in raw else f"https://{raw}").hostname
