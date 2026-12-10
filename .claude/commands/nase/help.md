@@ -3,8 +3,6 @@ name: nase:help
 description: "Show the nase command and hook guide. Use for help, show commands, what can you do, what skills are available, or how does nase work."
 argument-hint: "[--verbose]"
 category: Setup & health
-model: haiku
-effort: low
 ---
 
 Runs `.claude/scripts/help-summary.py` so command catalog rendering, command capping, KB layout scanning, and workspace-skill listing stay deterministic. The command list comes from `.claude/commands/nase/*.md` frontmatter via `.claude/scripts/command_catalog.py`; README supplies intro and hook prose. Default output is compact; pass `--verbose` for the generated command table plus full hook section.

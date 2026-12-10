@@ -3,8 +3,6 @@ name: nase:ambition
 description: "Rewrite a small task into a 100x brief: aim at the final outcome, break default premises, set a near-delusional bar, use the strongest method, prove it adversarially. Use for think bigger, 100x, ambitious rewrite, or raise the ceiling."
 argument-hint: "<task-or-prompt> [--verbose]"
 category: Design & implementation
-model: sonnet
-effort: high
 ---
 
 Focus the work on the goal, not the process. Every process and means may change, including tearing the current approach down entirely; only the outcome is what we actually want. Lock only what is genuinely untouchable, then push the goal deep enough that small fixes could never reach it, and prove how far it got.

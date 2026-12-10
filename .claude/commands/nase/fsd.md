@@ -3,8 +3,6 @@ name: nase:fsd
 description: "Implement and verify a feature or fix through a PR, marked ready once every gate passes. Use for fsd, just do it, run autonomously, or fire and forget."
 argument-hint: "<task description or effort doc>"
 category: Design & implementation
-model: sonnet
-effort: high
 ---
 
 Confirm execution options upfront, then continue through implementation until done or blocked.
@@ -47,7 +45,7 @@ Every name a phase populates stays live for later phases; the owning document de
 | 8b | `effort-lifecycle.md -> Per-Skill Edits`. | - |
 | 9-10 | This entrypoint owns Phase 9 worktree quarantine; `.claude/docs/fsd-closeout.md` owns Phase 10 closeout, closure ledger, report, logging, and error handling. Phase 8.6 already read it when it ran. | `worktree_report` |
 
-Effort: interview (2) and first pass (3.5-6.1) `low`; candidate review (6.4), reducer, verification (8.5) `high`; governs over frontmatter `effort:`.
+Suggested effort: interview (2) and first pass (3.5-6.1) `low`; candidate review (6.4), reducer, verification (8.5) `high`. The run's model and effort choice governs.
 
 ## Phase 0: Input Guard
 

@@ -3,8 +3,6 @@ name: nase:stats
 description: "Display workspace activity counts and charts, KB usage, or skill usage. Use for show stats, how active am I, 7/30/all-time activity, KB usage, skill stats, skill token cost, or deprecate skills."
 argument-hint: "[7|30|week|all | kb-usage [--window N|all] [--top N] [--verbose] | skill-usage]"
 category: Reporting
-model: haiku
-effort: low
 ---
 
 **Input:** $ARGUMENTS - optional date spec accepted by `.claude/scripts/date-resolve.py`: `7` (default), `30`, `10d`, `week`, `month`, `all`, or `YYYY-MM-DD to YYYY-MM-DD`. A first word of `kb-usage` or `skill-usage` selects that report instead; `skill-usage` takes `--window N`, `--top N`, and `--verbose`.

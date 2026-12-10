@@ -3,8 +3,6 @@ name: nase:effort-rollup
 description: "Build a monthly delivery report from effort docs and git history. Use for effort rollup, impact report, month in review, or what did I ship."
 argument-hint: "<YYYY-MM> [--repo <name>] [--md-only]"
 category: Reporting
-model: sonnet
-effort: medium
 ---
 
 Generate an evidence-backed monthly delivery report from `workspace/efforts/done/`,

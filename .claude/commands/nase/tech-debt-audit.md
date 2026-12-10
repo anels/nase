@@ -3,8 +3,6 @@ name: nase:tech-debt-audit
 description: "Audit a repo for tech debt, architecture gaps and shallow modules, modernization, and AI verification debt. Use for a tech debt audit or deepening opportunities."
 argument-hint: "<repo-path>"
 category: Security & maintenance
-model: sonnet
-effort: high
 disable-model-invocation: true
 ---
 

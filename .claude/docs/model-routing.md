@@ -8,11 +8,13 @@ The only enforced tool whitelist for a subagent is the `tools:` frontmatter of a
 
 ## Precedence
 
+The main thread runs on the model and effort the user picks for the run (`/model` before invoking a command); command frontmatter carries no `model:` or `effort:` and pins nothing.
+
 An unrouted spawn runs on the session model unless the subagent model is forced. When `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` is set to a non-empty value other than `0`, every subagent runs on `CLAUDE_CODE_SUBAGENT_MODEL`. The `model:` of a role and of a persisted agent is then inert, and only `effort` and the prompt differ between roles. Without the forced setting, a persisted agent's `model:` frontmatter applies. Some Claude Code builds give the `Agent` tool no `model` parameter (observed on 2.1.332 on 2026-12-02). On such a build a spawn site passes `effort` and names the role in the prompt.
 
 ## Effort by mode
 
-Workflow mode and phase set effort, not the command's frontmatter: `--interactive` and `--auto` design runs, the FSD interview, and the first implementation pass run `effort: low`; `--grill` and `--review` runs, verifier scoring, candidate review, the deterministic reducer, and the verification matrix run `effort: high`. The frontmatter `effort:` is only the fallback for a request that has not routed yet. Drafting is cheap to redo; review and verification are where being wrong is expensive.
+Workflow mode and phase suggest effort: `--interactive` and `--auto` design runs, the FSD interview, and the first implementation pass run best at `effort: low`; `--grill` and `--review` runs, verifier scoring, candidate review, the deterministic reducer, and the verification matrix at `effort: high`. The user's per-run choice governs over these suggestions. Drafting is cheap to redo; review and verification are where being wrong is expensive.
 
 ## Class assignment
 

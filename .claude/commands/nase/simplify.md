@@ -3,8 +3,6 @@ name: nase:simplify
 description: "Simplify recently modified code. Use for simplify, clean up, or deslop."
 argument-hint: "[diff scope]"
 category: Git workflow
-model: sonnet
-effort: medium
 ---
 Cleanup pass on recently-modified code: deletion-first anti-slop cleanup plus `code-simplifier` readability refinement, with behavior preserved exactly.
 Replaces the retired Anthropic bundled `/simplify` (removed in Claude Code v2.1.147). Dispatches whichever `code-simplifier` subagent is installed, with the anti-slop contract embedded in the dispatch prompt.

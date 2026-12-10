@@ -3,8 +3,6 @@ name: nase:kb-teamshare
 description: "Export sanitized KB files or skills for teammates, or import a teammate's export with safe merge previews. Use for share my KB, export KB, share skills, import KB, or merge KB."
 argument-hint: "[export] <kb-path-or-skill> | import <source-kb-path>"
 category: Knowledge base
-model: sonnet
-effort: medium
 disable-model-invocation: true
 ---
 

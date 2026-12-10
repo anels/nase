@@ -3,8 +3,6 @@ name: nase:request-review
 description: "Find PR reviewers, stage Slack drafts. Use with PR URLs to request review, approval, or ping owners."
 argument-hint: "<pr-url>... [--mode re-review-ping]"
 category: Git workflow
-model: sonnet
-effort: medium
 ---
 # PR Review Requester
 Find the right reviewers for one or more PRs and stage Slack DM drafts.
