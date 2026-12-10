@@ -121,6 +121,22 @@ def build_candidate_dirs():
         S.CANDIDATE_DIRS.append(d)
 
 
+GIT_EXEC_CONFIG_KEYS = {
+    "core.sshcommand", "core.ssh", "core.pager", "core.fsmonitor",
+    "core.gitproxy", "credential.helper", "gpg.program", "diff.external",
+}
+
+
+def is_exec_config_key(key_lc):
+    """Config keys whose value git runs as a program or shell command."""
+    return (
+        key_lc in GIT_EXEC_CONFIG_KEYS
+        or key_lc.endswith(".program")
+        or re.fullmatch(r"filter\.[^.\n]+\.(clean|smudge)", key_lc) is not None
+        or re.fullmatch(r"(difftool|mergetool)\.[^.\n]+\.(cmd|difftoolcmd)", key_lc) is not None
+    )
+
+
 def scan_git_config_value(config_value):
     if "=" not in config_value:
         return
@@ -138,6 +154,9 @@ def scan_git_config_value(config_value):
         block(f"git config {key} (rewrites the refspec a push sends, hiding the target branch)")
     if key_lc in ("commit.gpgsign", "tag.gpgsign") and value_lc in ("false", "no", "off", "0"):
         block(f"git config {key}=false (bypassing signing)")
+
+    if is_exec_config_key(key_lc):
+        block(f"git config {key} (the value is run as a program or shell command)")
 
     # Match any line of the raw key, because a multi-line key can hide the alias.
     if re.match(r"alias\.", key, re.IGNORECASE) or re.search(r"\nalias\.", key, re.IGNORECASE):
@@ -161,6 +180,9 @@ def scan_git_config_env_arg(config_env):
     if key_lc in ("commit.gpgsign", "tag.gpgsign"):
         block(f"git --config-env {key} (hidden signing config can bypass signing)")
 
+    if is_exec_config_key(key_lc):
+        block(f"git --config-env {key} (the value is run as a program or shell command)")
+
 
 def scan_git_env_assignment(assignment):
     if "=" not in assignment:
@@ -179,9 +201,16 @@ def scan_git_env_assignment(assignment):
             or "commit.gpgsign" in value_lc
             or "tag.gpgsign" in value_lc
             or re.search(r"remote\..*\.push", value_lc)
+            or "core.sshcommand" in value_lc
+            or "core.fsmonitor" in value_lc
+            or "core.gitproxy" in value_lc
+            or "credential.helper" in value_lc
+            or "gpg.program" in value_lc
         )
         if unsafe:
             block(f"git environment {key} (hidden unsafe config)")
+    if key_lc in ("git_ssh_command", "git_ssh", "git_askpass", "ssh_askpass"):
+        block(f"git environment {key} (the value is run as a program)")
     if re.match(r"git_config_key_[0-9]", key_lc):
         scan_git_config_env_arg(value + "=GIT_CONFIG_VALUE")
 
@@ -225,6 +254,9 @@ def parse_git_global_options():
             idx += 2
         elif word in ("--namespace", "--exec-path", "--super-prefix", "--attr-source"):
             idx += 2
+        elif word.startswith("-c") and len(word) > 2:
+            scan_git_config_value(word[2:])
+            idx += 1
         elif word.startswith("--config-env="):
             scan_git_config_env_arg(word[len("--config-env="):])
             idx += 1

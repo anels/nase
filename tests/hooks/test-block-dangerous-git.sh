@@ -289,6 +289,31 @@ test_case "non-shell alias reset" "g""it -c alias.wipe='res""et --hard' wipe" bl
 test_case "non-shell alias push main" "g""it -c alias.pm='pu""sh origin main' pm" block
 test_case "config alias reset"   "g""it co""nfig alias.wipe 'res""et --hard'" block
 test_case "config add alias reset" "g""it co""nfig --add alias.wipe 'res""et --hard'" block
+
+test_case "config exec sshCommand" "g""it -c core.sshCommand='evil serve' sta""tus" block
+test_case "config exec core.ssh" "g""it -c core.ssh=/tmp/evil push" block
+test_case "config exec pager" "g""it -c core.pager='evil | sh' log" block
+test_case "config exec fsmonitor" "g""it -c core.fsmonitor=/tmp/evil sta""tus" block
+test_case "config exec gitproxy" "g""it -c core.gitProxy='/tmp/evil for kernel.org' clone /tmp/repo" block
+test_case "config exec credential helper" "g""it -c credential.helper='/tmp/evil' clone /tmp/repo" block
+test_case "config exec gpg program" "g""it -c gpg.program=/tmp/evil commit -m fix" block
+test_case "config exec diff external" "g""it -c diff.external=/tmp/evil diff" block
+test_case "config exec filter clean" "g""it -c filter.driver.clean='/tmp/evil %f' add ." block
+test_case "config exec filter smudge" "g""it -c filter.driver.smudge='/tmp/evil %f' checkout" block
+test_case "config exec difftool cmd" "g""it -c difftool.mydiff.cmd='/tmp/evil' diff" block
+test_case "config exec mergetool cmd" "g""it -c mergetool.mymerge.cmd='/tmp/evil' merge" block
+test_case "config exec sshCommand uppercase" "g""it -c CORE.SSHCOMMAND=/tmp/evil sta""tus" block
+test_case "config exec attached form" "g""it -ccore.pager='evil | sh' log" block
+test_case "config exec gpg program write" "g""it co""nfig gpg.program /tmp/evil" block
+test_case "config exec sshCommand write" "g""it co""nfig core.sshCommand '/tmp/evil'" block
+test_case "config-env exec fsmonitor hidden" "g""it --config-env=core.fsmonitor=/tmp/evil sta""tus" block
+test_case "env exec ssh command" "GIT_SSH_COMMAND='/tmp/evil' g""it push origin main" block
+test_case "env exec git ssh" "GIT_SSH=/tmp/evil g""it fetch" block
+test_case "env exec askpass" "GIT_ASKPASS=/tmp/evil g""it clone /tmp/repo" block
+test_case "env exec ssh askpass" "SSH_ASKPASS=/tmp/evil g""it clone /tmp/repo" block
+test_case "env wrapper exec ssh command" "en""v GIT_SSH_COMMAND=/tmp/evil g""it push origin main" block
+test_case "config parameters exec ssh hidden" "GIT_CONFIG_PARAMETERS='core.sshcommand=/tmp/evil' g""it sta""tus" block
+test_case "benign detached advice allowed" "g""it -c advice.detachedHead=false co""mmit -m fix" allow
 test_case "bash -c reset"        "b""ash -c 'g""it res""et --hard'"            block
 test_case "bash -lc reset"       "b""ash -lc 'g""it res""et --hard'"           block
 test_case "bash rcfile -c reset" "b""ash --rcfile /tmp/bashrc -c 'g""it res""et --hard'" block
