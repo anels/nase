@@ -698,6 +698,20 @@ def apply_policy():
     elif subcmd == "stash":
         if len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "clear":
             block("git stash clear (drops every stash)")
+        if len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "drop":
+            block("git stash drop (loses a saved stash)")
+    elif subcmd == "worktree":
+        # Plain `worktree remove` refuses a dirty worktree, so only --force
+        # discards uncommitted changes and needs the block.
+        if (len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "remove"
+                and (has_flag("--force") or has_short_flag("f"))):
+            block("git worktree remove --force (discards the worktree's uncommitted changes)")
+    elif subcmd == "notes":
+        if len(S.NORM_ARGS) > 1 and S.NORM_ARGS[1] == "remove":
+            block("git notes remove (deletes a note with no recovery)")
+    elif subcmd == "replace":
+        if has_flag("--delete") or has_short_flag("d"):
+            block("git replace -d (deletes a replace ref)")
     elif subcmd == "update-ref":
         # --stdin carries its own delete commands, which this guard cannot read.
         if has_flag("--stdin"):

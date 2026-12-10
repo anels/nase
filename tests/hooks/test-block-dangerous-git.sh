@@ -148,6 +148,20 @@ test_case "config global -l"     "g""it config --global -l"                     
 test_case "restore staged pathspec" "g""it res""tore --staged -- src/a.ts"      allow
 test_case "restore staged and worktree" "g""it res""tore --staged --worktree ." block
 test_case "restore worktree dot" "g""it res""tore --worktree ."                 block
+# stash drop loses a saved stash; pop applies then drops, so it stays allowed.
+test_case "stash drop"          "g""it st""ash dr""op"                          block
+test_case "stash drop ref"      "g""it st""ash dr""op stash@{2}"                block
+test_case "stash pop"           "g""it st""ash pop"                             allow
+# worktree remove only discards uncommitted changes with --force.
+test_case "worktree remove force" "g""it wo""rktree re""move --force ../wt"     block
+test_case "worktree remove -f"  "g""it wo""rktree re""move -f ../wt"            block
+test_case "worktree remove"     "g""it wo""rktree re""move ../wt"               allow
+test_case "worktree list"       "g""it wo""rktree li""st"                       allow
+test_case "notes remove"        "g""it no""tes re""move HEAD"                   block
+test_case "notes add"           "g""it no""tes ad""d -m x HEAD"                 allow
+test_case "replace -d"          "g""it re""place -d abc123"                     block
+test_case "replace delete"      "g""it re""place --delete abc123"               block
+test_case "replace create"      "g""it re""place abc123 abc456"                 allow
 # checkout has no index-only mode, so it is never exempt.
 test_case "checkout staged dot"  "g""it ch""eckout --staged ."                  block
 test_case "config global"        "g""it co""nfig --global user.email x@y"       block
