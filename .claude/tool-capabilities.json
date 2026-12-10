@@ -1,0 +1,237 @@
+{
+  "schemaVersion": 1,
+  "description": "Agent-callable CLI capability manifest for nase, in the naem schema. Commands and hooks probe before use; a follow-up wires the required set into CI (validate.yml).",
+  "groups": [
+    {
+      "id": "core",
+      "title": "Core",
+      "requirement": "required",
+      "description": "Minimum tools for hooks, scripts, workspace validation, GitHub flows, and backup archives.",
+      "tools": [
+        {
+          "name": "git",
+          "requirement": "required",
+          "commands": [
+            "git"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install git",
+          "installPackages": [
+            "git"
+          ]
+        },
+        {
+          "name": "python3",
+          "requirement": "required",
+          "commands": [
+            "python3"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install python3",
+          "installPackages": [
+            "python3"
+          ]
+        },
+        {
+          "name": "jq",
+          "requirement": "required",
+          "commands": [
+            "jq"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install jq",
+          "installPackages": [
+            "jq"
+          ]
+        },
+        {
+          "name": "gh",
+          "requirement": "required",
+          "commands": [
+            "gh"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install gh",
+          "installPackages": [
+            "gh"
+          ]
+        },
+        {
+          "name": "archiver",
+          "requirement": "required",
+          "commands": [
+            "zip",
+            "7z"
+          ],
+          "versionArgs": [
+            "-v",
+            "--help"
+          ],
+          "installHint": "Install one of: zip or 7z/p7zip",
+          "installPackages": [
+            "zip",
+            "p7zip",
+            "7z"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "repo-navigation",
+      "title": "Repo Navigation",
+      "requirement": "recommended",
+      "description": "Fast repo inventory and structured inspection.",
+      "tools": [
+        {
+          "name": "rg",
+          "requirement": "recommended",
+          "commands": [
+            "rg"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install ripgrep",
+          "installPackages": [
+            "ripgrep"
+          ]
+        },
+        {
+          "name": "yq",
+          "requirement": "recommended",
+          "commands": [
+            "yq"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install yq",
+          "installPackages": [
+            "yq"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quality-security",
+      "title": "Quality And Security",
+      "requirement": "recommended",
+      "description": "Linters, scanners, and the validation gate tooling.",
+      "tools": [
+        {
+          "name": "shellcheck",
+          "requirement": "recommended",
+          "commands": [
+            "shellcheck"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install shellcheck",
+          "installPackages": [
+            "shellcheck"
+          ]
+        },
+        {
+          "name": "gitleaks",
+          "requirement": "recommended",
+          "commands": [
+            "gitleaks"
+          ],
+          "versionArgs": [
+            "version"
+          ],
+          "installHint": "brew install gitleaks",
+          "installPackages": [
+            "gitleaks"
+          ]
+        },
+        {
+          "name": "ruff",
+          "requirement": "recommended",
+          "commands": [
+            "ruff"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "pipx install ruff or brew install ruff",
+          "installPackages": [
+            "ruff"
+          ]
+        },
+        {
+          "name": "bats",
+          "requirement": "optional",
+          "commands": [
+            "bats"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "brew install bats-core",
+          "installPackages": [
+            "bats-core"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "document-processing",
+      "title": "Document Processing",
+      "requirement": "optional",
+      "description": "Renderers and converters used by publish and research flows.",
+      "tools": [
+        {
+          "name": "chrome",
+          "requirement": "optional",
+          "commands": [
+            "google-chrome",
+            "chromium"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "install Google Chrome or Chromium",
+          "installPackages": []
+        },
+        {
+          "name": "ffmpeg",
+          "requirement": "optional",
+          "commands": [
+            "ffmpeg"
+          ],
+          "versionArgs": [
+            "-version"
+          ],
+          "installHint": "brew install ffmpeg",
+          "installPackages": [
+            "ffmpeg"
+          ]
+        },
+        {
+          "name": "vermin",
+          "requirement": "optional",
+          "commands": [
+            "vermin"
+          ],
+          "versionArgs": [
+            "--version"
+          ],
+          "installHint": "pipx install vermin",
+          "installPackages": [
+            "vermin"
+          ]
+        }
+      ]
+    }
+  ]
+}
