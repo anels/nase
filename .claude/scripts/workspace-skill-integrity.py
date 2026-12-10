@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from frontmatter_scalar import frontmatter_entry
 from nase_fs import atomic_write
 from nase_script import utf8_stdio
 from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
@@ -34,22 +35,6 @@ def source_files(root: Path) -> dict[str, Path]:
     return {
         path.stem: path for path in sorted(directory.glob("*.md")) if path.is_file()
     }
-
-
-def frontmatter_block(text: str, key: str) -> str | None:
-    match = re.match(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", text, re.DOTALL)
-    if not match:
-        return None
-    lines = match.group(1).splitlines()
-    start = next(
-        (index for index, line in enumerate(lines) if line.startswith(f"{key}:")), None
-    )
-    if start is None:
-        return None
-    end = start + 1
-    while end < len(lines) and not re.match(r"^[A-Za-z0-9_-]+:\s*", lines[end]):
-        end += 1
-    return "\n".join(lines[start:end])
 
 
 RUNTIME_METADATA = (
@@ -77,15 +62,15 @@ def mirror_errors(root: Path, sources: dict[str, Path]) -> list[str]:
             wrapper_text = wrapper.read_text(encoding="utf-8")
             if f"Read `workspace/skills/{name}.md`" not in wrapper_text:
                 errors.append(f"{name}: wrapper points at the wrong source")
-            imported = frontmatter_block(source, IMPORTED_MARKER_KEY) is not None
+            imported = frontmatter_entry(source, IMPORTED_MARKER_KEY) is not None
             for key in RUNTIME_METADATA:
                 if imported and key in PRIVILEGED_KEYS:
-                    if frontmatter_block(wrapper_text, key) is not None:
+                    if frontmatter_entry(wrapper_text, key) is not None:
                         errors.append(
                             f"{name}: wrapper forwards {key} from an imported skill"
                         )
                     continue
-                block = frontmatter_block(source, key)
+                block = frontmatter_entry(source, key)
                 if block and block not in wrapper_text:
                     errors.append(f"{name}: wrapper {key} metadata differs")
 

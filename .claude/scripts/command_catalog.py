@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from frontmatter_scalar import FRONTMATTER_RE, unquote
 from nase_script import utf8_stdio
 
 CATEGORY_ORDER = [
@@ -74,23 +75,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def unquote(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] == '"':
-        return value[1:-1].replace(r"\"", '"').replace(r"\\", "\\")
-    if len(value) >= 2 and value[0] == value[-1] and value[0] == "'":
-        return value[1:-1]
-    return value
-
-
-# Matches `frontmatter_scalar.py`, the other reader of these same blocks: `\s*`
-# absorbs a CRLF so neither it nor a BOM is misreported as missing frontmatter.
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", re.DOTALL)
-
-
 def parse_frontmatter(path: Path) -> dict[str, str]:
     text = path.read_text(encoding="utf-8-sig", errors="replace")
-    match = _FRONTMATTER_RE.match(text)
+    match = FRONTMATTER_RE.match(text)
     if not match:
         raise ValueError(f"{path}: missing YAML frontmatter")
 

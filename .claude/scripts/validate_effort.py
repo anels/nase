@@ -18,6 +18,11 @@ Checks (error unless marked warning):
   invalid-repo-token                          `repo:` is not `owner/name`
   misplaced-status                            terminal status in the active directory
                                               or an active status under done/archive
+  blocked-by-active / -placeholder / -resolved  an unresolved `blocked-by` requires status
+                                              `blocked` (offline checks only: status
+                                              discipline, placeholder values, done/archive
+                                              slug resolution; PR and Jira referents stay
+                                              out of reach offline)
 
 Usage: validate_effort.py [PATH ...]   (default: workspace/efforts, recursive)
 Exit 0 when no errors were found; warnings do not fail the run.
@@ -34,6 +39,7 @@ from typing import NamedTuple
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from frontmatter_scalar import (  # underscore module name, importable directly
+    FRONTMATTER_RE,
     canonical_bool,
     extract_frontmatter_scalar,
     normalize_scalar,
@@ -48,6 +54,9 @@ PR_REFERENCE_RE = re.compile(
     r"https://github\.com/[^/\s]+/[^/\s]+/pull/[1-9]\d*|\b[^/\s]+/[^#\s]+#[1-9]\d*"
 )
 REPO_FULL_NAME_RE = re.compile(r"^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$")
+BLOCKED_BY_KEY_RE = re.compile(r"(?i)^blocked[-_]by\s*:")
+NOTHING_BLOCKED_BY_RE = re.compile(r"(?i)^(none|n/?a|null|nil)$")
+SLUG_SHAPE_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 REPO_KEY_RE = re.compile(r"(?i)^repo\s*:\s*(.+?)\s*$")
 LIFECYCLE_HEADING_RE = re.compile(r"^(#{2,6})\s+Lifecycle\s*$", re.IGNORECASE)
 HEADING_RE = re.compile(r"^(#{1,6})\s+\S")
@@ -73,7 +82,7 @@ def tracking_only_state(text: str) -> tuple[bool, bool]:
 
 
 def frontmatter_lines(text: str) -> list[str]:
-    match = re.match(r"^---\s*\n(.*?)\n---\s*(?:\n|$)", text, re.DOTALL)
+    match = FRONTMATTER_RE.match(text)
     return match.group(1).splitlines() if match else []
 
 
@@ -132,6 +141,38 @@ def section_line_ranges(
 def lifecycle_line_ranges(lines: list[str]) -> list[tuple[int, int]]:
     """1-indexed [start, end) spans of every `## Lifecycle` section."""
     return section_line_ranges(lines, LIFECYCLE_HEADING_RE)
+
+
+def _blocked_by_values(raw: str) -> list[str]:
+    if raw.startswith("[") and raw.endswith("]"):
+        values = [part.strip().strip("'\"") for part in raw[1:-1].split(",")]
+    else:
+        values = [raw.strip("'\"")]
+    return [value for value in values if value]
+
+
+def blocked_by_entries(text: str) -> list[tuple[int, str]]:
+    """`blocked-by` frontmatter values with their line numbers (scalar, block list, or flow list)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    entries: list[tuple[int, str]] = []
+    in_list = False
+    for lineno, line in enumerate(lines[1:], start=2):
+        stripped = line.strip()
+        if stripped == "---":
+            break
+        if BLOCKED_BY_KEY_RE.match(line):
+            in_list = True
+            for value in _blocked_by_values(line.split(":", 1)[1].strip()):
+                entries.append((lineno, value))
+        elif in_list:
+            if stripped.startswith("-"):
+                for value in _blocked_by_values(stripped.lstrip("-").strip()):
+                    entries.append((lineno, value))
+            elif stripped and not stripped.startswith("#"):
+                in_list = False
+    return entries
 
 
 def stage_from_status(status: str, text: str) -> str:
@@ -252,6 +293,22 @@ def validate_text(text: str, path: str) -> list[Finding]:
                 _key_line(lines, start, "stage"),
             )
 
+    blocked_by = blocked_by_entries(text)
+    if blocked_by:
+        for line, value in blocked_by:
+            if NOTHING_BLOCKED_BY_RE.match(value):
+                add(
+                    "blocked-by-placeholder",
+                    '`blocked-by: none` still has no resolver; delete the key instead of writing a placeholder',
+                    line,
+                )
+        if status and status != "blocked":
+            add(
+                "blocked-by-active",
+                "unresolved `blocked-by` requires status `blocked`; remove the key when the referent clears",
+                _key_line(lines, start, "blocked-by"),
+            )
+
     _tracking_only, tracking_only_valid = tracking_only_state(text)
     if not tracking_only_valid:
         add(
@@ -361,6 +418,41 @@ def validate_file(path: Path) -> list[Finding]:
     return findings + oversized
 
 
+def repo_root(paths: list[Path]) -> Path | None:
+    for path in paths:
+        for candidate in (path, *path.parents):
+            if (candidate / "workspace" / "efforts").is_dir():
+                return candidate
+    return None
+
+
+def resolved_blocker_findings(path: Path, root: Path | None) -> list[Finding]:
+    """A slug blocker whose effort doc is done or archived has resolved; the key must go."""
+    if root is None:
+        return []
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return []
+    findings: list[Finding] = []
+    done_dir = root / "workspace" / "efforts" / "done"
+    archive_dir = root / "workspace" / "efforts" / "archive"
+    for lineno, value in blocked_by_entries(text):
+        if not SLUG_SHAPE_RE.match(value) or NOTHING_BLOCKED_BY_RE.match(value):
+            continue
+        if (done_dir / f"{value}.md").is_file() or any(archive_dir.glob(f"*/{value}.md")):
+            findings.append(
+                Finding(
+                    str(path),
+                    lineno,
+                    "blocked-by-resolved",
+                    f"`blocked-by` {value} is already done or archived; remove the key",
+                    "error",
+                )
+            )
+    return findings
+
+
 def collect(paths: list[Path]) -> list[Path]:
     """Every effort document below the given paths, sorted for stable output.
 
@@ -396,9 +488,11 @@ def main(argv: list[str] | None = None) -> int:
 
     errors = warnings = 0
     checked = 0
+    root = repo_root(roots)
     for doc in collect(roots):
         checked += 1
-        for finding in validate_file(doc):
+        findings = validate_file(doc) + resolved_blocker_findings(doc, root)
+        for finding in findings:
             print(f"{finding.path}:{finding.line}: {finding.code}: {finding.message}")
             if finding.severity == "error":
                 errors += 1
