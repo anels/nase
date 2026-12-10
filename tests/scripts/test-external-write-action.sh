@@ -771,7 +771,10 @@ expect_guard_rc "az devops invoke with a body file is blocked" 10 "az devops inv
 expect_guard_rc "az rest without --method defaults to GET" 0 "az rest --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://dev.azure.com/example/_apis/build/builds/1"
 expect_guard_rc "az rest short -m PATCH is blocked" 10 "az rest -m patch --url https://example.invalid"
 expect_guard_rc "az rest with a body and no method is blocked" 10 "az rest --url https://example.invalid --body {}"
-expect_guard_rc "az rest global --output json stays read-only" 0 "az rest --url https://example.invalid --output json"
+expect_guard_rc "az rest GET to a non-Microsoft host is blocked" 10 \
+  "az rest --url https://example.invalid --output json"
+expect_guard_rc "az rest GET to management.azure.com stays read-only" 0 \
+  "az rest --url https://management.azure.com/subscriptions/x --output json"
 expect_guard_rc "az rest with a trailing --method and no value is blocked" 10 "az rest --url https://example.invalid --method"
 expect_guard_rc "az rest attached -mPOST is blocked" 10 "az rest --url https://example.invalid -mPOST"
 expect_guard_rc "az rest --method=POST is blocked" 10 "az rest --url https://example.invalid --method=POST"
@@ -951,7 +954,7 @@ fake_cli "$TMPDIR_TEST/bin/az"
 
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "patch pipeline" -- \
-  az rest --method patch --uri https://example.invalid --body '{}' > "$TMPDIR_TEST/az-prepared.json"
+  az rest --method patch --uri https://management.azure.com/subscriptions/x --body '{}' > "$TMPDIR_TEST/az-prepared.json"
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/az-prepared.json")
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
 GH_TOKEN=ambient-gh GITHUB_TOKEN=ambient-github GH_REPO=owner/example \
@@ -1051,7 +1054,7 @@ EQUALS_PAYLOAD="$TMPDIR_TEST/equals-body.json"
 printf '{"approved":true}\n' > "$EQUALS_PAYLOAD"
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
   --system azure --summary "patch pipeline payload" -- \
-  az rest --method patch --uri https://example.invalid --body="@$EQUALS_PAYLOAD" > "$TMPDIR_TEST/equals-prepared.json"
+  az rest --method patch --uri https://management.azure.com/subscriptions/x --body="@$EQUALS_PAYLOAD" > "$TMPDIR_TEST/equals-prepared.json"
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/equals-prepared.json")
 if jq -e '.action.payload_files | any(.arg_index == 6 and (.sha256 | type == "string"))' "$manifest" >/dev/null; then
   report 1 "equals-form payload is hash-bound"
@@ -1508,6 +1511,10 @@ expect_guard_rc "confluence-publish attach with python options is a raw external
   "python3 -B .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
 expect_guard_rc "preparing an attach is not itself a raw write" 0 \
   "python3 .claude/scripts/external-write-action.py prepare --system confluence --summary x -- python3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
+expect_guard_rc "confluence-publish attach via pythonw is a raw external write" 10 \
+  "pythonw .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
+expect_guard_rc "confluence-publish attach via pypy3 is a raw external write" 10 \
+  "pypy3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c"
 expect_guard_rc "confluence-publish plan stays local" 0 \
   "python3 .claude/scripts/confluence-publish.py plan --source a.html --out-dir out"
 expect_guard_rc "confluence-publish render stays local" 0 \
@@ -1817,6 +1824,15 @@ expect_guard_rc "fd -x grep with a mutation pattern is allowed" 0 \
 expect_guard_rc "parallel grep with a mutation pattern is allowed" 0 \
   "parallel grep 'gh pr merge' ::: a.md b.md"
 expect_guard_rc "vim with a mutation search is allowed" 0 "vim '+/gh pr merge' notes.md"
+expect_guard_rc "vim with a shell-escape mutation is blocked" 10 \
+  "vim -c '!gh pr merge 123' notes.md"
+expect_guard_rc "less with a shell-escape mutation is blocked" 10 \
+  "less '!gh pr merge 123'"
+expect_guard_rc "man gh stays allowed" 0 "man gh"
+long_fields=""
+for i in $(seq 0 19); do long_fields="$long_fields -H h$i"; done
+expect_guard_rc "inline mutation longer than the token window is blocked" 10 \
+  "python3 -c 'import subprocess; subprocess.run(\"gh api x$long_fields --method DELETE\".split())'"
 expect_guard_rc "uv run pytest with a mutation filter is allowed" 0 \
   "uv run pytest tests -k 'gh pr merge'"
 expect_guard_rc "python -m pytest with a mutation filter is allowed" 0 \

@@ -337,11 +337,16 @@ AZURE_TRUSTED_URL_SUFFIXES = (
     "microsoftonline.com",
     "windows.net",
     "visualstudio.com",
+    "dev.azure.com",
 )
 
 
 def azure_url_host_is_trusted(argv: list[str]) -> bool:
-    for raw in option_values(argv[1:], "--url", "--uri", "--resource"):
+    hosts = option_values(argv[1:], "--url", "--uri", "--organization", "--org")
+    # `az rest --resource` may be an app-ID GUID and `az devops invoke
+    # --resource` an API path segment; neither names a token-bearing host.
+    hosts += [value for value in option_values(argv[1:], "--resource") if "." in value]
+    for raw in hosts:
         host = urlparse(raw if "//" in raw else f"https://{raw}").hostname
         if not host or not any(
             host == suffix or host.endswith(f".{suffix}")
@@ -468,7 +473,7 @@ def confluence_publish_subcommand(argv: list[str]) -> str | None:
     executable = program_name(argv[0])
     if executable == CONFLUENCE_PUBLISH_SCRIPT:
         rest = argv[1:]
-    elif re.fullmatch(r"python[0-9.]*", executable):
+    elif re.fullmatch(r"(?:python|pypy)w?[0-9.]*", executable):
         # The script is the first word that is not an interpreter option, so the
         # helper's own `prepare ... -- python3 confluence-publish.py attach` command,
         # which only names the script as data, is not read as running it.
@@ -812,14 +817,16 @@ def classify_az(argv: list[str], words: list[str]) -> Classification:
         return _local("bare az prints help")
     command_path = azure_command_path(words)
     http_flags = azure_http_flags(command_path)
-    if http_flags and not azure_url_host_is_trusted(argv):
-        return _unrecognized(
-            "az request to a non-Microsoft host carries the account bearer token"
-        )
     if (http_flags and not azure_http_read_only(argv, http_flags)) or (
         command_path[:2] == ["pipelines", "run"]
     ):
         return _mutation("azure", "az request or pipeline run that writes")
+    # A read to a non-Microsoft host sends the account bearer token there; a
+    # mutation is gated above instead, so only reads are refused here.
+    if http_flags and not azure_url_host_is_trusted(argv):
+        return _unrecognized(
+            "az read to a non-Microsoft host carries the account bearer token"
+        )
     if command_path not in AZURE_LOCAL_CONFIG_COMMANDS:
         # The last verb decides: `pipelines build list` is a read although `build` alone
         # queues one, and `config set key=value` still ends on `set`.
