@@ -107,9 +107,17 @@ def load_events(
                 "source": source,
                 "session": session,
                 "chars": chars if isinstance(chars, int) and chars >= 0 else None,
+                "section": _clean_section(payload.get("section")),
             }
         )
     return events, malformed
+
+
+def _clean_section(raw: Any) -> str | None:
+    if not isinstance(raw, str):
+        return None
+    title = " ".join(raw.split())
+    return title[:200] or None
 
 
 def load_mapped_files(root: pathlib.Path) -> set[str]:
@@ -204,6 +212,13 @@ def build_report(
         skills_by_file[event["file"]].add(event["skill"])
         files_by_skill[event["skill"]].add(event["file"])
 
+    section_counts: Counter[tuple[str, str]] = Counter()
+    section_last: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for event in events:
+        if event["section"]:
+            key = (event["file"], event["section"])
+            section_counts[key] += 1
+            section_last[key].append(event["ts"])
     top_n = int(args.top)
     top_files = sorted_counter(file_counts)[:top_n]
     top_skills = sorted_counter(skill_counts)[:top_n]
@@ -284,6 +299,25 @@ def build_report(
             "",
         ]
     )
+
+    if section_counts:
+        section_rows = [
+            [
+                f"`{file_path}`",
+                section_title,
+                str(count),
+                max(section_last[(file_path, section_title)]).strftime("%Y-%m-%d"),
+            ]
+            for (file_path, section_title), count in sorted_counter(section_counts)[:top_n]
+        ]
+        lines.extend(
+            [
+                "## Top KB Sections by Access Event",
+                "Section-level reads come from `kb-search.sh` matches; file-level hooks do not know the section.",
+                *table(["File", "Section", "Events", "Last accessed"], section_rows),
+                "",
+            ]
+        )
 
     lines.append("## Mapped KB Files Never Read By A Consumer")
     lines.append(

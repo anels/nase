@@ -27,10 +27,10 @@ mkdir -p "$T/olddir/sub" "$T/mixeddir" "$T/keep" "$T/external-actions" "$T/.cont
 for f in old.md referenced-kb.md referenced-log.md stale-log-ref.md recent.md olddir/sub/a.json \
   mixeddir/old.txt mixeddir/new.txt keep/helper.py external-actions/audit.json .content-hashes/h \
   tmp-prune-2099-01-01.tsv move-recovery-abc.md move-rollback-abc.md fsd-phases-b.md fsd-research-b.md \
-  fsd-qa-b-state.json fsd-qa-b-r1.md fsd-secret-allowlist-b.txt; do
+  fsd-qa-b-state.json fsd-qa-b-r1.md fsd-secret-allowlist-b.txt kb-intake-2099-01-01.md; do
   printf x >"$T/$f"
 done
-age 10 "$T"/{.content-hashes/h,.content-hashes,tmp-prune-2099-01-01.tsv,move-recovery-abc.md,move-rollback-abc.md,fsd-phases-b.md,fsd-research-b.md,fsd-qa-b-state.json,fsd-qa-b-r1.md,fsd-secret-allowlist-b.txt} \
+age 10 "$T"/{.content-hashes/h,.content-hashes,tmp-prune-2099-01-01.tsv,move-recovery-abc.md,move-rollback-abc.md,fsd-phases-b.md,fsd-research-b.md,fsd-qa-b-state.json,fsd-qa-b-r1.md,fsd-secret-allowlist-b.txt,kb-intake-2099-01-01.md} \
   "$T"/{old.md,referenced-kb.md,referenced-log.md,stale-log-ref.md,olddir/sub/a.json,olddir/sub,olddir} \
   "$T"/{mixeddir/old.txt,mixeddir,keep/helper.py,keep,external-actions/audit.json,external-actions}
 age 1 "$T/recent.md" "$T/mixeddir/new.txt"
@@ -51,7 +51,7 @@ printf -- '- 10:00 | nothing\n' >"$R/workspace/logs/2099-01-03-sre-tracker.md"
 python3 "$HELPER" --root "$R" --log-days 1 --json >"$TMP/dry.json"
 assert_cmd "dry-run deletes nothing" test -f "$T/old.md"
 assert_cmd "dry-run counts the unreferenced old entries" \
-  json_is "$TMP/dry.json" "d['targets']==4 and d['removed']==0 and d['kept']=={'never':10,'referenced':5,'recent':2} and sorted(d['target_paths'])==['workspace/tmp/fsd-qa-b-r1.md','workspace/tmp/old.md','workspace/tmp/olddir','workspace/tmp/stale-log-ref.md']"
+  json_is "$TMP/dry.json" "d['targets']==4 and d['removed']==0 and d['kept']=={'never':11,'referenced':5,'recent':2} and sorted(d['target_paths'])==['workspace/tmp/fsd-qa-b-r1.md','workspace/tmp/old.md','workspace/tmp/olddir','workspace/tmp/stale-log-ref.md']"
 
 python3 "$HELPER" --root "$R" --log-days 1 --apply --manifest "$TMP/manifest.tsv" --json >"$TMP/apply.json"
 assert_cmd "old file removed" test ! -e "$T/old.md"
@@ -69,6 +69,7 @@ assert_cmd "earlier prune manifest never deleted" test -f "$T/tmp-prune-2099-01-
 assert_cmd "move-recovery file never deleted" test -f "$T/move-recovery-abc.md"
 assert_cmd "move-rollback file never deleted" test -f "$T/move-rollback-abc.md"
 assert_cmd "fsd phase/research/QA state never deleted" test -f "$T/fsd-phases-b.md" -a -f "$T/fsd-research-b.md" -a -f "$T/fsd-qa-b-state.json" -a -f "$T/fsd-secret-allowlist-b.txt"
+assert_cmd "kb-intake queue file never deleted" test -f "$T/kb-intake-2099-01-01.md"
 assert_cmd "fsd QA round output is prunable" test ! -e "$T/fsd-qa-b-r1.md"
 assert_cmd "publication ledger reference protects entry" test -f "$T/referenced-ledger.md"
 assert_cmd "workspace skill reference protects entry" test -f "$T/referenced-skill.md"

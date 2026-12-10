@@ -53,6 +53,17 @@ Apply these thresholds against `last_active` for every entry that is not retired
 | Unknown | `last_active is null` | ⚪ | No dated entry, domain metadata, or usable mtime |
 | Retired | `retired:` in domain map | ⬛ | Upstream is gone; kept as a historical record, exempt from aging |
 
+## Decay
+
+Entries carry a decay class in their metadata or prose (`stable` by default):
+
+| Decay | Content | Judged by |
+|---|---|---|
+| `stable` | Contracts, invariants, architecture, gotchas | The tiers above (entry dates, domain metadata, mtime) |
+| `volatile` | People and process: ownership, review preferences, escalation paths, who is on which team | The entry's own last-interaction date only — never file mtime, and never read events: being read does not mean the person still owns it (file-level access staleness is separate; see Step C) |
+
+A `volatile` entry with no interaction in 30 days is a review candidate whatever its file's age tier, because the fact rots with the person, not with the code. Review candidate, not automatic archive: whether a person still owns a subsystem is not derivable from any repository, so only a fresh interaction record or a human answer settles it. See `kb-ownership.md` for what those entries hold.
+
 Stale ≠ obsolete. **Historical records** (past incidents, architecture decisions dated to their event) should never be flagged. Only flag entries that describe *ongoing or current* work with old dates. Heuristics for "ongoing":
 - Title or section mentions an active repo (cross-reference `workspace/context.md`).
 - Body uses present tense and references things expected to be true today.

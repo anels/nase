@@ -89,10 +89,10 @@ cat > "$FIXTURE/workspace/kb/projects/fixture.md" <<'EOF'
 - Placeholder: `FILL_IN`
 - Multi-word placeholder: <fill in the owner name>.
 
-## API Surface
+## Architecture
 - Auth claim is stale and may be outdated. Check `api/AuthController.cs:1`.
 
-## Data Layer
+## Critical Constraints
 - Schema semantics are stale after the migration. Check `db/schema.sql:1`.
 
 ## Ownership Map

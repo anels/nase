@@ -5,19 +5,12 @@
 - Writing Conventions (apply to every KB write)
 - Project KB Structure
 - Overview
-- Architecture Map
-- Data Flow / Architecture
+- Architecture (non-obvious only)
 - Ownership Map
-- Key Files
-- Build & Run Commands
-- Code Standards
 - Critical Constraints
 - Brittle Boundaries
 - Change Playbook
-- Deployment
-- CI/CD Pipelines
-- PR Gates
-- Azure Pipelines
+- Required PR Checks
 - Related Repos
 
 ## Writing Conventions (apply to every KB write)
@@ -49,6 +42,18 @@ Applies to project KBs and general KB entries written by `/nase:learn`, `/nase:k
 
 **State the boundary for actionable guidance.** Say when the guidance does *not* apply and name any blind spot in the source, not only when to apply it. A trigger without a boundary is incomplete; `/nase:kb-review` flags it. This adapts the same source's RIA++ **B (Boundary)** field: the counter-example is often the load-bearing half.
 
+**Entry schema - the seven fields a durable entry carries.** Recovery-cost admission (useful: it will be needed again; costly to re-derive: losing it costs real rediscovery; not in the codebase: reading code or running a generator cannot produce it) decides *whether* an entry exists; these fields decide how it is written. A field the entry cannot fill is the admission gate saying no.
+
+- **Non-obvious** - one line on why code cannot re-derive this. If it cannot be written, the entry is descriptive and does not go in.
+- **Trigger** - the situation that needs this entry, so retrieval hits by scenario rather than by title keyword.
+- **Evidence** - at least one resolvable link (PR, doc, thread, file). A claim without evidence is a hypothesis, and hypotheses do not enter the active KB.
+- **Confidence + tier** - the Verification triad, plus a source tier: GitHub (code/PR) above Confluence (a written decision) above Slack (a discussion). A Slack-only claim caps at `**Confidence:** medium` no matter how confident the writer is, and V2/V3 still gate admission.
+- **Decay** - `stable` (judged by the staleness tiers) or `volatile` (people and process facts, judged by interaction recency per `kb-staleness.md -> Decay`). Ownership entries are always volatile.
+- **Provenance** - source, date, and link. Mandatory for anything not derived from repo `HEAD`; an externally sourced entry without provenance is malformed.
+- **Links** - `> See also:` cross-references, per `kb-write-routing.md -> Reciprocal cross-link`.
+
+Failed attempts are entries too: "tried X, failed because Y" enters the same files under the same bar as a success pattern, because the negative result is the part code cannot re-derive.
+
 **Where a dated entry goes.** File a durable dated event as a `### YYYY-MM-DD - title` entry under the file's topical `##` section, or under a `## Dated Findings` section when none fits. Never append it below a `##` whose title is itself one dated event. `kb-search` treats a `##` section as everything up to the next `##`, so a match in that title's own text returns the whole run of later entries as one result and hides each of them. One file reached 44 entries under a single incident title this way.
 
 **Page shapes** - use as section types within KB files:
@@ -63,7 +68,7 @@ See `workspace/kb/general/workflow.md → KB Writing Conventions (2026-05-13)` a
 
 ## Project KB Structure
 
-Use this structure for `workspace/kb/projects/{domain}.md`:
+Use this structure for `workspace/kb/projects/{domain}.md`. Every section below must pass the recovery-cost gate (`kb-write-routing.md -> Shared admission contract`). The template deliberately has no API surface, storage, config, CI/CD, deployment, code-standards, build-command, or key-file sections: those are code-readable, a scanner regenerates them on demand, and a stale copy misleads.
 
 ```markdown
 # Knowledge Base — {RepoName} (Project-Specific)
@@ -72,213 +77,59 @@ Use this structure for `workspace/kb/projects/{domain}.md`:
 <!-- Last updated: {YYYY-MM-DD} -->
 - Repo path: `{full path}`
 - Purpose: {one-line description}
-- Stack: {languages, frameworks, runtimes, build tools}
-- Target branch: `{main branch}`
 
-## Architecture Map
-
-### Entrypoints
-| Type | Entrypoint | Runtime / Host | Notes |
-|------|------------|----------------|-------|
-| {HTTP/worker/CLI/job/function/UI} | `{file or command}` | {runtime} | {auth, schedule, queue, port, or caller} |
-
-### Runtime Topology
-{Short current-state topology: process boundaries, deployment units, dependency direction, and primary request/event paths.}
-
-### Data Ownership
-| Data / Resource | Owner in this repo | Source of truth | Consumers |
-|-----------------|--------------------|-----------------|-----------|
-| {table/topic/package/config} | `{module}` | {DB/EventHub/blob/package registry/etc.} | {repos/services/jobs} |
-
-### Async / Background Work
-| Trigger | Handler | State touched | Failure / retry behavior |
-|---------|---------|---------------|--------------------------|
-| {timer/queue/event/schedule} | `{file:line}` | {tables/topics/files} | {retry/DLQ/idempotency} |
-
-### Observability / Debug Hooks
-| Signal | Where to look | Notes |
-|--------|---------------|-------|
-| {log/metric/event/dashboard/query} | `{path or dashboard}` | {dimensions, alert names, common filters} |
-
-## Data Flow / Architecture
-{High-level description: modules/layers, dependency graph, API boundaries, data flow}
-
-### Module/Project Graph
-{How internal projects/packages reference each other}
-
-### API Surface
-
-The two tables below feed cross-repo contract validation - every inbound endpoint and every outbound call site goes in one row each.
-
-#### Inbound Endpoints
-<!-- Used by cross-repo contract validation (.claude/docs/cross-repo-validation.md §6c) -->
-| Method/Type | Route / Topic / Queue | Auth | Caller(s) | Notes |
-|-------------|----------------------|------|-----------|-------|
-| {GET/POST/gRPC/EventHub/Queue} | `{/api/v1/foo}` or `{topic-name}` | {JWT/MSI/Anonymous/SAS} | {known callers, "—" if unknown} | {idempotency, rate-limit, breaking-change history} |
-
-#### Outbound Calls
-<!-- Used by cross-repo contract validation (.claude/docs/cross-repo-validation.md §6c). One row per distinct call site. -->
-| Target Repo | Method/Type | Route / Topic | Auth | Source File:Line | Retry/Timeout |
-|-------------|-------------|--------------|------|------------------|---------------|
-| `{repo-name}` | {GET/POST/Queue} | `{/api/v1/bar}` | {JWT/MSI} | `{src/path/Client.cs:42}` | {N retries, Tms timeout} |
-
-### Contract Index
-| Relationship | Kind | Source | Target / Consumer | Validation |
-|--------------|------|--------|-------------------|------------|
-| {API/event/package/pipeline/shared-infra} | {HTTP/gRPC/EventHub/NuGet/npm/template/base image/generated client} | `{file or pipeline}` | {repo/service/team} | {contract test, version bump, cross-repo onboard, manual check} |
-
-### Data Layer
-
-#### Storage Inventory
-| Store | Tech | Tables / Containers / Keys | Partition / Index | Migration Tool |
-|-------|------|---------------------------|------------------|----------------|
-| {primary db} | {SQL/Cosmos/Postgres/warehouse} | {comma-separated names, link to schema file} | {partition key, key indexes} | {Flyway/EF/schemachange} |
-
-#### Schema Hot Spots
-{Tables touched by 3+ services, recent migrations (last 90d), columns with non-obvious semantics - same convention used in `workspace/kb/ops/oncall-alert-patterns.md → readDB-dbCount` entry}
-
-#### Caching & Sync
-{Redis/in-mem cache layers, cache-aside vs write-through, invalidation triggers, eventual-consistency windows}
-
-### Design Patterns
-{Prominent patterns - only if clearly used}
-
-### Config Schema
-| Key | Type | Default | Where consumed | Secret? |
-|-----|------|---------|----------------|---------|
-| `{Setting:Path}` | {bool/int/string} | {value or "—"} | `{Service.cs:120}` | {yes/no} |
-
-Group secrets at the top. For feature flags, link to the flag-management UI (LaunchDarkly, ConfigCat) or config file.
+## Architecture (non-obvious only)
+<!-- Facts you cannot read off the file layout: a boundary the layout hides, a
+     surprising dependency direction, a component that looks local but is remote
+     (or the reverse). One bullet each, with its evidence (`path:line`, PR link).
+     Code-readable inventories - entrypoints, API surface, storage, config
+     schema, CI/CD YAML, deployment, build commands, code standards, key files -
+     never go in this KB: they live in the repo, and a scanner regenerates them
+     on demand. A stale copy here misleads; a missing copy costs one grep. -->
+- {non-obvious fact} — {evidence}
 
 ## Ownership Map
-<!-- Updated by /nase:onboard - based on git log analysis (last 6 months) -->
-| Area / Module | Primary Owner | Secondary Owner | Notes |
-|---------------|--------------|-----------------|-------|
-| `{dir/module}` | {name} (@{github_handle}) | {name or —} | {active/dormant/onboarding} |
-
+<!-- Only the tension no single source shows. Per-directory owner tables are
+     derivable from git log and CODEOWNERS and do not go in. -->
 ### Coverage Gaps
 - {directories with no clear owner or no recent commits}
 
 ### Discrepancies
 - {git ownership vs declared focus conflicts}
 
-## Key Files
-- `{path}` — {purpose}
-
-## Build & Run Commands
-```{shell}
-# {command}
-```
-
-## Code Standards
-### Linting & Formatting
-{Active linters/formatters, config files, key non-default rules}
-
-### Code Analysis & Quality Gates
-{SonarQube, codecov thresholds, TreatWarningsAsErrors, Nullable, etc.}
-
-### Git Hooks & Pre-commit
-{Husky, pre-commit-config, lefthook}
-
-### Naming Conventions
-{File naming, test naming patterns, PascalCase vs camelCase}
-
-### Dependency Management
-{Central package management, lockfile strategy, renovate/dependabot}
-
 ## Critical Constraints
 1. {constraint}
 
 ## Brittle Boundaries
-<!-- Top-3 high-risk integration / contract / data boundaries an AI agent should know about BEFORE touching code. Refreshed by /nase:onboard -> Single repo. Rationale: change-absorption capacity comes from explicit contracts at brittle boundaries (CATS framework - see workspace/kb/general/llm.md → AI Code Quality & Velocity). -->
+<!-- Top-3 high-risk integration / contract / data boundaries an AI agent should know about BEFORE touching code. Refreshed by /nase:onboard - Single repo. Rationale: change-absorption capacity comes from explicit contracts at brittle boundaries (CATS framework - see workspace/kb/general/llm.md -> AI Code Quality & Velocity). -->
 | Boundary | Why brittle | Last incident / drift | Touch protocol |
 |----------|------------|----------------------|----------------|
-| `{path or interface}` | {auth shape change risk / cross-repo contract / schema lock-in / etc} | {date + ref} | {what to verify before editing - e.g. "run contract tests against platform-monitoring", "check the BI layer's partition before COALESCE", "validate Avro schema vs LogExport target"} |
+| `{path or interface}` | {auth shape change risk / cross-repo contract / schema lock-in / etc} | {date + ref} | {what to verify before editing} |
 
 ## Change Playbook
+<!-- Team judgment about how change happens here: what to inspect first, the
+     minimum verification a change type needs, which consumers to check. Not in
+     code; if CI could enforce it, it belongs in CI, not here. -->
 | Change type | Inspect first | Minimum verification | Cross-repo checks | Release concerns |
 |-------------|---------------|----------------------|-------------------|------------------|
 | {API route/auth} | `{controller/client/spec}` | {focused tests + contract check} | {consumer KB / generated clients} | {versioning, rollout, docs} |
 | {schema/data model} | `{migration/model/job}` | {migration + read/write tests} | {downstream jobs/dashboards} | {backfill, partition, retention} |
 | {pipeline/deploy} | `{yaml/terraform/helm}` | {pipeline dry-run/lint} | {template/base image consumers} | {rings, approvals, freeze} |
 
-## Deployment
-### Container & Orchestration
-{Dockerfile, Helm charts, K8s manifests, docker-compose}
-
-### Environments & Rollout
-{Dev/staging/prod, ring-based/blue-green/canary rollout, regions}
-
-### Cloud Resources
-{Terraform, ARM, Bicep - provisioned infra}
-
-### Local Dev Setup
-{How developers run the project locally}
-
-## CI/CD Pipelines
-- **{pipeline name}** (`{file path}`)
-  - Trigger: {push/PR/tag to which branches}
-  - Stages → Jobs: {stage A → [jobs], stage B → [jobs]}
-  - Deploy targets: {env names → regions; link to deployment matrix table below}
-  - Service connections: {ARM connections, GitHub PATs, ACR connections referenced}
-  - Required secrets / variable groups: {variable group names; flag rotation owners if known}
-  - External template refs: {`extends: template@resource` with pinned version + repo}
-  - Approval gates: {which environments require approver groups; list groups}
-  - Release strategy: {ring-based / blue-green / canary / direct + cadence}
-  - Median run time: {minutes; capture from last 10 builds when available}
-
-### Pipeline → Environment Matrix
-<!-- One row per (pipeline, environment) pair so cross-repo validation can answer "what pipeline ships RTM to NE prod?" -->
-| Pipeline | Environment | Region(s) | Cluster / RG / Function App | Approvers | Notes |
-|----------|-------------|-----------|----------------------------|-----------|-------|
-| {name} | {alpha/staging/prod} | {ne, eus, jp} | `{RG or cluster name}` | {group} | {gates, freeze windows} |
-
-## PR Gates
-<!-- Refreshed by /nase:onboard -> Single repo. Captures every check a PR must clear so commit/fsd/prep-merge sessions don't push work that CI rejects. -->
-
-### Branch-protection required checks
-<!-- Authoritative blocker list - derived from `required_status_checks.contexts[]` and `required_status_checks.checks[].context`. These exact context names block merge. -->
-| Protected branch | Required check (context name) | Source workflow / system |
-|------------------|------------------------------|--------------------------|
-| `{develop}` | `{exact context string}` | `{.github/workflows/foo.yml or external system}` |
-
-### Pull-request workflows
-<!-- Every `.github/workflows/*` with `on: pull_request`. "Required?" = `yes` if name matches a branch-protection context; `advisory` if `continue-on-error: true`; `visible` otherwise. -->
-| Gate | Workflow file | Trigger | What it checks | Fail mode | Fix recipe | Skip mechanism | Required? |
-|------|---------------|---------|----------------|-----------|------------|----------------|-----------|
-| {Commit Lint} | `.github/workflows/commitlint.yml` | PR → `{develop}` | {conventional-commit format; blocks `fixup!` commits} | {`Lint commits` step exits non-zero on non-conventional subject} | {use `<type>(<scope>): <subject>`; run `/nase:improve-commit-message`} | {none} | {visible} |
-| {PR Description Check} | `.github/workflows/pr-description-check.yml` | PR → `{develop}` | {`## What` ≥ 20 chars, `## Testing` ≥ 15 chars, no lazy-only content} | {`::error::"What" is too short`, etc.} | {fill PR template `## What` + `## Testing` sections} | {`skip-description-check` label; exempt `renovate[bot]` / `dependabot[bot]`} | {visible} |
-| {PR Size Check} | `.github/workflows/pr-size-check.yml` | PR → `{develop}` | {production lines changed; large >400, xl >800; xl requires `## How to Review`} | {`PR has N production lines but "How to Review" is empty`} | {fill `## How to Review` for large PRs; split into smaller PRs} | {`skip-size-check` label} | {visible} |
-
-### Third-party action pins
-<!-- Pinned refs for debugging version-drift incidents. -->
-- `{action@version}` — used by `{workflow file}` for `{purpose}`
-
-### Companion config files
-<!-- Sidecar config the gates read. Paths only - do not inline. -->
-- `{path/to/.commitlintrc.json}` — commitlint rules
-- `{.github/labels.json}` — super-labeler rules
-- `{.github/linters/}` — super-linter rule overrides
-
-## Azure Pipelines
-<!-- definitionId: ADO UI → Pipelines → select pipeline → URL parameter ?definitionId=NNNN -->
-<!-- Add ADO org/project metadata only after both values are verified. -->
-
-| Pipeline | File | Trigger | Stages |
-|----------|------|---------|--------|
-| {name} | `{yaml_relative_path}` | {trigger summary} | {stage names} |
-
-Add a `definitionId` column only for verified values.
-
-### Pipeline Parameters
-#### {name} (`{yaml_path}`)
-| Param | Type | Default | Options | Description |
-|-------|------|---------|---------|-------------|
-| {param.name} | {param.type} | {param.default or —} | {param.values or —} | {param.displayName} |
+## Required PR Checks
+<!-- The branch-protection required-check context names, read from the GitHub
+     API: they live in repo settings, not in any file. Advisory workflows, PR
+     lint rules, action pins, and sidecar configs are in .github/ and are not
+     copied here. -->
+- `{protected branch}`: `{exact context string}` ({source workflow or external system})
 
 ## Related Repos
-<!-- Outbound integration claims; cross-validated against target repo's `## API Surface → Inbound Endpoints` -->
-- **{repo name}** — {relationship + specific integration point + link to source file or pipeline}
+<!-- Contract surprises only: a claim that failed cross-repo validation, or a
+     contract that changed without either side knowing. Ordinary integration
+     points are derivable from code and are not knowledge. -->
+- **{repo name}** — {what surprised validation, with evidence}
+```
+
 ```
 
 Cross-validation and hygiene results are run receipts, not durable knowledge.

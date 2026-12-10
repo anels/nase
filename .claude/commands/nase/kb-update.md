@@ -13,7 +13,7 @@ The KB is the workspace's long-term memory - it outlives individual sessions.
 Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-map.md`, cross-reference edits, and split/move operations. Use `python3 .claude/scripts/workspace-write-guard.py stage` for every full-file durable write. Format entries per `.claude/docs/kb-template.md → Writing Conventions`.
 
 **Input:** $ARGUMENTS
-(If empty, reflect on recent work and identify what's worth capturing.)
+(If empty and the queue is empty, reflect on recent work for what is worth capturing.)
 
 ## Steps
 
@@ -21,9 +21,11 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
 
 0a. **Confidential marker guard:** Follow `.claude/docs/confidential-marker.md`. Check only user-provided arguments and the session content being persisted, not this command file or policy docs. If that content contains `[CONFIDENTIAL]`, refuse to persist it and ask the user for a sanitized restatement.
 
+0b. **Drain the intake queue first.** Read every `workspace/tmp/kb-intake-*.md`, Each candidate passes the Shared admission contract (`.claude/docs/kb-write-routing.md`) exactly like a hand-written proposal: recovery-cost gate, Verification triad (V2 and V3 are gates), source tier. Survivors join steps 1–9 alongside $ARGUMENTS (resolve each survivor's domain in step 1, group by target file); a candidate that cannot fill Non-obvious, Trigger, and Evidence, or that fails any gate, is dropped and named in the step 9 report with the gate it failed. Delete a queue file only after every candidate in it is decided and every admitted candidate is applied (step 9); if the run stops at the gate, leave the files — the next drain re-runs admission; duplicates surface in step 2a. Empty queue: proceed as before.
+
 1. Identify the domain from $ARGUMENTS or recent context:
 
-   Follow `.claude/docs/repo-resolution.md` Part 2 (KB File Loading): derive the domain key from the repo or topic name, resolve it with `kb-domain-resolve.sh`, and locate the target KB file. Read the map only when resolving manually: the index shard list, then the one owning shard under `workspace/kb/.domain-map.d/`.
+   Follow `.claude/docs/repo-resolution.md` Part 2 (KB File Loading): derive the domain key from the repo or topic name, resolve with `kb-domain-resolve.sh`, locate the target KB file. Read the map only when resolving manually: index shard list, then the owning shard under `workspace/kb/.domain-map.d/`.
 
    **Fallback (if Part 2 finds no match):** Infer the best category:
    - Deployment/ops runbooks → `workspace/kb/ops/{deployment-type}.md`
@@ -40,7 +42,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - **Hits only in the target file:** update the existing current-state section instead of appending a duplicate, and show that entry in the step 9 diff
    - **No hits:** proceed silently
 
-3. Determine what to add:
+3. Determine what to add (drain survivors from step 0b first, then $ARGUMENTS):
    - New patterns or gotchas discovered
    - Architectural decisions made
    - Constraints clarified
@@ -54,7 +56,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - Classify it yourself against the four labels above. KB content about a repo stays local.
    - Apply `.claude/docs/kb-template.md -> Verification triad`. V2 and V3 are admission gates. If either fails, keep the evidence in the originating log, recap, report, or effort instead of the active KB.
 
-4. Read only the sections you change: `kb-section.py get {target} "<heading>"`. Write the new section text under `workspace/tmp/`, then build the complete proposed file with `kb-section.py replace|append-under {target} "<heading>" --content-file {section} --out {proposed}`. These never touch `{target}`; step 9 still stages and diffs the full file. A file under 300 lines may be read whole.
+4. Read only the sections you change: `kb-section.py get {target} "<heading>"`. Write the new section text under `workspace/tmp/`, then build the proposed file with `kb-section.py replace|append-under {target} "<heading>" --content-file {section} --out {proposed}`. Neither touches `{target}`; step 9 still stages and diffs the full file. A file under 300 lines may be read whole.
 
    Apply the budget gate in `.claude/docs/kb-hygiene.md → Write budget and size review` before building.
 
@@ -94,7 +96,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    python3 .claude/scripts/kb-hygiene-scan.py --help | grep -A2 -- '--max-kb-lines'
    ```
 
-   Run the scanner over the complete proposed file and split only when it reports the
+   Run the scanner over the proposed file; split only when it reports the
    budget exceeded. File mode requires both flags; either one alone exits:
 
    ```bash
@@ -102,42 +104,41 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    ```
 
    - Identify top-level `##` sections and their line counts
-   - A split is worthwhile when: there are 2+ sections each >150 lines AND they represent distinct sub-domains that would logically be consulted independently (e.g., "alert patterns" vs "runbook procedures" vs "escalation contacts")
-   - **Default is no split.** Skip it when no clean semantic boundary exists, when only one section is oversized, or when the sub-domain call is close. A split is only worth it when both conditions are plainly true.
+   - A split is worthwhile when: 2+ sections each >150 lines represent distinct sub-domains consulted independently (e.g., "alert patterns" vs "runbook procedures")
+   - **Default is no split.** Skip it when no clean semantic boundary exists, only one section is oversized, or the call is close; a split is only worth it when both conditions plainly hold.
 
    **How to split:**
-   - Prefer a **subfolder** when the domain will likely grow (e.g., `ops/oncall/` containing `alerts.md`, `procedures.md`, `escalation.md`)
+   - Prefer a **subfolder** when the domain will likely grow (e.g., `ops/oncall/` with `alerts.md`, `procedures.md`, `escalation.md`)
    - Prefer a **flat sibling file** for a one-off split (e.g., `oncall.md` + `oncall-runbooks.md`)
    - Name files after the content, not the structure: `alerts.md` not `part1.md`
 
    **Split procedure:**
-   1. Create the new file(s) with a header referencing the parent domain
+   1. Create the new file(s) with a header referencing the parent
    2. Move the relevant sections; keep a short index with `See also:` links in each file
    3. If using a subfolder: rename the original to `{name}/index.md` or keep it as a routing stub
-   4. Update the owning shard under `workspace/kb/.domain-map.d/` with the new file paths - use the format `- {domain-key} -> {relative-path}` matching existing entries, under the same category section; touch the `.domain-map.md` index only when a shard is added
-   5. Update any existing `See also:` references in other KB files that pointed to the original
+   4. Update the owning shard under `workspace/kb/.domain-map.d/` with `- {domain-key} -> {relative-path}` entries matching the existing format, under the same category section; touch `.domain-map.md` only when a shard is added
+   5. Update existing `See also:` references in other KB files to the original
 
 7. **Internal links - wire up cross-references:**
 
-   After building the proposal (and after any proposed split), check whether the new content references concepts covered in *other* KB files:
-   - Reuse the Step 2a hit set; it already searched these terms across `workspace/kb/`. Only run a fresh `kb-search.sh` when the split in Step 6 introduced a term 2a did not cover.
-   - If a hit exists in another file and the connection is genuinely useful (not incidental), add a `> See also: [{description}]({relative-path})` line near the relevant section - both in the file you just wrote *and* in the other file
-   - Only add links that would actually help a reader navigate - don't link everything to everything
+   After building the proposal, check whether the new content references concepts covered in *other* KB files:
+   - Reuse the Step 2a hit set; it already searched these terms across `workspace/kb/`. Run a fresh `kb-search.sh` only when the Step 6 split introduced a term 2a did not cover.
+   - If a hit exists in another file and the connection is genuinely useful, add a `> See also: [{description}]({relative-path})` line near the relevant section, in both files
+   - Only add links that help a reader navigate - don't link everything to everything
 
    Common link-worthy connections:
    - An alert in `oncall.md` referencing a runbook procedure now in `oncall-runbooks.md`
-   - A project KB noting a Spark streaming pattern that's detailed in `general/spark-scala.md`
-   - A deployment note in one project KB referencing a shared ops pattern
+   - A project KB noting a Spark streaming pattern detailed in `general/spark-scala.md`
 
-8. **Domain-map sync** - prepare a separate guarded proposal for the owning shard under `workspace/kb/.domain-map.d/` (plus the `.domain-map.md` index only when the shard list changes), the file-level metadata authority:
+8. **Domain-map sync** - prepare a separate guarded proposal for the owning shard under `workspace/kb/.domain-map.d/` (plus `.domain-map.md` only when the shard list changes), the file-level metadata authority:
 
    - Update `last-updated` only when durable content in the target file changes.
    - Add or change the mapping only when a file is created, split, or moved.
    - Do not add frontmatter solely for KB metadata. Preserve existing frontmatter unless the target file already defines its own local metadata contract.
    - Do not write read/access timestamps into `.domain-map.md`; usage telemetry owns access history.
 
-9. Stage every complete changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path. Apply KB content files first and the map shard last, so metadata never claims a content change that did not land. Then confirm what was added, where, whether the file was split, and what links were added.
+9. Stage each changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path, KB content files first and the map shard last, so metadata never claims a change that did not land. Then confirm what was added, where, whether the file was split, what links were added, and which intake candidates were dropped.
 
 ## Error Handling
 
-If the target KB file doesn't exist, create it with a basic header and the new content. If `.domain-map.md` has no matching domain, ask the user which KB file to use.
+If the target KB file doesn't exist, create it with a basic header and the new content. No matching domain in `.domain-map.md`: ask the user which KB file.

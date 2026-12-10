@@ -78,9 +78,21 @@ guarded write:
 3. Classify the delta as current state, a durable dated event, no-op/status, or
    unknown/follow-up. Reconcile current state in place. Do not persist no-op or
    unknown content.
-4. Apply `.claude/docs/kb-template.md -> Verification triad`. V2 and V3 are
-   admission gates, including for `--auto` flows and imported content.
-5. Build every complete proposed file, evaluate size and links, then stage and
+4. Apply the recovery-cost gate. The insight is **useful** (it will be needed
+   again), **costly to re-derive** (losing it costs real rediscovery work), and
+   **not in the codebase** (reading code or running a generator cannot produce
+   it). A write that fails any one is skipped - silence is acceptable, and the
+   skipped insight is named in the command output so the caller can override
+   deliberately. Failure records clear this gate as easily as success patterns:
+   "tried X, failed because Y" is exactly what code cannot re-derive, and it
+   enters the same file under the same bar.
+5. Apply `.claude/docs/kb-template.md -> Verification triad`. V2 and V3 are
+   admission gates, including for `--auto` flows and imported content. On top of
+   the triad sits a source tier: code, PRs, or verified repo state may ground
+   `high`; a Confluence page (a written decision) grounds `medium` on its own; a
+   Slack thread (a discussion) caps at `medium` and must carry provenance
+   (channel, date, link). See `kb-template.md -> Entry schema`.
+6. Build every complete proposed file, evaluate size and links, then stage and
    apply each through `workspace-write-guard.py` with its final drift check.
    Apply KB content before its domain-map metadata update. A domain-map scope note is
    rewritten in place under `.claude/docs/repo-resolution.md -> Scope notes`, never appended to.
