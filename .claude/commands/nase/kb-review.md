@@ -47,7 +47,7 @@ there even under `--report-only`.
 
 Then run the value audit (`.claude/docs/kb-value-audit.md`): consumption, distillation, cross-source contradiction, provenance, ownership staleness, question recall. Discovery is mode-independent; writes are gated.
 
-Two of its checks are non-negotiable (spelled out under `Non-negotiable checks` in that doc, so a pointer cannot lose them): documented commands are verified by running them from their exact documented working directory, and backup archive names are collision-safe.
+Two of its checks are non-negotiable (spelled out in that doc, so a pointer cannot lose them): documented commands are verified in a fixture or dry-run from their exact documented working directory, and backup archive names must be collision-safe.
 
 ## Repair classes
 
