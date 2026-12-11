@@ -126,7 +126,7 @@ assert_cmd "top-level tmp file: backup succeeds" test "$rc" -eq 0
 archive=$(find "$target" -maxdepth 1 -name 'nase-backup-*.zip' -print -quit 2>/dev/null)
 if [ -n "$archive" ]; then
   listing=$(python3 -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' "$archive" 2>/dev/null)
-  if printf '%s\n' "$listing" | grep -qx 'tmp'; then
+  if grep -qx 'tmp' <<<"$listing"; then
     fail "top-level tmp file: archive contains tmp"
   else
     pass "top-level tmp file: archive omits tmp"

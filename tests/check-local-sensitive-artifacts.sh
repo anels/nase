@@ -532,6 +532,8 @@ pattern='([Aa]uthorization[":[:space:]]*[[:space:]]*[Bb]earer[[:space:]]+[A-Za-z
 rg_err=$(mktemp "${TMPDIR:-/tmp}/sensitive-scan-rg.XXXXXX")
 trap 'rm -f "$rg_err"' EXIT
 rg_rc=0
+# A scratch checkout under workspace/tmp can drop a whole virtualenv into scope, and
+# vendored examples carry placeholder keys no author wrote here (botocore's IAM stub key).
 hits=$(rg -nIl --hidden --no-ignore \
   -g '*.log' \
   -g '*.json' \
@@ -539,6 +541,9 @@ hits=$(rg -nIl --hidden --no-ignore \
   -g '*.txt' \
   -g '*.yml' \
   -g '*.yaml' \
+  -g '!**/.venv/**' \
+  -g '!**/site-packages/**' \
+  -g '!**/node_modules/**' \
   -e "$pattern" \
   "${existing_targets[@]}" 2>"$rg_err") || rg_rc=$?
 

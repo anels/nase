@@ -218,6 +218,24 @@ run_scan "$nested_tmp_root" "$TMPROOT/nested-tmp" "$TMPROOT/nested-tmp.rc" --wor
 assert_cmd "a nested directory named tmp is still scanned" \
   test "$(cat "$TMPROOT/nested-tmp.rc")" = "1"
 
+# --- vendored trees: botocore's bundled placeholder IAM key must not fail the scan -------
+vendor_root="$TMPROOT/vendor-root"
+vendor_file="$vendor_root/workspace/tmp/proj/.venv/lib/python3.12/site-packages/botocore/examples-1.json"
+mkdir -p "$(dirname "$vendor_file")"
+pem_begin='-----BEGIN'
+placeholder_key=$(printf '  "PrivateKey": "%s DSA PRIVATE KEY-----placeholder-----END DSA PRIVATE KEY-----"' "$pem_begin")
+printf '%s\n' "$placeholder_key" > "$vendor_file"
+run_scan "$vendor_root" "$TMPROOT/vendor" "$TMPROOT/vendor.rc"
+assert_cmd "a placeholder key inside a virtualenv does not fail the scan" \
+  test "$(cat "$TMPROOT/vendor.rc")" = "0"
+
+printf '%s\n' "$placeholder_key" > "$vendor_root/workspace/tmp/scratch.json"
+run_scan "$vendor_root" "$TMPROOT/vendor-2" "$TMPROOT/vendor-2.rc"
+assert_cmd "the same placeholder key outside the vendored tree still fails" \
+  test "$(cat "$TMPROOT/vendor-2.rc")" = "1"
+assert_cmd "the author-written file is reported, not the vendored one" \
+  grep -q 'workspace/tmp/scratch.json' "$TMPROOT/vendor-2.err"
+
 # --- reviewed allowlist: acknowledges one line, never a file or a pattern ----------------
 allow_root="$TMPROOT/allowlist-root"
 mkdir -p "$allow_root/workspace/kb"
