@@ -164,6 +164,10 @@ Read `workspace/skills/{name}.md` and follow every step exactly as written.
 $ARGUMENTS
 ```
 
+### 6c. Mirror to the private skills repo
+
+Run `bash .claude/scripts/sync_skills_repo.sh` whenever it is configured (a non-empty `workspace/.skills-repo-remote`): it fast-forwards the mirror clone, copies `workspace/skills/*.md`, and pushes one commit, so skills extracted today are version-controlled the same day. The script is a no-op with setup guidance when the mirror is not configured. A failed push is a warning line in the Step 7 report, never a workflow failure, and never a reason to skip the wrapper or lesson steps.
+
 ### 7. Report and log
 
 List skills created (with file paths), skills updated (with what changed), and skills skipped (with reason).
