@@ -532,6 +532,10 @@ pattern='([Aa]uthorization[":[:space:]]*[[:space:]]*[Bb]earer[[:space:]]+[A-Za-z
 rg_err=$(mktemp "${TMPDIR:-/tmp}/sensitive-scan-rg.XXXXXX")
 trap 'rm -f "$rg_err"' EXIT
 rg_rc=0
+# Vendored dependency trees are third-party distributions, not local debug artifacts.
+# Their bundled examples carry placeholder keys (botocore's IAM example includes a stub
+# private key) that no author wrote here, and a scratch checkout under workspace/tmp can
+# drop a whole virtualenv into scope.
 hits=$(rg -nIl --hidden --no-ignore \
   -g '*.log' \
   -g '*.json' \
@@ -539,6 +543,9 @@ hits=$(rg -nIl --hidden --no-ignore \
   -g '*.txt' \
   -g '*.yml' \
   -g '*.yaml' \
+  -g '!**/.venv/**' \
+  -g '!**/site-packages/**' \
+  -g '!**/node_modules/**' \
   -e "$pattern" \
   "${existing_targets[@]}" 2>"$rg_err") || rg_rc=$?
 
