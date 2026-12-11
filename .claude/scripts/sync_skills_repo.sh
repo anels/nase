@@ -18,7 +18,7 @@ remote="$(head -n 1 "$remote_file" | tr -d '[:space:]')"
 mirror="workspace/tmp/skills-mirror"
 mkdir -p "$mirror"
 if [[ -d $mirror/.git ]]; then
-  git -C "$mirror" fetch origin main
+  git -C "$mirror" fetch --quiet origin main
   git -C "$mirror" reset --hard origin/main
 elif ! git clone --quiet "$remote" "$mirror"; then
   rm -rf "$mirror"
@@ -34,7 +34,7 @@ for f in "$mirror"/skills/*.md; do
   [[ -e $f ]] || continue
   base="$(basename "$f")"
   if [[ ! -f "workspace/skills/$base" ]]; then
-    git -C "$mirror" rm --quiet "$f"
+    git -C "$mirror" rm --quiet "skills/$base"
   fi
 done
 
