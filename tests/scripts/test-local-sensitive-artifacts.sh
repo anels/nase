@@ -218,10 +218,7 @@ run_scan "$nested_tmp_root" "$TMPROOT/nested-tmp" "$TMPROOT/nested-tmp.rc" --wor
 assert_cmd "a nested directory named tmp is still scanned" \
   test "$(cat "$TMPROOT/nested-tmp.rc")" = "1"
 
-# --- vendored dependency trees are third-party distributions, not local artifacts -------
-# botocore ships an IAM example with a literal placeholder private key. A scratch
-# checkout in workspace/tmp can carry a whole virtualenv, so the default scan must skip
-# vendored trees while still scanning an author-written file beside them.
+# --- vendored trees: botocore's bundled placeholder IAM key must not fail the scan -------
 vendor_root="$TMPROOT/vendor-root"
 vendor_file="$vendor_root/workspace/tmp/proj/.venv/lib/python3.12/site-packages/botocore/examples-1.json"
 mkdir -p "$(dirname "$vendor_file")"

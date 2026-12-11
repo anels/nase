@@ -532,10 +532,8 @@ pattern='([Aa]uthorization[":[:space:]]*[[:space:]]*[Bb]earer[[:space:]]+[A-Za-z
 rg_err=$(mktemp "${TMPDIR:-/tmp}/sensitive-scan-rg.XXXXXX")
 trap 'rm -f "$rg_err"' EXIT
 rg_rc=0
-# Vendored dependency trees are third-party distributions, not local debug artifacts.
-# Their bundled examples carry placeholder keys (botocore's IAM example includes a stub
-# private key) that no author wrote here, and a scratch checkout under workspace/tmp can
-# drop a whole virtualenv into scope.
+# A scratch checkout under workspace/tmp can drop a whole virtualenv into scope, and
+# vendored examples carry placeholder keys no author wrote here (botocore's IAM stub key).
 hits=$(rg -nIl --hidden --no-ignore \
   -g '*.log' \
   -g '*.json' \
