@@ -27,6 +27,9 @@ assert spec is not None and spec.loader is not None
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
+sys.path.insert(0, str(ROOT / ".claude/scripts"))
+import nase_secrets
+
 
 class SecretScanTest(unittest.TestCase):
     def test_identifier_echo_is_not_a_credential(self):
@@ -353,8 +356,8 @@ class SecretScanTest(unittest.TestCase):
         # sentinels, which are themselves angle-wrapped.
         for reason in (b"<overlong-quoted-value>", b"<unterminated-quoted-value>"):
             with self.subTest(reason=reason):
-                self.assertFalse(module.reference_like(reason))
-                self.assertFalse(module.is_placeholder_match(b"pass" + b"word=" + reason))
+                self.assertFalse(nase_secrets.reference_like(reason))
+                self.assertFalse(nase_secrets.is_placeholder_match(b"pass" + b"word=" + reason))
 
     def test_bracket_redaction_marker_is_a_placeholder(self):
         # A redaction marker is what remains AFTER the secret is removed, so documentation
@@ -409,7 +412,7 @@ class SecretScanTest(unittest.TestCase):
         # fail closed through it.
         for reason in (b"<overlong-quoted-value>", b"<unterminated-quoted-value>"):
             with self.subTest(reason=reason):
-                self.assertFalse(module.is_placeholder_match(b"pass" + b"word=" + reason))
+                self.assertFalse(nase_secrets.is_placeholder_match(b"pass" + b"word=" + reason))
 
     def test_url_credential_position_reference_is_not_a_credential(self):
         # `git clone https://x-access-token:${PAT}@github.com/owner/repo.git` — the value the

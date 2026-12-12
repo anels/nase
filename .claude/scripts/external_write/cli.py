@@ -77,6 +77,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="read one PreToolUse hook JSON payload from stdin and judge its command",
     )
+    guard.add_argument(
+        "--gh-api-declaration",
+        action="store_true",
+        help="with --hook-payload, only check that `gh api` write flags declare a method",
+    )
     guard.set_defaults(func=cmd_guard)
 
     audit = subparsers.add_parser(

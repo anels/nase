@@ -18,5 +18,7 @@ def scrub:
   | gsub("\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]*"; "[REDACTED_JWT]")
   | gsub("\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"; "[REDACTED_AWS_KEY_ID]")
   | gsub("(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}"; "[REDACTED_API_KEY]")
+  | gsub("(?<![A-Za-z0-9])[sr]k_(?:live|test)_[A-Za-z0-9]{16,}"; "[REDACTED_API_KEY]")
+  | gsub("\\bAIza[0-9A-Za-z_-]{35}"; "[REDACTED_API_KEY]")
   | gsub("(?<![A-Za-z0-9])(?:glpat|npm)[-_][A-Za-z0-9_-]{20,}"; "[REDACTED_API_KEY]")
   | gsub("https?://[^[:space:]@/]+:[^[:space:]@/]+@"; "https://[REDACTED]@");

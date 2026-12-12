@@ -538,6 +538,35 @@ redact_neg 'keyword=foo monkey=bar'
 redact_neg 'https://example.com:8080/path'
 redact_neg 'bearer tokens are fine'
 
+# redact.jq is the shell-side adapter for the catalogue in nase_secrets.py. Every
+# provider shape that module redacts must also vanish through jq, or the two drift.
+PROVIDER_SAMPLES=(
+  "AK""IA0123456789ABCDEF"
+  "AS""IA0123456789ABCDEF"
+  "AI""za0123456789abcdefghijklmnopqrstuvwxy"
+  "gh""p_0123456789abcdefghijkl"
+  "gh""o_0123456789abcdefghijkl"
+  "github""_pat_0123456789abcdefghijkl"
+  "glp""at-0123456789abcdefghijkl"
+  "xo""xb-0123456789abc"
+  "s""k-0123456789abcdefghijklmn"
+  "s""k_live_0123456789abcdef"
+  "r""k_test_0123456789abcdef"
+)
+for sample in "${PROVIDER_SAMPLES[@]}"; do
+  redact_pos "x $sample y" "$sample"
+  py_out=$(NASE_SAMPLE="$sample" python3 -I -c '
+import os, sys
+sys.path.insert(0, sys.argv[1])
+import nase_secrets
+print(nase_secrets.redact_secrets("x " + os.environ["NASE_SAMPLE"] + " y"))
+' "$ROOT/.claude/scripts")
+  case "$py_out" in
+    *"$sample"*) fail "nase_secrets.redact_secrets leaks '$sample'" ;;
+    *) pass "nase_secrets.redact_secrets removes $sample" ;;
+  esac
+done
+
 # The two failure trackers are the consumers; a JSON-shaped secret has to reach neither log.
 ws="$TMPROOT/ws-redact"
 mkdir -p "$ws"

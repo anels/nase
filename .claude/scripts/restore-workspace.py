@@ -23,7 +23,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from nase_fs import fsync_dir, sha256_bytes, sha256_file, zip_member_name
+from nase_fs import atomic_write, fsync_dir, sha256_bytes, sha256_file, zip_member_name
 from nase_json import canonical_bytes
 from nase_script import utf8_stdio
 from workspace_lock import LockError, held
@@ -51,19 +51,8 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not parent_existed:
         fsync_dir(path.parent.parent)
-    fd, raw_temp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temp = Path(raw_temp)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2, sort_keys=True)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temp, path)
-        fsync_dir(path.parent)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            temp.unlink()
+    text = json.dumps(payload, indent=2, sort_keys=True) + "\n"
+    atomic_write(path, text.encode("utf-8"))
 
 
 def load_json(path: Path) -> dict[str, Any]:

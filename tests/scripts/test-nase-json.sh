@@ -163,12 +163,12 @@ assert module.__name__ == "vb"
 '
 
 run_case "stream_secret_kind names a secret and passes clean bytes" "$PRELUDE"'
-scanner = nase_script.load_script("vb", SCRIPTS / "verify-bundle.py")
-assert nase_script.stream_secret_kind(scanner, b"hello world") is None
-assert nase_script.stream_secret_kind(scanner, b"") is None
-assert nase_script.stream_secret_kind(scanner, b"password=hunter2hunter2xx") == "credential-assignment"
+import nase_secrets
+assert nase_secrets.stream_secret_kind(b"hello world") is None
+assert nase_secrets.stream_secret_kind(b"") is None
+assert nase_secrets.stream_secret_kind(b"password=hunter2hunter2xx") == "credential-assignment"
 pem_header = b"-----BEGIN RSA " + b"PRIVATE KEY-----\nabc\n"
-assert nase_script.stream_secret_kind(scanner, pem_header) == "private-key"
+assert nase_secrets.stream_secret_kind(pem_header) == "private-key"
 '
 
 run_case "consumers share one scan result for the same bytes" "$PRELUDE"'

@@ -4,15 +4,12 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-import os
 import sys
-import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from nase_fs import fsync_dir
+from nase_fs import atomic_write
 from nase_script import utf8_stdio
 from workspace_lock import LockError, held
 
@@ -25,20 +22,7 @@ def write_token(root: Path, content: bytes, timeout_ms: int) -> None:
 
     with held(root, timeout_ms):
         workspace.mkdir(mode=0o700, exist_ok=True)
-        descriptor, temporary = tempfile.mkstemp(
-            prefix=".jira-write-token.", dir=workspace
-        )
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, workspace / ".jira-write-token")
-            fsync_dir(workspace)
-        except Exception:
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(temporary)
-            raise
+        atomic_write(workspace / ".jira-write-token", content, mode=0o600)
 
 
 def main() -> int:

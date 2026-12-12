@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nase_git
 from nase_gh import run as nase_gh_run
 from nase_script import utf8_stdio
+from nase_secrets import redact_secrets
 
 # One `gh` call. Thread pagination issues many of them, so this bounds a single
 # hung call, not the whole command.
@@ -33,10 +34,6 @@ GH_TIMEOUT_EXIT = 124
 READ_FAILED_EXIT = 3
 # One error line, not a transcript: gh stderr can echo a request body or a header.
 STDERR_MAX_CHARS = 600
-_SECRET_RE = re.compile(
-    r"(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
-    r"|(?i:bearer|token)\s+[A-Za-z0-9._~+/=-]{16,})"
-)
 # Concurrent `gh` reads. Bounded so a PR with many review threads cannot open one
 # process per thread, and low enough to stay clear of GitHub's secondary rate limits.
 GH_MAX_PARALLEL = 8
@@ -329,7 +326,7 @@ def command_plan(pr: dict[str, Any], variant: str) -> dict[str, Any]:
 
 
 def redact_stderr(text: str) -> str:
-    collapsed = " ".join(_SECRET_RE.sub("<redacted>", text).split())
+    collapsed = " ".join(redact_secrets(text).split())
     if len(collapsed) > STDERR_MAX_CHARS:
         return collapsed[:STDERR_MAX_CHARS] + "..."
     return collapsed

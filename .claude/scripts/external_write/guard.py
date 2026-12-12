@@ -22,6 +22,7 @@ from .classification import (
     TERRAFORM_WORKSPACE_SWITCH,
     UNRECOGNIZED_SHELL_COMMAND,
     classify,
+    gh_api_declaration_problem,
     graphql_file_words,
     program_name,
 )
@@ -441,6 +442,17 @@ def guard_scan(command: str, cwd: str | None, inexact: bool) -> int:
     return 0
 
 
+def gh_api_declaration_scan(command: str) -> int:
+    """Judge every `gh api` the command would run: 0 to allow it, 10 to block it."""
+    result = shell_scan.scan(command)
+    for argv in list(command_argvs(result)) + list(carrier_argvs(result, command)):
+        problem = gh_api_declaration_problem(argv)
+        if problem:
+            print(f"BLOCKED by gh-api-read-guard: {problem}", file=sys.stderr)
+            return 10
+    return 0
+
+
 def mentions_guarded_in_any_shell(text: str) -> bool:
     """Like `mentions_guarded_executable`, through quotes, NULs, and Windows paths.
 
@@ -597,6 +609,8 @@ def cmd_guard(args: argparse.Namespace) -> int:
         call = read_hook_payload(sys.stdin.buffer.read(), os.name == "nt")
         if call is None:
             return 0
+        if getattr(args, "gh_api_declaration", False):
+            return gh_api_declaration_scan(call.scanned)
         verdict = guard_scan(call.scanned, call.cwd, call.inexact)
         if verdict:
             return verdict

@@ -23,7 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import nase_git
 from nase_fs import atomic_write, sha256_bytes, sha256_file
 from nase_json import canonical_bytes
-from nase_script import load_script, stream_secret_kind, utf8_stdio
+from nase_script import load_script, utf8_stdio
+from nase_secrets import stream_secret_kind
 from nase_time import utc_now_iso
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -86,11 +87,6 @@ EVAL = load_script(
     REPO_ROOT / ".claude" / "scripts" / "pr-review-eval.py",
     RunError,
 )
-SECRET = load_script(
-    "nase_verify_bundle",
-    REPO_ROOT / ".claude" / "scripts" / "verify-bundle.py",
-    RunError,
-)
 
 
 def relative_repo_path(path: Path) -> str:
@@ -112,7 +108,7 @@ def safe_directory(value: str | None, default: Path, label: str) -> Path:
 
 
 def scan_bytes(data: bytes) -> str | None:
-    return stream_secret_kind(SECRET, data)
+    return stream_secret_kind(data)
 
 
 def command_inventory() -> list[dict[str, str]]:
