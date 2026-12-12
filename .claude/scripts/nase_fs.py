@@ -112,7 +112,9 @@ def _replacement_mode(target: pathlib.Path) -> int:
         return 0o666 & ~current
 
 
-def atomic_write(path: pathlib.Path | str, data: bytes) -> None:
+def atomic_write(
+    path: pathlib.Path | str, data: bytes, mode: int | None = None
+) -> None:
     """Replace `path` with `data` so a reader sees either the old bytes or all the new ones.
 
     The temporary file is created in the destination directory so `os.replace` is a
@@ -120,10 +122,12 @@ def atomic_write(path: pathlib.Path | str, data: bytes) -> None:
     parent directory are fsynced: without the second one the rename can be lost even
     though the bytes were written. The destination's existing mode is preserved, because
     a rename carries the temporary file's permissions and would otherwise narrow it.
+    Pass `mode` to force the result's permissions, as a token file that must stay 0600.
     """
     target = pathlib.Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    mode = _replacement_mode(target)
+    if mode is None:
+        mode = _replacement_mode(target)
     descriptor, raw_temporary = tempfile.mkstemp(
         prefix=f".{target.name}.", dir=target.parent
     )

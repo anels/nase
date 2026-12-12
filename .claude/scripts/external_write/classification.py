@@ -768,6 +768,39 @@ def classify_gh_api(argv: list[str]) -> Classification:
     return _unrecognized("gh api request that is not a known read")
 
 
+GH_API_FIELD_FLAGS = ("-f", "-F", "--raw-field", "--field")
+_GH_API_LOOSE_FIELD_FLAG = re.compile(r"-[a-z]*[fF].*")
+
+
+def gh_api_declaration_problem(argv: list[str]) -> str | None:
+    """Say why a `gh api` call hides its method, or None when it declares it.
+
+    `gh api` turns `-f`, `-F`, `--field`, `--raw-field` and `--input` into a POST. A call
+    that carries one must name its method, and a GET that carries one contradicts itself.
+    A short-flag cluster this module cannot read is searched loosely instead of trusted,
+    so a flag hidden in `-sfbody=x` still counts as a write flag.
+    """
+    if not argv or program_name(argv[0]) != "gh" or argv[1:2] != ["api"]:
+        return None
+    api_args, understood = expand_gh_api_args(argv[2:])
+    if not understood:
+        api_args = argv[2:]
+    has_write_flag = bool(
+        option_values(api_args, *GH_API_FIELD_FLAGS, "--input")
+    ) or (not understood and any(_GH_API_LOOSE_FIELD_FLAG.fullmatch(arg) for arg in api_args))
+    if not has_write_flag:
+        return None
+    methods = option_values(api_args, "--method", "-X")
+    if not methods:
+        return (
+            "`gh api` with a write flag must declare --method; reads use -X GET, "
+            "and writes go through the external-write manifest."
+        )
+    if methods[0].upper() == "GET":
+        return "a GET that carries a write flag contradicts itself."
+    return None
+
+
 def classify_gh(argv: list[str], words: list[str]) -> Classification:
     """Classify `gh`; anything the tables do not name is unrecognized.
 

@@ -28,7 +28,8 @@ from nase_gh import (
     failure_category,
 )
 from nase_gh import run as nase_gh_run
-from nase_script import load_script, stream_secret_kind, utf8_stdio
+from nase_script import utf8_stdio
+from nase_secrets import stream_secret_kind
 
 EXIT_OK = 0
 EXIT_BROKEN = 1
@@ -36,7 +37,6 @@ EXIT_UNKNOWN = 2
 EXIT_DID_NOT_RUN = 3
 EXIT_OUTPUT_WITHHELD = 4
 
-SCRIPT_ROOT = Path(__file__).resolve().parents[2]
 ALIAS_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 GITHUB_PR_RE = re.compile(
     r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/pull/([1-9][0-9]*)"
@@ -93,15 +93,8 @@ class ValidationError(ValueError):
     """Invalid invocation or unsafe filesystem input."""
 
 
-SECRET = load_script(
-    "nase_citation_secret_scan",
-    SCRIPT_ROOT / ".claude" / "scripts" / "verify-bundle.py",
-    ValidationError,
-)
-
-
 def secret_kind(data: bytes) -> str | None:
-    return stream_secret_kind(SECRET, data)
+    return stream_secret_kind(data)
 
 
 def safe_text(value: Any, limit: int = 500) -> str | None:

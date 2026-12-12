@@ -34,4 +34,9 @@ expect "default GET without write flags passes" 0 'gh api repos/a/b --jq ".priva
 expect "declared POST with a write flag passes" 0 'gh api repos/a/b -X POST -f body=x'
 expect "GET carrying a write flag is denied" 2 'gh api repos/a/b -X GET -f body=x'
 expect "non-gh command passes" 0 'ls -la'
+expect "gh api inside bash -c is denied" 2 'bash -c "gh api repos/a/b -f body=x"'
+expect "env prefix does not hide the write flag" 2 'FOO=1 gh api repos/a/b -f body=x'
+expect "quoted text that mentions gh api is not a call" 0 'echo "gh api repos/a/b -f body=x"'
+expect "a quoted method flag still declares the method" 0 'gh api repos/a/b "-X" POST -f body=x'
+expect "a quoted GET carrying a write flag is denied" 2 'gh api repos/a/b "-X" GET -f body=x'
 exit "$fail"

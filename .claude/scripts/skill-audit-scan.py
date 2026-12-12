@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_script import utf8_stdio
+from nase_secrets import PROVIDER_CREDENTIAL_SOURCE
 from nase_skill_meta import PRIVILEGED_KEYS
 
 
@@ -249,7 +250,7 @@ RULES = (
         "Credential Exposure",
         "FAIL",
         "API token",
-        r"\b(?:sk-(?:proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,})\b|\bBearer\s+[A-Za-z0-9._~+/=-]{8,}",
+        rf"\b(?:{PROVIDER_CREDENTIAL_SOURCE})\b|\bBearer\s+[A-Za-z0-9._~+/=-]{{8,}}",
         "contains a hardcoded credential-like token",
     ),
     rule(

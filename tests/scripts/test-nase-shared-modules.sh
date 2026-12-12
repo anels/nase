@@ -420,6 +420,27 @@ else
 fi
 
 if plat_modes_stored; then
+run_case "atomic_write with an explicit mode overrides the old mode and the umask" "$PRELUDE"'
+import os, stat, tempfile, pathlib
+previous = os.umask(0o022)
+try:
+    with tempfile.TemporaryDirectory() as tmp:
+        fresh = pathlib.Path(tmp) / "token.json"
+        nase_fs.atomic_write(fresh, b"a", mode=0o600)
+        assert stat.S_IMODE(fresh.stat().st_mode) == 0o600
+        os.chmod(fresh, 0o644)
+        nase_fs.atomic_write(fresh, b"b", mode=0o600)
+        assert fresh.read_bytes() == b"b"
+        assert stat.S_IMODE(fresh.stat().st_mode) == 0o600
+finally:
+    os.umask(previous)
+'
+else
+  plat_count_skip
+  printf 'SKIP  atomic_write with an explicit mode overrides the old mode and the umask\n'
+fi
+
+if plat_modes_stored; then
 run_case "atomic_write on a new file follows the umask, not mkstemp 0600" "$PRELUDE"'
 import os, stat, tempfile, pathlib
 # With no existing file there is no mode to carry over, but a brand new durable
