@@ -26,12 +26,12 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    Follow `.claude/docs/repo-resolution.md` Part 2 (KB File Loading): derive the domain key from the repo or topic name, resolve with `kb-domain-resolve.sh`, locate the target KB file. Read the map only when resolving manually: index shard list, then the owning shard under `workspace/kb/.domain-map.d/`.
 
    **Fallback (if Part 2 finds no match):** Infer the best category:
-   - Deployment/ops runbooks → `workspace/kb/ops/{deployment-type}.md`
+   - Deployment/ops runbooks → `workspace/kb/ops/{topic}.md` (e.g. `oncall`)
    - General stack patterns → `workspace/kb/general/{domain}.md`
    - Project-specific → `workspace/kb/projects/{repo}.md`
    - Cross-project (spans multiple repos) → `workspace/kb/cross-project/{topic}.md`
 
-   Pick it yourself from the four rules above. Create the file with a minimal header, add to `.domain-map.md`, then proceed.
+   Pick it yourself from the four rules above. Create the file with a minimal header, register it in the owning shard (step 8), then proceed.
 
 2. Read the target KB file's outline (`python3 .claude/scripts/kb-section.py outline {target} --depth 2`) to understand current state; step 4 pulls only the sections you change.
 
