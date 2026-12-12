@@ -11,17 +11,24 @@ The map on disk is an index plus shards: `.domain-map.md` carries the format rul
 and a `Shard: <path>` line per shard, and the rows live in `.domain-map.d/*.md`
 next to it, one shard per top-level section. Readers that need the whole map read
 it through `read_domain_map_text`, never by opening the index alone. Readers that
-need one entry resolve through `kb-domain-resolve.sh` and never load the map whole.
+need one entry resolve through `kb-domain-resolve.sh`, which delegates matching to
+`resolve_entry` here so the row shape has one owner.
 """
 
 from __future__ import annotations
 
+import argparse
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
 
 # A comment on its own lines takes its newline with it; an inline one leaves the row break alone.
 COMMENT_RE = re.compile(r"^[ \t]*<!--.*?-->[ \t]*\n?|[ \t]*<!--.*?-->", re.S | re.M)
-# Same row shape `kb-domain-resolve.sh` accepts: optional indent, `- key → target`.
+# Row shape `kb-domain-resolve.sh` resolves through: optional indent, `- key → target`.
 ROW_RE = re.compile(r"^\s*-\s+(.+?)\s*→\s+([^ \t\[]+)")
 SHARD_DIR_NAME = ".domain-map.d"
 SHARD_LINE_RE = re.compile(r"^\s*Shard:\s+(\S+)")
@@ -64,3 +71,47 @@ def read_domain_map_text(map_path: Path) -> str:
         shard.read_text(encoding="utf-8", errors="replace") for shard in shard_paths(map_path)
     )
     return "\n".join(part.rstrip("\n") for part in parts) + "\n"
+
+
+def normalize_key(key: str) -> str:
+    """Row key spelling for a repo name or domain key: lowercased, `_` and spaces to `-`."""
+    return key.lower().replace("_", "-").replace(" ", "-")
+
+
+def resolve_entry(map_path: Path, key: str) -> str | None:
+    """First row target mapped to `key`, or None.
+
+    The key is compared as a literal string, so `.` or `|` in it cannot match
+    another row, and rows inside comment blocks are ignored.
+    """
+    wanted = normalize_key(key)
+    for line in strip_comments(read_domain_map_text(map_path)).splitlines():
+        match = ROW_RE.match(line)
+        if match and match.group(1) == wanted:
+            return match.group(2)
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Read workspace/kb/.domain-map.md (index plus shards).")
+    commands = parser.add_subparsers(dest="command", required=True)
+    resolve = commands.add_parser("resolve", help="Print the KB path for a repo name or domain key.")
+    resolve.add_argument("key")
+    resolve.add_argument("--map", default="workspace/kb/.domain-map.md", help="Path to the map index.")
+    args = parser.parse_args(argv)
+
+    map_path = Path(args.map)
+    if not map_path.is_file():
+        print(f"ERROR: {map_path} not found", file=sys.stderr)
+        return 1
+    target = resolve_entry(map_path, args.key)
+    if target is None:
+        print(f"ERROR: No KB entry for domain '{normalize_key(args.key)}' in {map_path}", file=sys.stderr)
+        return 1
+    print(target)
+    return 0
+
+
+if __name__ == "__main__":
+    utf8_stdio()
+    raise SystemExit(main())

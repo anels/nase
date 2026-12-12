@@ -167,6 +167,8 @@ tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/kb-retired-XXXXXX")
 trap 'rm -rf "$tmpdir"' EXIT
 mkdir -p "$tmpdir/workspace/kb/projects" "$tmpdir/.claude/scripts"
 cp "$RESOLVE_SCRIPT" "$tmpdir/.claude/scripts/"
+# The resolver delegates row matching to its sibling module, which imports nase_script.
+cp .claude/scripts/nase_domain_map.py .claude/scripts/nase_script.py "$tmpdir/.claude/scripts/"
 cat > "$tmpdir/workspace/kb/.domain-map.md" <<'MAP'
 # Domain Map
 
