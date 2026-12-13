@@ -24,22 +24,26 @@ done  sets the due date to the run day plus the cadence and rewrites `(last run 
       since most skills also run ad hoc. Exit 3 when the line has no `(every Nd)`: guessing a
       cadence would hide the drift this script exists to prevent.
 
-The file is replaced atomically. A bad --date exits 2.
+The file is updated under a lock and replaced atomically. A bad --date exits 2.
+A lock failure exits 5.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
+from contextlib import ExitStack
 from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from nase_fs import atomic_write
+from nase_fs import atomic_write, lock_exclusive
 from nase_script import utf8_stdio
 from nase_time import local_today
+from workspace_lock import WEAK_ENV, LockError, held
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
 TODO_PATH = Path("workspace") / "tasks" / "todo.md"
@@ -128,17 +132,36 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "done" and not args.skill:
         parser.error("done needs a skill name")
 
-    path = Path(args.root) / TODO_PATH
+    root = Path(args.root).resolve()
+    path = root / TODO_PATH
     today = args.date or local_today()
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
 
     if args.command == "list":
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
         print(list_due(text, today))
         return 0
+    if not root.is_dir():
+        print(f"{args.skill.removeprefix('/nase:')}: no schedule line, nothing to update")
+        return 0
 
-    new_text, message, code = mark_done(text, args.skill, today)
-    if new_text != text:
-        atomic_write(path, new_text.encode("utf-8"))
+    try:
+        with ExitStack() as stack:
+            if os.name != "nt" or os.environ.get(WEAK_ENV) == "1":
+                stack.enter_context(held(root))
+            if os.name == "nt":
+                # Both Windows lock modes share this lock, outside the replaceable workspace.
+                lock_dir = root / ".nase-locks"
+                lock_dir.mkdir(exist_ok=True)
+                lock = stack.enter_context((lock_dir / "maintenance-schedule.lock").open("a"))
+                lock_exclusive(lock)
+
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            new_text, message, code = mark_done(text, args.skill, today)
+            if new_text != text:
+                atomic_write(path, new_text.encode("utf-8"))
+    except (LockError, OSError) as exc:
+        print(f"maintenance schedule update failed: {exc}", file=sys.stderr)
+        return 5
     print(message, file=sys.stderr if code else sys.stdout)
     return code
 
