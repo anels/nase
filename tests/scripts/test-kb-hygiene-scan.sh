@@ -288,6 +288,8 @@ else
   printf 'FAIL  json output is parseable and classified\n%s\n' "$json_out" >&2
 fi
 
+mkdir -p "$FIXTURE/workspace/kb/projects/verification"
+printf '# Recipe\n\n## Launch\nrun it\n' > "$FIXTURE/workspace/kb/projects/verification/app.md"
 workspace_json=$(python3 "$SCRIPT" --workspace-scan --root "$FIXTURE" --json 2>&1)
 workspace_rc=$?
 
@@ -305,6 +307,14 @@ if printf '%s' "$workspace_json" | python3 -c 'import json,sys; data=json.load(s
 else
   fail=$((fail + 1))
   printf 'FAIL  workspace scan leaves the terminology store to its own _index.md\n%s\n' "$workspace_json" >&2
+fi
+
+if printf '%s' "$workspace_json" | python3 -c 'import json,sys; data=json.load(sys.stdin); assert not any(i.get("path", "").startswith("workspace/kb/projects/verification/") for i in data["issues"])'; then
+  pass=$((pass + 1))
+  printf 'PASS  workspace scan skips the reserved verification folder\n'
+else
+  fail=$((fail + 1))
+  printf 'FAIL  workspace scan skips the reserved verification folder\n%s\n' "$workspace_json" >&2
 fi
 
 if printf '%s' "$workspace_json" | python3 -c 'import json,sys; data=json.load(sys.stdin); assert not any(i["category"] == "domain_map_orphan" and i.get("path") == "workspace/kb/general/duplicate-b.md" for i in data["issues"])'; then

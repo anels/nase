@@ -267,6 +267,7 @@ Follow the matrix algorithm in `.claude/docs/verification-matrix.md` - context d
 Skill-specific outputs:
 - Render the resulting matrix + critical-layer + caveat + plan-status as the **Verification block** in Step 6 (right after the summary line, before the scorecard).
 - If §4 reports "no plan at all" for any non-trivial change: emit a medium-severity `suggestion (non-blocking)` under Testability tagged `Verification gap`, with the full matrix pasted into the inline-comment draft so the author can lift it into the PR body verbatim.
+- Read the repo's verification recipe once (`kb-verification-recipe.md -> Consumers`) and cite its Drive and Evidence commands in the matrix's real-run row as the control the author should show. Never run it and never write the KB during review. A missing or `unproven` recipe follows its Missing recipe rule.
 - Strictness ceiling: medium severity and non-blocking. Reviewers decide whether to gate.
 
 **Durable-execution surface:** when the matrix detects one (`verification-matrix.md` §1), render its Workflow replay row and, when the diff changes signal, timer, or command interleaving, its Event order row. A row with no `control` is a medium-severity `suggestion (non-blocking)` tagged `Verification gap (no control)`, under the same strictness ceiling.

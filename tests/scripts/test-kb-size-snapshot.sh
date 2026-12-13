@@ -41,6 +41,12 @@ rc=$?
 check "non-snapshot ledger lines are skipped (exit 0)" "$([ "$rc" -eq 0 ] && echo 1 || echo 0)" "$out"
 case "$out" in *"net +2 lines"*) check "last real snapshot stays the baseline" 1 ;; *) check "last real snapshot stays the baseline" 0 "$out" ;; esac
 
+# The reserved verification folder stays out of the size ledger.
+mkdir -p "$FIXTURE/workspace/kb/projects/verification"
+printf 'x\ny\nz\n' > "$FIXTURE/workspace/kb/projects/verification/app.md"
+out=$(python3 "$SCRIPT" --root "$FIXTURE" --no-write 2>&1)
+case "$out" in *"verification"*) check "reserved verification folder is not counted" 0 "$out" ;; *) check "reserved verification folder is not counted" 1 ;; esac
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 [ "$fail" -eq 0 ]

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
+from nase_domain_map import is_reserved_kb_path
 from nase_json import read_jsonl_objects
 from nase_script import utf8_stdio
 
@@ -37,7 +38,7 @@ def snapshot(kb_dir: pathlib.Path, root: pathlib.Path) -> dict[str, int]:
     return {
         path.relative_to(root).as_posix(): count_lines(path)
         for path in sorted(kb_dir.rglob("*.md"))
-        if path.is_file()
+        if path.is_file() and not is_reserved_kb_path(path.relative_to(kb_dir).as_posix())
     }
 
 
@@ -81,10 +82,17 @@ def main() -> int:
     files_word = "file" if len(files) == 1 else "files"
     print(f"kb-size: {total} non-blank lines in {len(files)} {files_word}; {len(over)} over the {args.max_kb_lines} budget")
     if prev:
-        delta = total - prev["total"]
+        # A ledger written before a folder became reserved still lists its files; drop them from the baseline.
+        kb_prefix = kb_dir.relative_to(root).as_posix() + "/"
+        prev_files = {
+            f: n
+            for f, n in prev["files"].items()
+            if not (f.startswith(kb_prefix) and is_reserved_kb_path(f[len(kb_prefix) :]))
+        }
+        delta = total - sum(prev_files.values())
         print(f"kb-size: net {delta:+d} lines since {prev['ts']}")
         grew = sorted(
-            ((n - prev["files"].get(f, 0), f) for f, n in files.items() if n > prev["files"].get(f, 0)),
+            ((n - prev_files.get(f, 0), f) for f, n in files.items() if n > prev_files.get(f, 0)),
             reverse=True,
         )
         for diff, name in grew[:5]:

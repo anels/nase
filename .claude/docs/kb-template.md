@@ -68,7 +68,7 @@ See `workspace/kb/general/workflow.md → KB Writing Conventions (2026-05-13)` a
 
 ## Project KB Structure
 
-Use this structure for `workspace/kb/projects/{domain}.md`. Every section below must pass the recovery-cost gate (`kb-write-routing.md -> Shared admission contract`). The template deliberately has no API surface, storage, config, CI/CD, deployment, code-standards, build-command, or key-file sections: those are code-readable, a scanner regenerates them on demand, and a stale copy misleads.
+Use this structure for `workspace/kb/projects/{domain}.md`. Every section below must pass the recovery-cost gate (`kb-write-routing.md -> Shared admission contract`). The template deliberately has no API surface, storage, config, CI/CD, deployment, code-standards, build-command, or key-file sections: those are code-readable, a scanner regenerates them on demand, and a stale copy misleads. The one companion file is `workspace/kb/projects/verification/{repo}.md`, owned by `kb-verification-recipe.md`.
 
 ```markdown
 # Knowledge Base — {RepoName} (Project-Specific)
