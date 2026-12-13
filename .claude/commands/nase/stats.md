@@ -34,18 +34,17 @@ options:
 
 Anything unrecognized is still passed to the resolver; it warns and falls back to the last 7 days instead of failing.
 
-Every Bash call starts a fresh shell, so a variable set in one fence is gone in the next. This flow spans four fences separated by an interactive gate, so it carries its state in a file that each later fence sources - the same pattern `/nase:restore` uses, with the state file under `workspace/tmp/` because nothing here rewrites `workspace/`. Resolve the dates and open that file in one call:
+Each Bash call starts a fresh shell. Resolve the date range, create a unique directory for this run, and capture the three printed values for later steps:
 
 ```bash
-mkdir -p workspace/tmp
-read -r START_DATE END_DATE <<< "$(python3 .claude/scripts/date-resolve.py '<spec>')"
-STATS_DIR=workspace/tmp/stats-$START_DATE-$END_DATE
-mkdir -p "$STATS_DIR"
-printf 'START_DATE=%s\nEND_DATE=%s\nSTATS_DIR=%s\n' \
-  "$START_DATE" "$END_DATE" "$STATS_DIR" > workspace/tmp/stats-state.env
+range=$(python3 .claude/scripts/date-resolve.py '<spec>') || exit 1
+read -r START_DATE END_DATE <<< "$range"
+mkdir -p workspace/tmp || exit 1
+STATS_DIR=$(mktemp -d "$PWD/workspace/tmp/stats-XXXXXXXX") || exit 1
+printf 'START_DATE=%s\nEND_DATE=%s\nSTATS_DIR=%s\n' "$START_DATE" "$END_DATE" "$STATS_DIR"
 ```
 
-`END_DATE` is always today. Do not use `mktemp -d` with a `trap … EXIT` here: the trap fires when its own Bash call ends, deleting the directory before the next step reads it. Step 5 removes `STATS_DIR` explicitly instead.
+Pass these exact values to later calls, including the lookup agent. Concurrent runs can use the same date range and still have different directories. Cleanup happens after the report so the directory survives across tool calls.
 
 ### 2. Scan data sources
 
@@ -55,11 +54,7 @@ Follow `.claude/docs/cli-tooling.md` for optional large-data aggregation. Probe 
 
 Steps 1-3 below are a mechanical per-day sweep whose answer is a row of counts, not the file contents. For a range over 14 days delegate them to one **lookup** agent (role `lookup` per `.claude/roles.yaml`: `model=haiku`, `effort=low`, prompt prefixed with the `lookup` `prompt_prefix` from `.claude/roles.yaml`) and take back only the CSV path. Run them inline only for short ranges.
 
-1. Source the state file, then collect into `$STATS_DIR`:
-
-```bash
-. workspace/tmp/stats-state.env
-```
+1. Collect into the exact `STATS_DIR` printed in Step 1, using that invocation's `START_DATE` and `END_DATE`. Carry the directory and dates forward with the CSV result.
 
 2. For each date in range:
    - **Sessions**: count entry bullets under the `## Sessions` heading of `workspace/logs/{date}.md`. Per `.claude/docs/daily-log-format.md`, a log file has exactly one `## Sessions` section and one `- {HH:MM} | {tag}: …` bullet per entry, so counting headings returns 0 or 1 per day and makes Sessions a duplicate of Active days. Count `^- [0-9][0-9]:[0-9][0-9] ` lines in that section instead.
@@ -82,10 +77,10 @@ Delegate rendering to `.claude/scripts/stats-chart.py`. The script picks bucket 
 - Range **> 14 days** → one column per **ISO week** (`W{week_number}` label), each column's value is the sum of sessions across days that fall in that week (partial first/last weeks counted only for in-range days).
 
 ```bash
-. workspace/tmp/stats-state.env
+STATS_DIR='<this run stats directory>'
 CHART=$(python3 .claude/scripts/stats-chart.py \
   --daily-csv "$STATS_DIR/daily.csv" \
-  --start "$START_DATE" --end "$END_DATE")
+  --start '<this run start date>' --end '<this run end date>') || exit 1
 echo "$CHART"
 ```
 
@@ -137,9 +132,11 @@ Bar fill = `█`; empty bucket marker at row 0 = `░`. If all metrics are 0, di
 
 ### 5. Cleanup
 
+Use the exact directory printed by this invocation of Step 1. Remove its CSV and empty directory.
+
 ```bash
-. workspace/tmp/stats-state.env
-rm -rf "$STATS_DIR" workspace/tmp/stats-state.env
+STATS_DIR='<this run stats directory>'
+rm -f -- "$STATS_DIR/daily.csv" && rmdir -- "$STATS_DIR"
 ```
 
 ### 6. Cross-check with `/usage` (Claude Code 2.1.149+)

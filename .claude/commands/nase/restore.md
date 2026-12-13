@@ -10,25 +10,23 @@ Restores from timestamped zip backups. Creates a pre-restore snapshot before ove
 
 ## Steps
 
-### 1. Read backup config and open the session state file
+### 1. Read backup config
 
-Every Bash call starts a fresh shell, so a variable set in one fence is gone in the next. This flow spans five fences separated by user gates, so it carries its state in a file that each later fence sources. That file lives under `.nase-restore/` (git-ignored), **not** `workspace/tmp/`, because Step 5 renames `workspace/` out from under anything stored there.
+Each Bash call starts a fresh shell. Keep the selected archive and preview path from this invocation's tool output. Each later step takes its own quoted path argument.
 
 ```bash
-NASE_ROOT=$(git rev-parse --show-toplevel)
-mkdir -p "$NASE_ROOT/.nase-restore"
+NASE_ROOT=$(git rev-parse --show-toplevel) || exit 1
 TARGET=$(sed -n 's/^backup-target=//p' "$NASE_ROOT/.local-paths" 2>/dev/null | head -1)
 SEVENZIP=$(command -v 7z || command -v 7zz || true)
-printf 'NASE_ROOT=%q\nTARGET=%q\nSEVENZIP=%q\n' "$NASE_ROOT" "$TARGET" "$SEVENZIP" \
-  > "$NASE_ROOT/.nase-restore/session.env"
+printf 'TARGET=%s\nSEVENZIP=%s\n' "$TARGET" "$SEVENZIP"
 ```
 
 If `.local-paths` does not exist or `TARGET` came back empty, tell the user: no backup target configured - run `/nase:init` first. Stop there.
 
 ### 2. List available backups
-List all backups in the target directory. Current `stop-backup.sh` creates `.zip` archives; keep `.7z` support for older/manual backups:
+List backups under the exact target printed by Step 1. Current `stop-backup.sh` creates `.zip` archives; keep `.7z` support for older/manual backups:
 ```bash
-NASE_ROOT=$(git rev-parse --show-toplevel); . "$NASE_ROOT/.nase-restore/session.env"
+TARGET='<listed backup target>'
 ls -1 "$TARGET"/nase-backup-*.7z "$TARGET"/nase-backup-*.zip 2>/dev/null | sort -r
 ```
 
@@ -62,31 +60,35 @@ options:
 Resolve the selected backup to a canonical path before using it. Substitute the chosen filename literally into `--selection`; the helper canonicalizes both paths, treats a bare name as relative to the backup target, and rejects any selection that escapes the target or is not a `nase-backup-*.{zip,7z}` archive:
 
 ```bash
-NASE_ROOT=$(git rev-parse --show-toplevel); . "$NASE_ROOT/.nase-restore/session.env"
-ZIP_PATH=$(python3 "$NASE_ROOT/.claude/scripts/restore-workspace.py" resolve-backup \
-  --target "$TARGET" --selection "nase-backup-YYYYMMDD-HHMMSS.zip") || exit 1
-printf 'ZIP_PATH=%q\n' "$ZIP_PATH" >> "$NASE_ROOT/.nase-restore/session.env"
+NASE_ROOT=$(git rev-parse --show-toplevel) || exit 1
+TARGET='<listed backup target>'
+python3 "$NASE_ROOT/.claude/scripts/restore-workspace.py" resolve-backup \
+  --target "$TARGET" --selection "nase-backup-YYYYMMDD-HHMMSS.zip"
 ```
 
-The `|| exit 1` is load-bearing: command substitution otherwise leaves `ZIP_PATH` empty on a rejected selection and the flow walks into `inspect` with no archive. Report the helper's error and stop - never fall back to the raw selection.
+Capture the absolute archive path printed by this call. If the helper fails, report its error and stop.
 
 ### 4. Inspect and confirm
 
 Create a persisted preview manifest before asking for confirmation. The helper parses only archive member records, validates both supported payload shapes, rejects unsafe paths and link metadata, and binds the preview to the archive bytes and current workspace inventory:
 
 ```bash
-NASE_ROOT=$(git rev-parse --show-toplevel); . "$NASE_ROOT/.nase-restore/session.env"
-MANIFEST="$NASE_ROOT/.nase-restore/preview-$(date +%s)-$$.json"
-printf 'MANIFEST=%q\n' "$MANIFEST" >> "$NASE_ROOT/.nase-restore/session.env"
+NASE_ROOT=$(git rev-parse --show-toplevel) || exit 1
+ZIP_PATH='<resolved archive path>'
+mkdir -p "$NASE_ROOT/.nase-restore" || exit 1
+PREVIEW_DIR=$(mktemp -d "$NASE_ROOT/.nase-restore/run.XXXXXXXX") || exit 1
+MANIFEST="$PREVIEW_DIR/preview.json"
 python3 "$NASE_ROOT/.claude/scripts/restore-workspace.py" inspect \
   --root "$NASE_ROOT" \
   --archive "$ZIP_PATH" \
-  --manifest-out "$MANIFEST"
+  --manifest-out "$MANIFEST" >/dev/null || exit 1
+printf 'MANIFEST=%s\n' "$MANIFEST"
+jq -r '"Backup: " + .archive.path' "$MANIFEST"
 jq -r '.local_only[]? | select(startswith("tmp/") | not)' "$MANIFEST"
 jq -r '[.local_only[]? | select(startswith("tmp/"))] | length' "$MANIFEST"
 ```
 
-`$$` differs between fences, so `MANIFEST` is appended to the session file here rather than recomputed in Step 5.
+Replace the quoted placeholder with the resolved path from Step 3, preserving shell quoting. The unique preview directory is outside `workspace/` so it survives the directory swap. Use the backup name and file counts from this same preview in the confirmation. Carry its exact `MANIFEST=` value into Step 5.
 
 `workspace/tmp/` is excluded from the archive by design (`stop-backup.sh` passes `-x!tmp`),
 so every `tmp/` path is `local_only` on **every** restore - thousands of them on an active
@@ -112,11 +114,14 @@ options:
 After explicit confirmation, apply the exact manifest. `apply` rechecks the archive and workspace inventory, takes the repository mutation lock, extracts and validates a sibling candidate directory, journals each directory-rename transition, and never overwrites a workspace recreated by another process:
 
 ```bash
-NASE_ROOT=$(git rev-parse --show-toplevel); . "$NASE_ROOT/.nase-restore/session.env"
+NASE_ROOT=$(git rev-parse --show-toplevel) || exit 1
+MANIFEST='<confirmed manifest path>'
 python3 "$NASE_ROOT/.claude/scripts/restore-workspace.py" apply \
   --root "$NASE_ROOT" \
   --manifest "$MANIFEST"
 ```
+
+Replace the quoted placeholder with the exact manifest path shown by the confirmed preview. If that path is unavailable or the helper rejects it, stop and repeat preview and confirmation before applying anything.
 
 Do not copy, delete, or extract directly into `workspace/`. A missing or empty workspace is valid and does not require a snapshot. A non-empty workspace is renamed to a unique `workspace-pre-restore-{timestamp}-{uuid}/workspace` snapshot and retained after success.
 
@@ -142,6 +147,6 @@ On a new machine, also suggest `/nase:init` to verify hooks and config.
 - Timestamp extracted from filename
 - File count before and after
 - Path of the pre-restore snapshot when one was created
-- Delete `.nase-restore/session.env` once the report is out; leave any `preview-*.json` and journal files for `recover`
+- Keep this run's preview and any journal files for `recover`.
 - Any candidate, snapshot, or foreign workspace paths retained for manual recovery
 - Reminder: the Stop hook will continue creating zip backups on future session ends
