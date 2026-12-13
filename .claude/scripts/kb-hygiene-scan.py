@@ -22,7 +22,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import nase_git
 from nase_domain_map import ROW_RE as DOMAIN_MAP_ROW_RE
-from nase_domain_map import read_domain_map_text, strip_comments
+from nase_domain_map import is_reserved_kb_path, read_domain_map_text, strip_comments
 from nase_script import utf8_stdio
 from nase_time import calendar_day, local_today
 
@@ -331,7 +331,9 @@ def kb_markdown_files(root: pathlib.Path) -> list[pathlib.Path]:
     return sorted(
         path
         for path in kb_root.rglob("*.md")
-        if path.name != ".domain-map.md" and path.parent.name != ".domain-map.d"
+        if path.name != ".domain-map.md"
+        and path.parent.name != ".domain-map.d"
+        and not is_reserved_kb_path(path.relative_to(kb_root).as_posix())
     )
 
 

@@ -19,6 +19,7 @@ from frontmatter_scalar import (
     extract_frontmatter_scalar,
     normalize_scalar,
 )
+from nase_domain_map import is_reserved_kb_path
 from nase_git import resolve_root
 from nase_script import utf8_stdio
 from nase_time import local_today, parse_ts
@@ -168,6 +169,8 @@ def scan_kb(root: pathlib.Path) -> list[dict[str, Any]]:
     issues: list[dict[str, Any]] = []
     for path in sorted(kb.rglob("*.md")):
         if path.name == ".domain-map.md" or path.parent.name == ".domain-map.d":
+            continue
+        if is_reserved_kb_path(path.relative_to(kb).as_posix()):
             continue
         rel = path.relative_to(root)
         for idx, line in enumerate(

@@ -471,6 +471,18 @@ rc=$?
 assert_exit "T20: search from another directory succeeds" 0 "$rc"
 assert_contains "T20: entry found from another directory" "$out" "Literal bracket search"
 
+# T21: every folder in RESERVED_KB_SUBTREES (nase_domain_map.py) is excluded, so the shell copy cannot drift from it.
+printf '# Sibling\n\n### 2026-12-13 Sibling entry\nrecipeonlytoken also lives in the project KB.\n' > "$FIXTURE/workspace/kb/projects/sibling.md"
+while IFS= read -r reserved; do
+  mkdir -p "$FIXTURE/workspace/kb/$reserved"
+  printf '# Reserved\n\n### 2026-12-13 Reserved entry\nrecipeonlytoken lives here.\n' > "$FIXTURE/workspace/kb/${reserved}app.md"
+done < <(python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); from nase_domain_map import RESERVED_KB_SUBTREES; print(*RESERVED_KB_SUBTREES, sep="\n")' "$ROOT/.claude/scripts")
+out=$(bash "$SCRIPT" "recipeonlytoken" 2>&1)
+assert_contains "T21: a normal project KB is still searched" "$out" "Sibling entry"
+assert_not_contains "T21: a reserved folder is never returned" "$out" "Reserved entry"
+out=$(bash "$SCRIPT" "recipeonlytoken" in:projects 2>&1)
+assert_not_contains "T21: in:projects still excludes a reserved folder" "$out" "Reserved entry"
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 

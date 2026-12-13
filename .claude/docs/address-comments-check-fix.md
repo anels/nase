@@ -54,4 +54,4 @@ The output lists the definition files that changed during Phase 6.5, whether com
 
 A Required failure that was caused by the base drift or conflict is already fixed by Phase 5.5; confirm it by running its command, then move on. A failure needing a secret, a deploy, or a service that is not available locally cannot be reproduced: report it as blocked with the evidence and leave it.
 
-Phase 7 then runs the repo's configured gates on the whole diff. Do not wait for the new CI run after the push (see the entrypoint invariants), and say in the final report that these fixes are verified locally only.
+Phase 7 then runs the repo's configured gates on the whole diff. Then run the repo's verification recipe once (`kb-verification-recipe.md -> Consumers`) and report the evidence path. A missing or unproven recipe follows its Missing recipe rule, and the final report says if it was skipped. Do not wait for the new CI run after the push (see the entrypoint invariants), and say in the final report that these fixes are verified locally only.

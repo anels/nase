@@ -137,7 +137,8 @@ esac
 
 
 KB_FILES_TMP=$(mktemp)
-find "${SEARCH_DIRS[@]}" -name "*.md" -not -name ".domain-map.md" -not -path "*/.domain-map.d/*" 2>/dev/null | sort > "$KB_FILES_TMP"
+# Reserved folders: keep in step with RESERVED_KB_SUBTREES in nase_domain_map.py.
+find "${SEARCH_DIRS[@]}" -name "*.md" -not -name ".domain-map.md" -not -path "*/.domain-map.d/*" -not -path "$KB_ROOT/projects/verification/*" 2>/dev/null | sort > "$KB_FILES_TMP"
 
 if [ ! -s "$KB_FILES_TMP" ]; then
   echo "No KB files found under: ${SEARCH_DIRS[*]}" >&2

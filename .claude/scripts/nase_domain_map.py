@@ -32,6 +32,13 @@ COMMENT_RE = re.compile(r"^[ \t]*<!--.*?-->[ \t]*\n?|[ \t]*<!--.*?-->", re.S | r
 ROW_RE = re.compile(r"^\s*-\s+(.+?)\s*→\s+([^ \t\[]+)")
 SHARD_DIR_NAME = ".domain-map.d"
 SHARD_LINE_RE = re.compile(r"^\s*Shard:\s+(\S+)")
+# Folders under workspace/kb that only named commands read (kb-verification-recipe.md -> Consumers).
+# The map has no row for them and every KB scanner skips them. kb-search.sh repeats this list in shell.
+RESERVED_KB_SUBTREES = ("projects/verification/",)
+
+
+def is_reserved_kb_path(path_in_kb: str) -> bool:
+    return path_in_kb.startswith(RESERVED_KB_SUBTREES)
 
 
 def strip_comments(text: str) -> str:
