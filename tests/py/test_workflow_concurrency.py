@@ -111,16 +111,18 @@ def test_restore_applies_the_manifest_that_was_previewed(checkout: Path) -> None
 def test_stats_keeps_two_runs_of_the_same_range_separate(checkout: Path) -> None:
     blocks = fences("stats")
     initial = blocks[0]
-    run_a = shell(checkout, initial.replace("<spec>", "7"))
-    run_b = shell(checkout, initial.replace("<spec>", "7"))
+    # Only the first day gets data, so its label must not depend on today's date.
+    week = initial.replace("<spec>", "2026-12-07 to 2026-12-13")
+    run_a = shell(checkout, week)
+    run_b = shell(checkout, week)
     portable_a = field(run_a, "STATS_DIR")
     portable_b = field(run_b, "STATS_DIR")
     scratch = checkout / "workspace/tmp"
     directory_a = scratch / Path(portable_a).name
     directory_b = scratch / Path(portable_b).name
     assert directory_a != directory_b
-    assert field(run_a, "START_DATE") == field(run_b, "START_DATE")
-    assert field(run_a, "END_DATE") == field(run_b, "END_DATE")
+    assert field(run_a, "START_DATE") == field(run_b, "START_DATE") == "2026-12-07"
+    assert field(run_a, "END_DATE") == field(run_b, "END_DATE") == "2026-12-13"
     for directory in (directory_a, directory_b):
         (directory / "daily.csv").write_text(
             "date,sessions,commits,prs\n", encoding="utf-8"
@@ -137,7 +139,8 @@ def test_stats_keeps_two_runs_of_the_same_range_separate(checkout: Path) -> None
     render = next(block for block in blocks if "stats-chart.py" in block)
     for output, label in (
         (run_b, "Mon"),
-        (shell(checkout, initial.replace("<spec>", "30")), "W"),
+        (shell(checkout, initial.replace("<spec>", "2026-12-08 to 2026-12-14")), "Tue"),
+        (shell(checkout, initial.replace("<spec>", "2026-12-01 to 2026-12-30")), "W49"),
     ):
         portable_dir = field(output, "STATS_DIR")
         directory = scratch / Path(portable_dir).name
