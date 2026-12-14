@@ -38,6 +38,17 @@ jq -e '.sources.alpha' "$TMPDIR_TEST/write.json" >/dev/null
 python3 "$SCRIPT" --root "$TMPDIR_TEST" check > "$TMPDIR_TEST/check.json"
 jq -e '.ok == true and (.errors | length) == 0' "$TMPDIR_TEST/check.json" >/dev/null
 
+changes() { python3 "$SCRIPT" --root "$TMPDIR_TEST" changed; }
+changes | jq -e '.changed == []' >/dev/null
+mv "$TMPDIR_TEST/workspace/skills/alpha.md" "$TMPDIR_TEST/workspace/skills/beta.md"
+changes | jq -e '.added == ["beta"] and .removed == ["alpha"] and .changed == ["alpha","beta"]' >/dev/null
+mv "$TMPDIR_TEST/workspace/skills/beta.md" "$TMPDIR_TEST/workspace/skills/alpha.md"
+manifest="$TMPDIR_TEST/workspace/skills/.nase-manifest.json"
+mv "$manifest" "$manifest.bak"
+if changes >/dev/null; then exit 1; fi
+echo '{"version":1,"sources":{"alpha":"bad"}}' > "$manifest"
+if changes >/dev/null; then exit 1; fi
+mv "$manifest.bak" "$manifest"
 source "$ROOT/tests/lib/platform.sh"
 printf 'victim\n' > "$TMPDIR_TEST/victim.txt"
 if make_symlink "$TMPDIR_TEST/victim.txt" "$TMPDIR_TEST/workspace/skills/.nase-manifest.tmp"; then
@@ -66,6 +77,7 @@ fi
 rm -f "$TMPDIR_TEST/workspace/skills/.nase-manifest.tmp"
 
 printf '\nChanged source.\n' >>"$TMPDIR_TEST/workspace/skills/alpha.md"
+changes | jq -e '.modified == ["alpha"]' >/dev/null
 set +e
 python3 "$SCRIPT" --root "$TMPDIR_TEST" check > "$TMPDIR_TEST/drift.json"
 rc=$?

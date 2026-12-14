@@ -27,7 +27,7 @@ Append under `## Sessions`:
 ```
 
 Only the `## Sessions` section is parsed as the canonical daily-log stream.
-Other sections may exist, but they are not counted as skill/session activity.
+Use the helper even after a commit snapshot has been appended. The quality scan flags misplaced entries. When no journal exists, the recap reader also recovers timestamped entries from legacy sections and collapses repeated commit snapshots without changing the original log.
 
 `.claude/hooks/daily-log-format-guard.sh` blocks Edit, Write and MultiEdit calls that add a `- HH:MM ...` line in any other shape to a dated log. A shell append such as `echo >>` is not checked, so use the helper for every real-time entry.
 

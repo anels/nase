@@ -105,7 +105,7 @@ With `--verbose`, also echo the per-effort table inline.
 
 ### Step 5: Log
 
-Append one line to `workspace/logs/{YYYY-MM-DD}.md` per `.claude/docs/daily-log-format.md`:
+Use `python3 .claude/scripts/daily-log-append.py efforts "<summary>"` to record one line in `workspace/logs/{YYYY-MM-DD}.md` per `.claude/docs/daily-log-format.md`:
 ```
 - {HH:MM} | efforts: {N} active, {X} validation findings ({F} repaired), {H} blocked, {S} stalled
 ```

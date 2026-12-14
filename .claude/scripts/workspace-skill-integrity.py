@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -113,11 +114,34 @@ def load_manifest(root: Path) -> dict[str, object]:
         ) from exc
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"local skill manifest is invalid: {exc}") from exc
-    if payload.get("version") != MANIFEST_VERSION or not isinstance(
-        payload.get("sources"), dict
+    if (
+        not isinstance(payload, dict)
+        or payload.get("version") != MANIFEST_VERSION
+        or not isinstance(payload.get("sources"), dict)
+        or any(
+            not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value)
+            for value in payload["sources"].values()
+        )
     ):
         raise ValueError("local skill manifest schema is invalid")
     return payload
+
+
+def changed(root: Path) -> dict[str, list[str]]:
+    previous = load_manifest(root)["sources"]
+    current = source_files(root)
+    added = current.keys() - previous.keys()
+    removed = previous.keys() - current.keys()
+    modified = {
+        name for name in current.keys() & previous.keys()
+        if digest(current[name].read_text(encoding="utf-8")) != previous[name]
+    }
+    return {
+        "added": sorted(added),
+        "removed": sorted(removed),
+        "modified": sorted(modified),
+        "changed": sorted(added | removed | modified),
+    }
 
 
 def check(root: Path) -> dict[str, object]:
@@ -154,16 +178,17 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "check", help="verify source, wrapper, and legacy-mirror cleanup"
     )
+    commands.add_parser("changed", help="list local additions, changes and removals")
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     root = args.root.resolve()
-    if args.command == "write-manifest":
+    if args.command in {"changed", "write-manifest"}:
         try:
-            result = write_manifest(root)
-        except ValueError as exc:
+            result = changed(root) if args.command == "changed" else write_manifest(root)
+        except (OSError, ValueError) as exc:
             print(json.dumps({"ok": False, "errors": [str(exc)]}, indent=2))
             return 1
         print(json.dumps(result, indent=2, sort_keys=True))

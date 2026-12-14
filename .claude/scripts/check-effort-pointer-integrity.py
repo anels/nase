@@ -10,7 +10,7 @@ visible to any other check - `kb-hygiene-scan.py`, `workspace-quality-scan.py` a
 `workspace-data-scan.py` all read effort files without ever asking whether the queue
 points at them.
 
-Three assertions, each catching a drift the others cannot see:
+Four assertions, each catching a drift the others cannot see:
 
   A. Every `workspace/efforts/<slug>.md` pointer in todo.md resolves at that exact path.
      Catches a close that moved the file to `done/` or `archive/<year>/` without sweeping
@@ -23,6 +23,9 @@ Three assertions, each catching a drift the others cannot see:
 
   C. todo.md carries no `- [x]` items. The contract sends closed work to an effort doc or
      to a cleanup file under `workspace/tasks/archive/`, not to a checkbox left ticked.
+
+  D. Open delivery rows cannot target terminal folders. Independent follow-ups
+     may cite a closed effort for background.
 
 Assertion B keys on **location**, not on `status:`, because location is what
 *Terminal Destination* in `.claude/docs/effort-lifecycle.md` makes authoritative. A root
@@ -84,13 +87,27 @@ def main() -> int:
     # Pointer -> first line number, so a finding can name a location.
     pointed: dict[str, int] = {}
     checked: list[tuple[int, str]] = []
+    terminal_rows = []
+    active_pointers = set()
+    section = ""
     for lineno, line in enumerate(lines, start=1):
+        if line.startswith("## "):
+            section = line[3:].strip()
+        is_task = bool(re.match(r"^\s*-\s*\[ \]\s", line))
         if CHECKED_RE.match(line):
             checked.append((lineno, line.strip()))
         for match in POINTER_RE.finditer(line):
-            pointed.setdefault(match.group("rest"), lineno)
+            rest = match.group("rest")
+            pointed.setdefault(rest, lineno)
+            if is_task:
+                active_pointers.add(rest)
+                if section == "Effort-backed" and rest.startswith(("done/", "archive/")):
+                    terminal_rows.append(f"todo.md:{lineno} -> {rest}")
 
     failures: list[str] = []
+
+    if terminal_rows:
+        failures.append("open delivery targets a terminal effort:\n    " + "\n    ".join(terminal_rows))
 
     # --- A. every pointer resolves --------------------------------------------------
     unresolved = []
@@ -118,7 +135,7 @@ def main() -> int:
         if status in TERMINAL_STATUSES:
             terminal_at_root.append(f"workspace/efforts/{name} (status: {status})")
             continue
-        if name not in pointed:
+        if name not in active_pointers:
             label = status or "no status:"
             active_unlisted.append(f"workspace/efforts/{name} ({label})")
     if active_unlisted:

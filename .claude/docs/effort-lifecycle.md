@@ -159,6 +159,9 @@ rows - a long row can carry the real blocker in prose past the reassuring label.
 
 ## Terminal Destination
 
+On closure refresh Now, Blocker and Next. Remove the delivery title and active pointer from Effort-backed. Keep independent follow-ups with acceptance criteria under Independent.
+A merge alone proves neither deployment nor post-deploy verification.
+
 A terminal transition files the effort into one of two directories:
 
 | `tracking_only:` | destination | why |
@@ -192,6 +195,10 @@ cherry-picks, withdrawn PRs, sibling-effort dependencies, spikes and `Follow-up:
 rows all name PRs that are not this effort's delivery. Keep one PR per singular key,
 give `prs:` a block list of `- ` items, and `validate_effort.py` checks the
 `repo:` token shape.
+
+Completed explorations can use `delivery: research` with a checked `Investigation delivered - <result>` in Lifecycle.
+Only completed year archives can use `delivery: historical-direct` with a dated, checked merge row identifying the direct commit target.
+Keep supporting notes under history and link them from the effort.
 
 ## Dependency & Discovery Fields
 

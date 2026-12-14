@@ -387,10 +387,13 @@ runaway_entry="- 09:06 | fsd: $(python3 -c 'print("x" * 6000)')"
   printf -- '- prose bullet with no timestamp whatsoever\n'
   printf '%s\n' "$long_entry"
   printf '%s\n' "$runaway_entry"
+  printf '## Commits\n- 23:00 | wrap-up: decision\n'
 } > "$SESSFIX/workspace/logs/2026-06-01.md"
 
 sess_json=$(python3 "$SCRIPT" --root "$SESSFIX" --days 100000 --json 2>/dev/null)
 
+assert_jq "misplaced session is reported" "$sess_json" \
+  'any(.findings[]; .category == "daily_log_misplaced_session" and .line == 13)'
 assert_jq "tagged entry is accepted" "$sess_json" \
   '[.findings[] | select(.category == "daily_log_noncanonical_session" and .line == 4)] | length == 0'
 assert_jq "untagged '- HH:MM | summary' is accepted" "$sess_json" \

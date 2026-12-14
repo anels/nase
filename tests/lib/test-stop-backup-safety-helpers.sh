@@ -64,7 +64,7 @@ make_repo() {
   git -C "$repo_path" init -q
   cp "$HOOK" "$repo_path/.claude/hooks/stop-backup.sh"
   stage_hook_lib "$repo_path"
-  stage_scripts "$repo_path/.claude/scripts" verify-bundle.py commit-log-append.py nase_config.py
+  stage_scripts "$repo_path/.claude/scripts" verify-bundle.py commit-log-append.py nase_log.py nase_config.py
   cp "$ROOT/tests/check-local-sensitive-artifacts.sh" "$repo_path/tests/check-local-sensitive-artifacts.sh"
   printf '# Workspace Context\n' > "$repo_path/workspace/context.md"
   # These tests drive the hook repeatedly within seconds. The production default

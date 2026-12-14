@@ -20,6 +20,7 @@ import sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from nase_fs import atomic_write, lock_exclusive
+from nase_log import commit_lines, split_activity
 from nase_script import utf8_stdio
 
 
@@ -46,10 +47,16 @@ def main() -> int:
         if last == stamp:
             print("unchanged")
             return 0
-        with open(log, "ab") as handle:
-            handle.write(b"\n## Commits\n" + block + b"\n")
+        _, _, incoming = split_activity("## Commits\n" + block.decode("utf-8"))
+        if incoming and log.is_file():
+            _, _, existing = split_activity(log.read_text(encoding="utf-8"))
+            delta = {key: row for key, row in incoming.items() if key not in existing}
+            block = ("\n".join(commit_lines(delta)) + "\n").encode() if delta else b""
+        if block:
+            with open(log, "ab") as handle:
+                handle.write(b"\n## Commits\n" + block + b"\n")
         atomic_write(fp_file, (stamp + "\n").encode("utf-8"))
-    print("appended")
+    print("appended" if block else "unchanged")
     return 0
 
 
