@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_domain_map import ROW_RE as DOMAIN_MAP_ROW_RE
 from nase_domain_map import read_domain_map_text, strip_comments
+from nase_log import commit_lines, split_activity
 from nase_script import utf8_stdio
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
@@ -221,6 +222,33 @@ def lessons_payload(path: Path, root: Path, start: date, end: date, max_chars: i
     }
 
 
+def log_payload(text: str, max_chars: int) -> dict[str, Any]:
+    sessions, other, commits = split_activity(text)
+    if not sessions and not commits:
+        return compact_text(text, max_chars)
+    lines = ["## Sessions", *sessions] if sessions else []
+    primary = "\n".join(lines)
+    if len(primary) > max_chars:
+        marker = "\n... [earlier sessions omitted] ...\n"
+        available = max(0, max_chars - len(marker))
+        header = primary[:min(len("## Sessions"), available)]
+        tail = available - len(header)
+        content = (header + marker + (primary[-tail:] if tail else ""))[:max_chars]
+        truncated = True
+    else:
+        lines.extend(other)
+        if commits:
+            lines.extend(["## Commits", *commit_lines(commits)])
+        full = "\n".join(lines)
+        truncated = len(full) > max_chars
+        content = full[:max_chars]
+    return {
+        "content": content, "truncated": truncated, "chars": len(text),
+        "session_count": len(sessions), "unique_commit_rows": len(commits),
+        "excerpt_strategy": "sessions first, preserve latest activity, collapse repeated commit snapshots",
+    }
+
+
 def day_payload(root: Path, cur: date, max_chars: int) -> dict[str, Any]:
     journal = root / "workspace" / "journals" / f"{cur.isoformat()}.md"
     log = root / "workspace" / "logs" / f"{cur.isoformat()}.md"
@@ -234,7 +262,7 @@ def day_payload(root: Path, cur: date, max_chars: int) -> dict[str, Any]:
         return {"date": cur.isoformat(), "source": "none", "activity_level": "no-activity"}
 
     text = read_text(path)
-    payload = compact_text(text, max_chars)
+    payload = log_payload(text, max_chars) if source == "log" else compact_text(text, max_chars)
     payload.update({
         "date": cur.isoformat(),
         "source": source,

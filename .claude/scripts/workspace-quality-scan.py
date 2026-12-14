@@ -137,7 +137,14 @@ def scan_daily_logs(root: pathlib.Path, days: int) -> list[dict[str, Any]]:
                 continue
             if in_sessions and line.startswith("## "):
                 in_sessions = False
-            if not in_sessions or not line.startswith("- "):
+            if not in_sessions:
+                if CANONICAL_SESSION_RE.match(line):
+                    issues.append(finding(
+                        "daily_log_misplaced_session", rel,
+                        "Timestamped entry outside Sessions. Use daily-log-append.py.", idx,
+                    ))
+                continue
+            if not line.startswith("- "):
                 continue
             if SESSION_DETAIL_RE.match(line):
                 continue

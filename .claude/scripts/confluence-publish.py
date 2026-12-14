@@ -1074,7 +1074,17 @@ def cmd_ledger_append(args) -> int:
             "when the publication really is throwaway.\n"
         )
         return 2
+    try:
+        digest = hashlib.sha256(Path(source).read_bytes()).hexdigest()
+    except OSError as exc:
+        sys.stderr.write(f"ERROR: cannot read publication source: {exc}\n")
+        return 2
+    if args.source_sha256 and digest != args.source_sha256:
+        sys.stderr.write("ERROR: source changed after preparation, reconcile the published page first\n")
+        return 2
     record = {
+        "source_sha256": digest,
+        "ledger_version": 2,
         "published_at": args.published_at,
         "source_path": source,
         "cloud_id": args.cloud_id,
@@ -1126,7 +1136,25 @@ def cmd_ledger_lookup(args) -> int:
 
     latest: dict[int, dict] = {}
     family: list[dict] = []
-    for record in read_ledger(args.ledger):
+    records = read_ledger(args.ledger)
+    path = Path(source)
+    previous = path.parent.parent / path.name
+    if args.include_prior_effort:
+        if not (
+            path.parent.name == "done" and previous.parent.name == "efforts"
+            and path.is_file() and not previous.exists()
+        ):
+            sys.stderr.write("ERROR: expected a moved effort with no active source\n")
+            return 2
+        # Seed by index, so a partial republish at the new path cannot lose
+        # unprocessed child pages. The exact path always takes precedence.
+        for record in records:
+            if record.get("source_path") == str(previous) and same_target(record, args):
+                latest[record.get("page_index", 0)] = record
+        if not latest:
+            sys.stderr.write("ERROR: no prior publication for this effort and target\n")
+            return 2
+    for record in records:
         if record.get("source_path") == source:
             # Same source published elsewhere is neither an update target nor family.
             if same_target(record, args):
@@ -1215,6 +1243,7 @@ def main() -> int:
     append_parser = sub.add_parser("ledger-append")
     append_parser.add_argument("--ledger", default=LEDGER)
     append_parser.add_argument("--source", required=True)
+    append_parser.add_argument("--source-sha256", help="digest of durable input before publish")
     append_parser.add_argument("--cloud-id", default="")
     append_parser.add_argument("--space-key", default="")
     append_parser.add_argument("--page-index", type=int, required=True)
@@ -1241,6 +1270,8 @@ def main() -> int:
     lookup_parser.add_argument("--pages", type=int, required=True)
     lookup_parser.add_argument("--cloud-id", default="")
     lookup_parser.add_argument("--space-key", default="")
+    lookup_parser.add_argument("--include-prior-effort", action="store_true",
+                               help="include confirmed prior efforts/<name> rows for efforts/done/<name>")
     lookup_parser.set_defaults(func=cmd_ledger_lookup)
 
     args = parser.parse_args()

@@ -244,6 +244,18 @@ def _has_delivery_pr(text: str, lines: list[str]) -> bool:
     return PR_REFERENCE_RE.search(text) is not None
 
 
+def _non_pr_delivery(text: str, lines: list[str], path: str) -> bool:
+    kind, singleton = extract_frontmatter_scalar(text, "delivery")
+    if not singleton or not kind:
+        return False
+    rows = [line for start, end in lifecycle_line_ranges(lines) for line in lines[start - 1:end - 1]]
+    if kind == "research" and extract_frontmatter_scalar(text, "scope")[0] == "exploration":
+        return any(re.match(r"^- \[x\] Investigation delivered(?: - |: )\S", line) for line in rows)
+    if kind == "historical-direct" and Path(path).parent.parent.name == "archive":
+        return any(re.match(r"^- \[x\] Merged . \d{4}-\d\d-\d\d \(direct commit to \S", line) for line in rows)
+    return False
+
+
 def validate_text(text: str, path: str) -> list[Finding]:
     findings: list[Finding] = []
     lines = text.splitlines()
@@ -344,7 +356,8 @@ def validate_text(text: str, path: str) -> list[Finding]:
                 _key_line(lines, start, "repo"),
             )
 
-    if status in {"awaiting-deploy", "completed"} and not _has_delivery_pr(text, lines):
+    alternate = status == "completed" and _non_pr_delivery(text, lines, path)
+    if status in {"awaiting-deploy", "completed"} and not alternate and not _has_delivery_pr(text, lines):
         add(
             "terminal-without-pr",
             f"status `{status}` requires a delivery PR (`pr:` frontmatter or a PR reference)",

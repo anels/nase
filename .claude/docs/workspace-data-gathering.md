@@ -21,7 +21,7 @@ python3 .claude/scripts/workspace-data-scan.py "$START_DATE" "$END_DATE" --scope
 The path is `workspace/tmp/workspace-data-scan.out`. Pass that literal path in any subagent prompt, and read it before reading raw workspace files. Each run overwrites it. It contains:
 1. Compact `workspace/tasks/todo.md` plus broad workspace state (`workspace/context.md`, the assembled domain map from `workspace/kb/.domain-map.md` and its `.domain-map.d/` shards) only for `SCOPE="range"`.
 2. Only `workspace/tasks/lessons.md` sections dated within the requested range.
-3. One activity payload per day, preferring `workspace/journals/YYYY-MM-DD.md` over `workspace/logs/YYYY-MM-DD.md`.
+3. One activity payload per day, preferring `workspace/journals/YYYY-MM-DD.md` over `workspace/logs/YYYY-MM-DD.md`. Log fallback recovers timestamped session rows from every section, prioritizes the most recent sessions and collapses repeated commit rows within a repository. If truncated, inspect the original log for earlier decisions.
 4. `path`, `chars`, and `truncated` metadata for every source that may need follow-up reading.
 
 If a payload has `"truncated": true` and the compact content is not enough to answer a required question, read the referenced `path` directly and only around the missing section. Do not pre-load every raw file just because one payload is truncated.

@@ -92,10 +92,12 @@ Then per page, parent (index 0) before children, because a child needs its paren
    ```bash
    python3 .claude/scripts/confluence-publish.py ledger-append \
      --source "{source}" --page-index {i} --page-id {id} --page-url "{url}" \
+     --source-sha256 "{durable file SHA-256 captured before sending}" \
      --published-at "{ISO-8601}" --published-body-sha256 "{sha}" --format html \
      --cloud-id "{cloudId}" --space-key "{KEY}"
    ```
-   Pass the same `--cloud-id` and `--space-key` to `ledger-lookup` on a re-publish, so the same source sent to another space or site is not read as an update. `--source` must be the **durable** artifact, even when you planned from a derived copy (a redaction-scrubbed sidecar, a hand-split file). Re-publishes key on that exact path, so a scratch key stops matching once tmp is cleaned and the next run re-creates the family beside the old one. `ledger-append` refuses a `workspace/tmp/` source for that reason; pass `--allow-transient-source` only for a throwaway probe page.
+   Use the **durable** original path and pre-send byte digest even for derived copies. Reconcile drift before retrying. Scratch paths break repeat lookup and can duplicate pages. `ledger-append` rejects `workspace/tmp/` unless a throwaway probe passes `--allow-transient-source`.
+   Repeat `--cloud-id` and `--space-key` on `ledger-lookup`. For moves to `done/`, confirm the former page IDs and target before using `--include-prior-effort` to recover missing indexes.
 
 **Credential.** `attach` reads an Atlassian API token from the macOS keychain, falling back to `$CONFLUENCE_API_TOKEN` off macOS. Absent, it prints both setup commands; relay them and let the user store the token. Never ask for the token in chat, never echo it, and never put it on a command line.
 
