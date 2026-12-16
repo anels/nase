@@ -17,15 +17,49 @@ skip() {
 }
 
 # The strong lock needs fcntl and dir_fd. Where Python has neither (native Windows) the
-# CLI cases run against the opt-in weak lock, which is the only path that platform has,
-# and the cases that swap symlinks, FIFOs, and directory fds under the strong lock are
-# skipped by name.
+# CLI cases run against the path-based lock, which is that platform's default (no
+# environment switch is set here on purpose), and the cases that swap symlinks, FIFOs,
+# and directory fds under the strong lock are skipped by name.
 if python3 -c 'import fcntl' 2>/dev/null; then
   STRONG_LOCK=1
 else
   STRONG_LOCK=0
-  export NASE_WEAK_LOCK=1
+  unset NASE_WEAK_LOCK
 fi
+
+contention_root="$TMPROOT/contention"
+mkdir -p "$contention_root"
+assert_cmd "concurrent holders on the default lock lose no update" \
+  python3 -B "$ROOT/tests/lib/workspace_lock_contention.py" "$SCRIPT" "$contention_root"
+
+stale_rename_is_not_retried() {
+  python3 -B - "$SCRIPT" "$TMPROOT/stale-rename" <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("workspace_lock_stale_rename", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+locks = Path(sys.argv[2]) / module.LOCKS_NAME
+lock = locks / module.LOCK_NAME
+lock.mkdir(parents=True)
+module.SHARING_RETRY_SECONDS = 0.5
+calls = []
+
+
+def refused(self, target):
+    calls.append(self)
+    raise PermissionError("sharing violation")
+
+
+Path.rename = refused
+assert module._weak_remove(locks, lock, "stale", None) is False
+assert len(calls) == 1, f"a stale claim was attempted {len(calls)} times"
+PY
+}
+assert_cmd "a stale lock that cannot be claimed is judged again, not retried" stale_rename_is_not_retried
 
 run_acquire_bounded() {
   python3 - "$SCRIPT" "$1" "$2" "$3" "$$" <<'PY'
@@ -748,7 +782,7 @@ with mock.patch("builtins.__import__", side_effect=import_without_fcntl):
     spec.loader.exec_module(module)
 
 assert module.fcntl is None
-with tempfile.TemporaryDirectory() as root:
+with tempfile.TemporaryDirectory() as root, mock.patch.object(sys, "platform", "linux"):
     try:
         module.acquire(Path(root), 0)
     except module.LockError as exc:
@@ -789,12 +823,15 @@ assert module.fcntl is None
 os.environ.pop(module.WEAK_ENV, None)
 with tempfile.TemporaryDirectory() as raw:
     root = Path(raw)
-    try:
-        module.acquire(root, 0)
-    except module.LockError as exc:
-        assert module.WEAK_ENV in str(exc)
-    else:
-        raise AssertionError("weak mode must stay off without the opt-in")
+    with mock.patch.object(sys, "platform", "linux"):
+        try:
+            module.acquire(root, 0)
+        except module.LockError as exc:
+            assert module.WEAK_ENV in str(exc)
+        else:
+            raise AssertionError("weak mode must stay off without the opt-in off Windows")
+    with mock.patch.object(sys, "platform", "win32"):
+        assert module._weak_mode(), "Windows must get the path-based lock by default"
 
     os.environ[module.WEAK_ENV] = "1"
     lease = module.acquire(root, 0)

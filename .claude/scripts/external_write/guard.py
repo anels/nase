@@ -90,6 +90,48 @@ def is_variable_shell_script(invocation: shell_scan.Invocation) -> bool:
     )
 
 
+# Options of `gh api` and `az rest` that take the next word as their value.
+HTTP_VALUE_OPTIONS = frozenset({
+    "-f", "-F", "--field", "--raw-field", "-H", "--header", "--headers", "-q", "--jq",
+    "--query", "-t", "--template", "-p", "--preview", "--cache", "--hostname",
+    "-o", "--output", "--url", "--uri", "-u", "--resource", "--uri-parameters",
+    "--accept-media-type", "--api-version", "--area", "--detect", "--org", "--organization",
+    "--query-parameters", "--route-parameters", "--subscription",
+})
+MANY_WORD_EXPANSIONS = ("[@]", "[*]", "$@", "$*", "${@", "${*")
+
+
+def hides_http_options(invocation: shell_scan.Invocation, word_splits: bool) -> bool:
+    """True when an unresolved word of `gh api` or `az rest` could become a flag.
+
+    These commands take their HTTP method from flags, so `"${ARGS[@]}"` or a bare `$m`
+    can turn a GET into a DELETE that no static read of the words would see.
+    """
+    argv = invocation.argv
+    name = program_name(argv[0]) if argv else ""
+    if (name == "gh" and argv[1:2] == ["api"]) or (name == "az" and argv[1:2] == ["rest"]):
+        start = 2
+    elif name == "az" and argv[1:3] == ["devops", "invoke"]:
+        start = 3
+    else:
+        return False
+    for index in range(start, len(argv)):
+        word = argv[index]
+        if not invocation.dyn[index]:
+            continue
+        if any(mark in word for mark in MANY_WORD_EXPANSIONS):
+            return True
+        # Unquoted, a value or a path suffix is word-split, and a later word can be a flag.
+        if word_splits and index < len(invocation.split) and invocation.split[index]:
+            return True
+        if (
+            word.startswith(("$", "`", "{", "-$", "--$"))
+            and argv[index - 1] not in HTTP_VALUE_OPTIONS
+        ):
+            return True
+    return False
+
+
 def command_argvs(result: shell_scan.ScanResult):
     """Yield the argv of every program the scanned command would run.
 
@@ -389,7 +431,7 @@ def lone_direct_gh_call(command: str, result: shell_scan.ScanResult) -> bool:
     )
 
 
-def guard_scan(command: str, cwd: str | None, inexact: bool) -> int:
+def guard_scan(command: str, cwd: str | None, inexact: bool, powershell: bool = False) -> int:
     """Judge one reading of a command: 0 to allow it, 10 to block it."""
     result = shell_scan.scan(command)
     GRAPHQL_FILE_BASE.clear()
@@ -436,6 +478,17 @@ def guard_scan(command: str, cwd: str | None, inexact: bool) -> int:
         print(
             "BLOCKED: unrecognized external CLI command. Use an explicit read-only command or "
             "prepare an allowlisted payload-bound mutation action.",
+            file=sys.stderr,
+        )
+        return 10
+    if any(hides_http_options(found, not powershell) for found in result.invocations):
+        print(
+            "BLOCKED: a variable or expansion in this `gh api` or `az rest` call can become "
+            "a flag such as -X DELETE.\n"
+            "  For a read, write the flags out and double-quote every variable; a quoted "
+            "variable may be a flag value or follow a literal path prefix.\n"
+            "  For a write, prepare a payload-bound action with "
+            ".claude/scripts/external-write-action.py.",
             file=sys.stderr,
         )
         return 10
@@ -488,7 +541,7 @@ def guard_shell_text(raw: str, scanned: str, powershell: bool) -> int:
     # Outer spaces and line ends add no word, and `runs_exactly` ignores them too.
     if reading.strip(" \r\n") == scanned.strip(" \r\n"):
         return 0
-    return guard_scan(reading, None, True)
+    return guard_scan(reading, None, True, powershell)
 
 
 HOOK_PARSE_ERROR = "could not parse tool input JSON"
@@ -611,7 +664,7 @@ def cmd_guard(args: argparse.Namespace) -> int:
             return 0
         if getattr(args, "gh_api_declaration", False):
             return gh_api_declaration_scan(call.scanned)
-        verdict = guard_scan(call.scanned, call.cwd, call.inexact)
+        verdict = guard_scan(call.scanned, call.cwd, call.inexact, call.powershell)
         if verdict:
             return verdict
         return guard_shell_text(call.command, call.scanned, call.powershell)

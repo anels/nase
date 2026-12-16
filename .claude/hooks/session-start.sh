@@ -154,9 +154,19 @@ SKILL_SYNC_CHANGED=0
     LAST_OK=$(awk '/\[OK\] (created |synced |workspace unchanged since last archive)/{last=$1} END{print last}' "$STATUS_FILE")
     if [ -n "$LAST_OK" ]; then
       echo "[session-start] last good backup: $LAST_OK"
+      STALE_BEFORE=$(date -d '3 days ago' +%Y-%m-%dT%H:%M:%S 2>/dev/null \
+        || date -v-3d +%Y-%m-%dT%H:%M:%S 2>/dev/null || true)
+      if [ -n "$STALE_BEFORE" ] && [[ "$LAST_OK" < "$STALE_BEFORE" ]]; then
+        echo "[session-start] WARNING: no successful backup in the last 3 days - check workspace/logs/.backup-status"
+      fi
     else
       echo "[session-start] NOTE: no successful backup recorded yet in workspace/logs/.backup-status"
     fi
+  fi
+
+  RUNNING_MARK="$NASE_ROOT/.nase-locks/backup-running"
+  if [ -f "$RUNNING_MARK" ] && [ -n "$(find "$RUNNING_MARK" -mmin +15 2>/dev/null)" ]; then
+    echo "[session-start] WARNING: a backup started at $(head -n 1 "$RUNNING_MARK" 2>/dev/null) never finished; no archive was written by that run"
   fi
 
   # Item 4 — backup target reachability check

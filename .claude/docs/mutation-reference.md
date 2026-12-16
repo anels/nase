@@ -18,7 +18,9 @@ file; this one holds the recipes a step reads only when it hits them.
 
 The helper stores a local manifest and a one-shot 300-second token. It hashes the argv
 and payload-file contents, rechecks both before execution, invokes the CLI without a
-shell, and consumes the token after success or failure. The Hook denies the raw
+shell, and consumes the token after success or failure. Windows runs a `.cmd` or `.bat`
+through `cmd.exe` regardless, so `az.cmd` is started through its bundled Python and any
+other batch file is refused when an argument holds a `cmd.exe` metacharacter. The Hook denies the raw
 mutation shapes it knows and any guarded CLI invocation it cannot parse. It bounds
 honest mistakes, not a determined caller, and known gaps remain: a script written to a
 file and then run, `xargs sh -c`, and names built dynamically inside interpreter code.

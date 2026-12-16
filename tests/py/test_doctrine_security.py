@@ -128,7 +128,7 @@ def test_session_start_emits_configured_language():
         )
         env = dict(os.environ, NASE_ROOT=str(root))
         result = subprocess.run(
-            ["bash", str(SESSION_START)],
+            ["bash", SESSION_START.as_posix()],
             check=False,
             cwd=REPO_ROOT,
             env=env,

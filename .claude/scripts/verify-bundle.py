@@ -719,6 +719,35 @@ def resolve_contexts(
     return contexts
 
 
+DIFF_TRUNCATED_MARK = "\n... diff truncated at 64 KiB ...\n"
+# Changed files of these types carry no reviewable text, so omitting them is not a gap.
+ASSET_SUFFIXES = frozenset(
+    [".avif", ".bmp", ".eot", ".gif", ".ico", ".jpeg", ".jpg", ".mov", ".mp3", ".mp4", ".ogg", ".otf", ".pdf", ".png", ".tif", ".tiff", ".ttf", ".wav", ".webm", ".webp", ".woff", ".woff2"]
+)
+
+
+def unreadable_diff_gaps(
+    repo: Path, tree_oid: str, items: list[dict[str, Any]]
+) -> list[dict[str, str]]:
+    """Declare changed text the reviewer cannot see because it is not UTF-8."""
+    gaps: list[dict[str, str]] = []
+    for item in items:
+        path = item["path"]
+        if Path(path).suffix.lower() in ASSET_SUFFIXES:
+            continue
+        entry = tree_entry(repo, tree_oid, path)
+        if entry is not None and entry["type"] != "blob":
+            continue
+        gaps.append(
+            {
+                "path": safe_display_path(path),
+                "reason": "non_utf8_diff_omitted",
+                "tree": "CANDIDATE" if entry else "BASE",
+            }
+        )
+    return gaps
+
+
 def limited_diff(
     repo: Path,
     base_oid: str,
@@ -772,7 +801,7 @@ def limited_diff(
             text = data.decode("utf-8", "strict")
     except UnicodeDecodeError:
         return "(non-UTF-8 diff omitted)", False
-    return text + ("\n... diff truncated at 64 KiB ...\n" if truncated else ""), False
+    return text + (DIFF_TRUNCATED_MARK if truncated else ""), False
 
 
 def fenced(label: str, content: str, language: str = "") -> str:
@@ -873,6 +902,7 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
         path_metadata(repo, base_oid, tree_oid, item["source_path"], item["path"])
         for item in binary_files
     ]
+    metadata["evidence_gaps"].extend(unreadable_diff_gaps(repo, tree_oid, binary_files))
     stat = redact_sensitive_lines(
         git_text(repo, "diff", "--no-ext-diff", "--no-textconv", "--stat", base_oid, tree_oid)
     )
@@ -1021,6 +1051,14 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
                 projection, credential_omitted = limited_diff(
                     repo, base_oid, tree_oid, item["source_path"], item["path"], excluded
                 )
+                if projection.endswith(DIFF_TRUNCATED_MARK):
+                    metadata["evidence_gaps"].append(
+                        {
+                            "path": safe_display_path(item["path"]),
+                            "reason": "diff_truncated",
+                            "tree": "CANDIDATE",
+                        }
+                    )
             if credential_omitted:
                 omitted_paths = [item["source_path"]]
                 if item["path"] != item["source_path"]:

@@ -35,8 +35,8 @@ else
 fi
 rm -rf "$TMPROOT/symlink-probe"
 
-# Without fcntl the restore helper fails closed; the weak lock is the supported opt-in.
-python3 -c 'import fcntl' 2>/dev/null || export NASE_WEAK_LOCK=1
+# Restore must work with the environment a user actually has, Windows included.
+unset NASE_WEAK_LOCK
 
 case_dir="$TMPROOT/flat"
 mkdir -p "$case_dir/root/workspace" "$case_dir/source/kb"
@@ -671,6 +671,135 @@ assert (promoted_drift / "workspace/new").read_text() == "live drift"
 assert (snapshot / "old").read_text() == "old"
 PY
 assert_cmd "recovery validates journal namespaces and candidate/snapshot inventories" test "$?" = 0
+
+python3 - "$ROOT" "$TMPROOT/interrupted" <<'PY'
+import importlib.util
+import os
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+repo, base = Path(sys.argv[1]), Path(sys.argv[2])
+base.mkdir()
+sys.path.insert(0, str(repo / ".claude/scripts"))
+spec = importlib.util.spec_from_file_location("restore_workspace", repo / ".claude/scripts/restore-workspace.py")
+module = importlib.util.module_from_spec(spec)
+assert spec.loader
+spec.loader.exec_module(module)
+failed = []
+
+def check(label, ok):
+    if not ok:
+        failed.append(label)
+
+def fresh(name):
+    root = base / name
+    (root / "workspace").mkdir(parents=True)
+    (root / "workspace/old").write_text("old")
+    archive = base / f"{name}.zip"
+    with zipfile.ZipFile(archive, "w") as target:
+        target.writestr("context.md", "new")
+    manifest = base / f"{name}.json"
+    module.inspect_archive(root, archive, manifest)
+    return root, manifest
+
+# `C:name` is drive-relative on Windows and `name:stream` addresses a data stream.
+for member in ("C:escaped.txt", "kb/C:escaped.txt", "kb/a.md:stream"):
+    with mock.patch.object(sys, "platform", "win32"):
+        try:
+            module.normalize_member(member)
+        except module.RestoreError:
+            pass
+        else:
+            failed.append(f"colon member accepted on Windows: {member}")
+with mock.patch.object(sys, "platform", "linux"):
+    check("colon stays a legal name off Windows", module.normalize_member("kb/a:b.md") == "kb/a:b.md")
+
+# The first rename fails, as it does on Windows while any file under workspace/ is open.
+root, manifest = fresh("held")
+real_rename = Path.rename
+
+def refuse_workspace(self, target):
+    if self.name == "workspace" and self.parent == root.resolve():
+        raise PermissionError(5, "Access is denied")
+    return real_rename(self, target)
+
+with mock.patch.object(Path, "rename", refuse_workspace):
+    try:
+        module.apply_restore(root, manifest)
+    except (module.RestoreError, OSError):
+        pass
+    else:
+        failed.append("apply succeeded although workspace could not be moved")
+check("failed first move keeps workspace", (root / "workspace/old").read_text() == "old")
+check("failed first move clears the journal", not (root / ".nase-restore/transaction.json").exists())
+check("failed first move leaves no candidate", not list(base.glob(".held-restore-candidate-*")))
+check("failed first move leaves no snapshot dir", not list(base.glob("workspace-pre-restore-*")))
+
+class Killed(BaseException):
+    pass
+
+# Killed before the first move, then an ordinary write lands in workspace/.
+root, manifest = fresh("killed-early")
+def kill_on_first_move(self, target):
+    if self.name == "workspace" and self.parent == root.resolve():
+        raise Killed
+    return real_rename(self, target)
+
+with mock.patch.object(Path, "rename", kill_on_first_move):
+    try:
+        module.apply_restore(root, manifest)
+    except Killed:
+        pass
+check("kill before the first move leaves a prepared journal", '"prepared"' in (root / ".nase-restore/transaction.json").read_text())
+(root / "workspace/log-line").write_text("written after the kill")
+try:
+    result = module.recover_restore(root)
+except module.RestoreError as exc:
+    failed.append(f"recover refused a transaction that never moved anything: {exc}")
+else:
+    check("recover rolls back the unmoved transaction", result["status"] == "rolled_back")
+    check("recover keeps the later write", (root / "workspace/log-line").read_text() == "written after the kill")
+    check("recover keeps the old content", (root / "workspace/old").read_text() == "old")
+
+# Killed after workspace/ was moved aside, then hooks fire in a new session.
+root, manifest = fresh("killed-late")
+with mock.patch.object(module, "promote_candidate", side_effect=Killed):
+    try:
+        module.apply_restore(root, manifest)
+    except Killed:
+        pass
+check("kill after the move leaves no workspace", not (root / "workspace").exists())
+for part in ("hooks", "lib", "scripts"):
+    for source in (repo / ".claude" / part).rglob("*"):
+        if source.is_file() and "__pycache__" not in source.parts:
+            target = root / ".claude" / source.relative_to(repo / ".claude")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+env = {**os.environ, "NASE_ROOT": root.as_posix(), "CLAUDE_PROJECT_DIR": root.as_posix()}
+dispatch = (root / ".claude/scripts/hook-dispatch.sh").as_posix()
+payload = '{"session_id":"s","prompt":"/nase:restore","tool_name":"Skill","tool_input":{"skill":"nase:restore"}}'
+outputs = {}
+for hook in ("session-start.sh", "track-skill-prompt.sh", "track-skill.sh", "stop-todos.sh", "stop-backup.sh"):
+    run = subprocess.run(["bash", dispatch, hook], input=payload, env=env, cwd=root,
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+    outputs[hook] = run.stdout
+    check(f"{hook} does not recreate workspace/ during a pending restore", not (root / "workspace").exists())
+check("session-start names the pending restore", "interrupted workspace restore" in outputs["session-start.sh"])
+if (root / "workspace").exists():
+    failed.append("skipping recover: a hook recreated workspace/")
+else:
+    result = module.recover_restore(root)
+    check("recover completes after a new session opened", result["status"] == "restored")
+    check("recovered workspace holds the archive", (root / "workspace/context.md").read_text() == "new")
+
+for line in failed:
+    print("FAIL-DETAIL", line)
+raise SystemExit(1 if failed else 0)
+PY
+assert_cmd "interrupted and blocked restores stay recoverable" test "$?" = 0
 
 # --- resolve-backup: guards the restore skill used to inline in shell ---------
 backup_target="$TMPROOT/backups"

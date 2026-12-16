@@ -10,7 +10,7 @@ import stat
 import sys
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,9 +26,12 @@ except ImportError:  # pragma: no cover - exercised on non-Unix Python builds.
 
 
 STALE_AFTER_SECONDS = 10.0
-# Opt-in for platforms without fcntl or dir_fd (Windows): a path-based lock with the
-# same API but no inode pinning or no-follow guarantees. Never the default.
+# Platforms without fcntl get a path-based lock with the same API but no inode pinning
+# or no-follow guarantees. It is the default on Windows, where nothing stronger exists
+# for a lease that one process acquires and another releases; elsewhere it is opt-in.
 WEAK_ENV = "NASE_WEAK_LOCK"
+# Windows refuses to rename or delete a path while another process has it open.
+SHARING_RETRY_SECONDS = 5.0
 _REPARSE_POINT = 0x400
 LOCKS_NAME = ".nase-locks"
 LOCK_NAME = "workspace-mutation.lock"
@@ -445,7 +448,21 @@ def _cleanup_created_lock(
 
 
 def _weak_mode() -> bool:
-    return fcntl is None and os.environ.get(WEAK_ENV) == "1"
+    return fcntl is None and (
+        sys.platform == "win32" or os.environ.get(WEAK_ENV) == "1"
+    )
+
+
+def _retry_sharing(action: Callable[[], object]) -> None:
+    deadline = time.monotonic() + SHARING_RETRY_SECONDS
+    while True:
+        try:
+            action()
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.02)
 
 
 def _is_link_like(path: Path) -> bool:
@@ -488,21 +505,25 @@ def _weak_remove(locks: Path, lock: Path, tag: str, nonce: object) -> bool:
     """
     claim = locks / f"{LOCK_NAME}.{tag}-{uuid.uuid4().hex}"
     try:
-        lock.rename(claim)
+        if tag == "stale":
+            # A retry could land on the live lock that replaced this one.
+            lock.rename(claim)
+        else:
+            _retry_sharing(lambda: lock.rename(claim))
     except OSError:
         return False
     if (_weak_read_owner(claim) or {}).get("nonce") != nonce:
         try:
-            claim.rename(lock)
+            _retry_sharing(lambda: claim.rename(lock))
         except OSError as exc:
             raise LockError(
                 f"a live lock was claimed by mistake and preserved: {claim}"
             ) from exc
         return False
     with suppress(OSError):
-        (claim / OWNER_NAME).unlink()
+        _retry_sharing((claim / OWNER_NAME).unlink)
     try:
-        claim.rmdir()
+        _retry_sharing(claim.rmdir)
     except OSError as exc:
         raise LockError(f"claimed lock cannot be removed, preserved: {claim}") from exc
     return True
@@ -523,7 +544,7 @@ _WEAK_WARNED: list[bool] = []
 
 
 def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
-    if not _WEAK_WARNED:
+    if not _WEAK_WARNED and sys.platform != "win32":
         _WEAK_WARNED.append(True)
         print(
             f"WARNING: {WEAK_ENV}=1: using the path-based workspace lock, which "
@@ -538,6 +559,12 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
     while True:
         try:
             lock.mkdir()
+        except PermissionError as exc:
+            # A directory that another process is still deleting refuses to be recreated.
+            if time.monotonic() >= deadline:
+                raise LockError(f"workspace mutation lock cannot be created: {exc}") from exc
+            time.sleep(0.05)
+            continue
         except FileExistsError:
             # Removing a stale lock can outlast the timeout, so the first removal
             # always gets one more attempt at the lock.

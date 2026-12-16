@@ -9,15 +9,17 @@ PRs merged long ago. This script removes what holds no work worth keeping:
 - stale (HEAD commit and directory mtime both older than --max-age-days) and holding
   nothing unique: no PR holds the commit, a closed PR holds it unmerged, HEAD sits at
   the default branch tip, or only ignored files dirty it.
-- unpushed but stale: `apply` pins the commit with a local `nase-salvage/<name>` branch
-  when no other local ref contains it, then removes the directory.
+- unpushed but stale.
+
+Before removing any directory, whatever its category, `apply` pins HEAD with a local
+`nase-salvage/<name>` branch when no ref contains it.
 
 Work held by an open PR, tracked or untracked changes, a foreign lock, the current
 session, or an unreadable answer is always kept. `scan` is read-only and classifies
 every directory under the root:
 
 - `removable`       - nothing unique is left, see above.
-- `salvageable`     - stale and unpushed; the commit is pinned before removal.
+- `salvageable`     - stale and unpushed.
 - `keep-open-pr`    - HEAD belongs to an open PR, so address-comments may still need it.
 - `keep-dirty`      - tracked, untracked, index-flag, submodule, or in-progress git
                       state, or ignored-only dirt that is not stale yet.
@@ -348,10 +350,11 @@ def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
     locked = (admin / "locked").exists()
     if locked and not is_quarantine(path.name):
         return False, "locked outside this workflow", 0, ""
-    if str(item.get("category")) == "salvageable":
-        why = salvage_commit(repo, head.stdout.strip(), path.name)
-        if why:
-            return False, why, 0, ""
+    # Every category, not only `salvageable`: a detached HEAD can hold an unpushed
+    # commit and still classify as removable (ignored-only dirt, or no PR).
+    why = salvage_commit(repo, head.stdout.strip(), path.name)
+    if why:
+        return False, why, 0, ""
     try:
         freed = int(item.get("size_kb", 0))
     except (TypeError, ValueError):

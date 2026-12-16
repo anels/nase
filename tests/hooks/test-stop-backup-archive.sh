@@ -257,5 +257,40 @@ assert_output_contains "misplaced retention warns" "$out" "backup_retention is s
 assert_output_contains "misplaced retention skips cleanup" "$out" "retention cleanup skipped for this run"
 assert_exit "misplaced retention removed no archive" 103 "$(count_archives "$target")" "$out"
 
+# --- retention never prunes on behalf of an archive that lost most of its content ----
+# A gutted workspace still produces a valid zip. Pruning after publishing it deleted
+# every good archive older than the window.
+seed_sized() {
+  local dir="$1" bytes="$2" day
+  mkdir -p "$dir"
+  for day in 01 02 03 04 05; do
+    head -c "$bytes" /dev/zero > "$dir/nase-backup-200001${day}-000000.zip"
+  done
+}
+
+for policy in days:7 count:2; do
+  repo="$fixture/retention-shrink-${policy%%:*}-repo"
+  target="$fixture/retention-shrink-${policy%%:*}-backups"
+  make_repo "$repo"
+  printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+  seed_sized "$target" 2000000
+  printf 'backup_retention: %s\nbackup_min_interval_minutes: 0\n' "$policy" > "$repo/workspace/config.md"
+  out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+  rc=$?
+  assert_exit "shrunken backup is still published ($policy)" 0 "$rc" "$out"
+  assert_exit "shrunken backup deletes none of the larger archives ($policy)" 6 "$(count_archives "$target")" "$out"
+  assert_output_contains "shrunken backup says why cleanup was skipped ($policy)" "$out" "retention cleanup skipped"
+done
+
+repo="$fixture/retention-healthy-repo"
+target="$fixture/retention-healthy-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+seed_sized "$target" 12
+printf 'backup_retention: days:7\nbackup_min_interval_minutes: 0\n' > "$repo/workspace/config.md"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "full-size backup still prunes by age" 1 "$(count_archives "$target")" "$out"
+
 printf '\n--- %d pass, %d fail, %d skipped ---\n' "$pass" "$fail" "$skips"
 exit "$fail"

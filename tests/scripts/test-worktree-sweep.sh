@@ -164,6 +164,24 @@ detached_sha=$(g -C "$WT/aged-detached" rev-parse HEAD)
 : > "$GH_STATE/$detached_sha.missing"
 touch -t "$OLD_TOUCH" "$WT/aged-detached"
 
+# Two more stale detached worktrees with commits no ref holds. Neither is classed
+# `salvageable`: one never reaches the PR lookup because only an ignored file dirties
+# it, the other is a commit GitHub still serves but no PR contains. Removal must pin
+# both, whatever the category says.
+g -C "$REPO" worktree add -q --detach "$WT/aged-detached-ignored" main
+GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
+  g -C "$WT/aged-detached-ignored" commit -q --allow-empty -m orphan-ignored
+detached_ignored_sha=$(g -C "$WT/aged-detached-ignored" rev-parse HEAD)
+: > "$GH_STATE/$detached_ignored_sha.missing"
+echo SECRET=1 > "$WT/aged-detached-ignored/.env"
+touch -t "$OLD_TOUCH" "$WT/aged-detached-ignored"
+
+g -C "$REPO" worktree add -q --detach "$WT/aged-detached-nopr" main
+GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
+  g -C "$WT/aged-detached-nopr" commit -q --allow-empty -m orphan-nopr
+detached_nopr_sha=$(g -C "$WT/aged-detached-nopr" rev-parse HEAD)
+touch -t "$OLD_TOUCH" "$WT/aged-detached-nopr"
+
 OUT="$TMPDIR_TEST/report.json"
 python3 -I "$SCRIPT" scan --root "$WT" --out "$OUT" > "$TMPDIR_TEST/scan.txt"
 
@@ -185,8 +203,8 @@ assert_jq "stale tracked change still keeps the worktree" "$OUT" '.items[] | sel
 assert_jq "stale foreign lock still keeps the worktree" "$OUT" '.items[] | select(.name=="aged-locked") | .category=="keep-locked"'
 assert_jq "stale default-tip worktree is removable" "$OUT" '.items[] | select(.name=="aged-fresh") | .category=="removable"'
 assert_jq "stale detached unpushed commit is salvageable" "$OUT" '.items[] | select(.name=="aged-detached") | .category=="salvageable"'
-assert_jq "removable is exactly the seven spent worktrees" "$OUT" \
-  '[.items[] | select(.category=="removable") | .name] | sort == [".quar.nase-cleanup-abc","aged-closed","aged-fresh","aged-ignored","aged-nopr","merged","moved"]'
+assert_jq "removable is exactly the nine spent worktrees" "$OUT" \
+  '[.items[] | select(.category=="removable") | .name] | sort == [".quar.nase-cleanup-abc","aged-closed","aged-detached-ignored","aged-detached-nopr","aged-fresh","aged-ignored","aged-nopr","merged","moved"]'
 assert_jq "salvageable is exactly the two stale unpushed worktrees" "$OUT" \
   '[.items[] | select(.category=="salvageable") | .name] | sort == ["aged-detached","aged-unpushed"]'
 
@@ -209,6 +227,16 @@ if [[ "$salvaged" == "$detached_sha" ]]; then
 else
   report 1 "the salvage branch holds the detached commit" "branch at $salvaged, commit $detached_sha"
 fi
+for pair in "aged-detached-ignored $detached_ignored_sha" "aged-detached-nopr $detached_nopr_sha"; do
+  read -r name want <<<"$pair"
+  assert_absent "apply removes $name" "$WT/$name"
+  got=$(g -C "$REPO" rev-parse --verify -q "refs/heads/nase-salvage/$name" || echo missing)
+  if [[ "$got" == "$want" ]]; then
+    report 0 "a removable detached commit is pinned before removal ($name)"
+  else
+    report 1 "a removable detached commit is pinned before removal ($name)" "branch at $got, commit $want"
+  fi
+done
 salvaged_branch=$(g -C "$REPO" rev-parse br-aged-unpushed 2>/dev/null || echo missing)
 if [[ "$salvaged_branch" == "$aged_unpushed_sha" ]]; then
   report 0 "the unpushed worktree's branch still holds its commit"

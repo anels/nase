@@ -56,6 +56,28 @@ PowerShell	2	$x=((az group delete -n x))
 PowerShell	2	Write-Output \"$((gh pr merge 1))\"
 ROWS
 
+# `gh api` and `az rest` take their method from flags, so a word that can expand into
+# flags hides a write. A variable inside a value or after a literal path stays a read.
+shell_rows expect_rc <<'ROWS'
+Bash	2	ARGS=(-X PUT -f merge_method=squash); gh api repos/o/r/pulls/12/merge \"${ARGS[@]}\"
+Bash	2	for m in -XDELETE; do gh api repos/o/r/issues/comments/1 $m; done
+Bash	2	gh api repos/o/r/issues/comments/1 \"$FLAG\"
+Bash	2	gh api repos/o/r/issues/comments/1 -q .id \"$@\"
+Bash	2	gh api repos/o/r/issues/1 -q \"${ARGS[@]}\"
+Bash	2	gh api repos/o/r/issues/1 {-q.id,-XDELETE}
+Bash	2	ARGS=(--method DELETE); az rest --url https://management.azure.com/subscriptions/x \"${ARGS[@]}\"
+Bash	2	az rest --url https://management.azure.com/subscriptions/x $EXTRA
+Bash	0	gh api \"repos/$OWNER/$REPO/pulls/$NUMBER\"
+Bash	0	gh api --paginate \"repos/$OWNER/$REPO/pulls/$NUMBER/files\" -q \"$FILTER\"
+Bash	0	gh api \"repos/$OWNER/$REPO/pulls/12\" --jq .title
+Bash	2	gh api repos/$OWNER/$REPO/pulls/12 --jq .title
+Bash	2	gh api repos/o/r/issues/comments/1 -q $X
+Bash	2	gh api repos/o/r/issues/comments/1$X
+Bash	2	gh api repos/o/r/issues/comments/`cat id`
+Bash	0	az devops invoke --org \"$ORG\" --area build --resource builds
+Bash	0	az rest --url https://management.azure.com/subscriptions/x --resource \"$APP\"
+ROWS
+
 # Ordinary quoting stays allowed in both shells.
 shell_rows expect_rc <<'ROWS'
 Bash	0	gh pr view 1 --json title --jq '.title'
