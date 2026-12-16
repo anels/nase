@@ -18,7 +18,7 @@ python3 .claude/scripts/worktree-sweep.py scan \
 
 A scan failure or `actionable 0` in the summary line means nothing to do: reply `worktree-sweep=none` and stop. A non-zero exit is a usage error, not an empty root, so fix the invocation instead of reading it as "nothing to sweep".
 
-2. Otherwise ask once with AskUserQuestion, stating the actionable count (removable plus salvageable), the MB it frees, and the kept counts. Name the permanence plainly: removable worktrees are deleted with their ignored files, including local-only ones such as `.env`; salvageable worktrees lose their directory, but apply first pins their HEAD commit with a local `nase-salvage/<name>` branch so no commit is lost. Never list paths in chat (`.claude/docs/skill-contract.md` redaction rules).
+2. Otherwise ask once with AskUserQuestion, stating the actionable count (removable plus salvageable), the MB it frees, and the kept counts. Name the permanence plainly: removable worktrees are deleted with their ignored files, including local-only ones such as `.env`; before removing any worktree, removable or salvageable, apply pins a HEAD commit that no ref contains with a local `nase-salvage/<name>` branch so no commit is lost. Never list paths in chat (`.claude/docs/skill-contract.md` redaction rules).
 
 3. On a yes, apply the report:
 

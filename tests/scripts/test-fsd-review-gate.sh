@@ -908,6 +908,36 @@ class ReviewGateTests(unittest.TestCase):
         self.assertNotIn("large_diff_canary_17a2", self.bundle.read_text(encoding="utf-8"))
         self.assertEqual(self.reduce("combined", 1, self.combined())["action"], "CONTEXT")
 
+    def test_non_utf8_source_change_blocks_proceed(self) -> None:
+        for codec in ("gbk", "utf-16"):
+            with self.subTest(codec=codec):
+                self.tearDown()
+                self.setUp()
+                body = "# \u4e2d\u6587\u6ce8\u91ca\nimport os\nos.system('unreviewed')\n"
+                (self.repo / "app.py").write_bytes(body.encode(codec))
+                self.refresh_bundle()
+                self.assertIn(
+                    {"path": "app.py", "reason": "non_utf8_diff_omitted", "tree": "CANDIDATE"},
+                    self.metadata["evidence_gaps"],
+                )
+                self.assertEqual(self.reduce("combined", 1, self.combined())["action"], "CONTEXT")
+
+    def test_binary_asset_change_declares_no_gap(self) -> None:
+        (self.repo / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n\x00\x00\xff\xfe")
+        self.refresh_bundle()
+        self.assertEqual(self.metadata["evidence_gaps"], [])
+
+    def test_truncated_file_diff_blocks_proceed(self) -> None:
+        padding = "".join(f"v_{n:05d} = 'padding padding padding padding'\n" for n in range(3500))
+        (self.repo / "app.py").write_text(padding + "unreviewed = True\n", encoding="utf-8")
+        self.refresh_bundle("--max-full-diff-lines", "0")
+        self.assertNotIn("unreviewed = True", self.bundle.read_text(encoding="utf-8"))
+        self.assertIn(
+            {"path": "app.py", "reason": "diff_truncated", "tree": "CANDIDATE"},
+            self.metadata["evidence_gaps"],
+        )
+        self.assertEqual(self.reduce("combined", 1, self.combined())["action"], "CONTEXT")
+
     def delete_credential_fixture(self, acknowledged: int, *extra_args: str) -> str:
         """Commit a fixture holding two fake credential lines, delete it, and rebuild.
 

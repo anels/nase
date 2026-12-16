@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nase_fs import atomic_write, lock_exclusive
 from nase_script import utf8_stdio
 from nase_time import local_today
-from workspace_lock import WEAK_ENV, LockError, held
+from workspace_lock import LockError, held
 
 NASE_ROOT = Path(__file__).resolve().parents[2]
 TODO_PATH = Path("workspace") / "tasks" / "todo.md"
@@ -146,10 +146,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         with ExitStack() as stack:
-            if os.name != "nt" or os.environ.get(WEAK_ENV) == "1":
-                stack.enter_context(held(root))
+            stack.enter_context(held(root))
             if os.name == "nt":
-                # Both Windows lock modes share this lock, outside the replaceable workspace.
                 lock_dir = root / ".nase-locks"
                 lock_dir.mkdir(exist_ok=True)
                 lock = stack.enter_context((lock_dir / "maintenance-schedule.lock").open("a"))

@@ -275,6 +275,16 @@ check "julia -e naming git is unparseable" "julia -e 'println(\"git\")'" '.unpar
 check "Rscript -e naming git is unparseable" "Rscript -e 'system(\"git reset --hard\")'" '.unparseable == true'
 has "command after the heredoc still runs" $'cat <<EOF\nbody\nEOF\ngh pr merge 1' "$MERGE"
 has "tab-indented heredoc terminator" $'cat <<-EOF\n\tbody\n\tEOF\ngh pr merge 1' "$MERGE"
+has "heredoc delimiter with a leading space closes on its exact line" $'cat <<\' EOF\'\nnotes\n EOF\ngh pr merge 1' "$MERGE"
+has "heredoc delimiter with a trailing space closes on its exact line" $'cat <<\'EOF \'\nnotes\nEOF \ngh pr merge 1' "$MERGE"
+lacks "an indented line does not close a plain heredoc" $'cat <<\'EOF\'\n  EOF\ngh pr merge 1\nEOF\n' gh
+lacks "a space-indented line does not close a tab-stripping heredoc" $'cat <<-\'EOF\'\n  EOF\ngh pr merge 1\nEOF\n' gh
+has "CRLF heredoc terminator" $'cat <<EOF\r\nbody\r\nEOF\r\ngh pr merge 1' "$MERGE"
+has "a carriage return does not start a comment" $'echo x\r#; gh pr merge 1' "$MERGE"
+has "a carriage return inside a word is dropped" $'gh pr mer\rge 1' "$MERGE"
+has "a backslash before CRLF does not continue the line" $'echo ok \\\r\ngh pr merge 1' "$MERGE"
+check "a lone carriage return keeps --hard as its own word" $'git reset --hard\rWrite-Host ok' \
+  '[.invocations[].argv[]] | index("--hard") != null'
 has "two heredocs on one line" $'cat <<A <<B\nx\nA\ny\nB\ngh pr merge 1' "$MERGE"
 has "here-string into bash is a script" "bash <<<'gh pr merge 1'" "$MERGE"
 has "here-string with a space" "bash <<< 'gh pr merge 1'" "$MERGE"

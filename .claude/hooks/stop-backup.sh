@@ -9,6 +9,16 @@ HOOK_DIR=${BASH_SOURCE[0]%/*}
 
 set -euo pipefail
 
+# SessionEnd cancels its hooks after at most 60s, whatever their `timeout` says, and a
+# large workspace takes longer. Without Python the backup still runs in the foreground.
+if [ "${1:-}" = "--detach" ]; then
+  detach_python=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
+  if [ -n "$detach_python" ] \
+    && "$detach_python" "$HOOK_DIR/../scripts/detach-run.py" "$BASH" "${BASH_SOURCE[0]}"; then
+    exit 0
+  fi
+fi
+
 # ---------------------------------------------------------------------------
 # log_status — write timestamped entry to .backup-status and stdout (P1-BAK-03)
 # ---------------------------------------------------------------------------
@@ -17,7 +27,8 @@ log_status() {
   local entry
   entry="$(date +%Y-%m-%dT%H:%M:%S) [$level] $msg"
   echo "[stop-backup] $entry"
-  if [ -n "${NASE_ROOT:-}" ]; then
+  # While a restore has workspace/ moved aside, writing here would recreate it.
+  if [ -n "${NASE_ROOT:-}" ] && [ ! -e "$NASE_ROOT/.nase-restore/transaction.json" ]; then
     mkdir -p "$NASE_ROOT/workspace/logs"
     echo "$entry" >> "$NASE_ROOT/workspace/logs/.backup-status"
   fi
@@ -252,9 +263,11 @@ if ! claim_file "$LOCK_PID"; then
   exit 0
 fi
 SNAPSHOT_DIR=""
+RUNNING_MARK=""
 cleanup_backup() {
   # Only remove a lock this run still owns; a reclaimer may have replaced it.
   if [ "$(cat "$LOCK_PID" 2>/dev/null || true)" = "$$" ]; then
+    [ -z "${RUNNING_MARK:-}" ] || rm -f "$RUNNING_MARK"
     rm -rf "$LOCK_DIR"
   fi
   if [ -n "$SNAPSHOT_DIR" ] && [ -d "$SNAPSHOT_DIR" ]; then
@@ -262,6 +275,9 @@ cleanup_backup() {
   fi
 }
 trap cleanup_backup EXIT
+# Left behind only by a run that was killed; session-start.sh reports an old one.
+RUNNING_MARK="$NASE_ROOT/.nase-locks/backup-running"
+{ mkdir -p "${RUNNING_MARK%/*}" && date +%Y-%m-%dT%H:%M:%S > "$RUNNING_MARK"; } 2>/dev/null || true
 
 # ---------------------------------------------------------------------------
 
@@ -770,6 +786,8 @@ fi
 # bounds what a single busy day can leave behind. A time-only window places no
 # bound on how many archives one day contributes, which is how this target
 # reached four figures.
+#
+# Neither clause runs while the new archive is under half the size of the largest one.
 # ---------------------------------------------------------------------------
 # Collect backup zips ascending by name (= chronological order). Globbing instead of
 # parsing `ls` matters more here than at the throttle read: this list feeds `rm -f`.
@@ -788,6 +806,18 @@ for archive_candidate in "$TARGET"/nase-backup-*.zip; do
   BACKUPS+=("$archive_candidate")
 done
 DELETED=0
+
+# A workspace that lost most of its content still archives cleanly. Pruning on behalf of
+# that archive would delete the last good copies.
+if [ -n "$RETENTION_COUNT$RETENTION_DAYS" ] && [ "${#BACKUPS[@]}" -gt 0 ]; then
+  NEW_BYTES=$(wc -c < "$ZIP_PATH" | tr -d '[:space:]')
+  LARGEST_BYTES=$({ wc -c "${BACKUPS[@]}" 2>/dev/null || true; } \
+    | awk '$2 != "total" && $1 > max { max = $1 } END { print max + 0 }')
+  if [ $((NEW_BYTES * 2)) -lt "$LARGEST_BYTES" ]; then
+    log_status "WARNING" "$ZIP_NAME is $NEW_BYTES bytes, under half of the largest kept archive ($LARGEST_BYTES bytes) - retention cleanup skipped; check workspace/ for lost files, then move the larger archives out of $TARGET to resume cleanup"
+    exit 0
+  fi
+fi
 
 if [ -n "$RETENTION_DAYS" ]; then
   if [ -z "$RETENTION_CUTOFF" ]; then

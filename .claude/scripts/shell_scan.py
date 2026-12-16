@@ -226,6 +226,7 @@ class Invocation:
     argv: list[str]
     dyn: list[bool]
     glob: list[bool] = field(default_factory=list)
+    split: list[bool] = field(default_factory=list)
     via: tuple[str, ...] = ()
     wrappers: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
@@ -311,7 +312,7 @@ class ScanResult:
 
 
 class _Word:
-    __slots__ = ("assign_end", "dyn", "expand", "glob", "quoted", "text")
+    __slots__ = ("assign_end", "dyn", "expand", "glob", "quoted", "split", "text")
 
     def __init__(self, text: str = "", dyn: bool = False, quoted: bool = False) -> None:
         self.text = text
@@ -320,6 +321,7 @@ class _Word:
         self.assign_end = -1
         self.expand: list[str] | None = None
         self.glob = False
+        self.split = False
 
 
 class _Heredoc:
@@ -1056,7 +1058,10 @@ class _Parser:
                 if first_special < 0:
                     first_special = len("".join(parts))
                 before = self.i
+                was_dynamic, w.dyn = w.dyn, False
                 self._dollar(parts, w, False, self.i == start)
+                w.split = w.split or w.dyn
+                w.dyn = w.dyn or was_dynamic
                 if self.i == before:
                     self.i += 1
                 continue
@@ -1065,7 +1070,7 @@ class _Parser:
                     first_special = len("".join(parts))
                 end = self._backtick(self.i)
                 parts.append(t[self.i : end])
-                w.dyn = True
+                w.dyn = w.split = True
                 self.i = end
                 continue
             if c == "{" and self._brace_expansion_at(self.i):
@@ -1160,7 +1165,7 @@ class _Parser:
                 end = n if eol < 0 else eol
                 line = t[self.i : end]
                 self.i = n if eol < 0 else eol + 1
-                if line.strip() == heredoc.delim:
+                if (line.lstrip("\t") if heredoc.strip else line) == heredoc.delim:
                     break
                 lines.append(line)
             heredoc.span = (start, self.i)
@@ -1682,15 +1687,18 @@ class _Parser:
         argv = [w.text for w in rest]
         dyn = [w.dyn for w in rest]
         glob = [w.glob for w in rest]
+        split = [w.split for w in rest]
         if tail_dynamic:
             argv.append(XARGS_INPUT)
             dyn.append(True)
             glob.append(False)
+            split.append(True)
         if argv and rest[0].text in self.scan.aliases:
             value = self.scan.aliases[rest[0].text]
             argv = value + argv[1:]
             dyn = [False] * len(value) + dyn[1:]
             glob = [False] * len(value) + glob[1:]
+            split = [False] * len(value) + split[1:]
             via = (*via, f"alias:{rest[0].text}")
             alias_dynamic = False
         elif argv and rest[0].text in self.scan.dynamic_aliases:
@@ -1702,6 +1710,7 @@ class _Parser:
             argv=argv,
             dyn=dyn,
             glob=glob,
+            split=split,
             via=via,
             wrappers=tuple(wrappers),
             env=dict(env),
@@ -2170,6 +2179,19 @@ def _drop_inert_function_calls(state: _Scan) -> None:
 
 
 def scan(command: str) -> ScanResult:
+    result = _scan_once(command)
+    if "\r" in command:
+        # Git Bash drops carriage returns before it parses, and bash on macOS and Linux
+        # keeps them, so a guard has to see what either shell would run.
+        dropped = _scan_once(command.replace("\r", ""))
+        result.invocations += dropped.invocations
+        result.unparseable = result.unparseable or dropped.unparseable
+        result.events += dropped.events
+        result.visible_text += "\n" + dropped.visible_text
+    return result
+
+
+def _scan_once(command: str) -> ScanResult:
     state = _Scan()
     parser = _Parser(command, state, _Ctx(), 0, (), True)
     parser.parse_list()

@@ -316,6 +316,36 @@ def fully_qualified(path: str) -> bool:
     return bool(os.path.splitdrive(path)[0]) and os.path.isabs(path)
 
 
+# What cmd.exe acts on when it re-reads a batch file's command line. A quote counts,
+# because it ends the quoting that would protect the others.
+CMD_METACHARACTERS = frozenset('&|<>^%!"\r\n')
+
+
+def without_cmd_reparse(program: str, args: list[str]) -> list[str]:
+    """The argv for `program`, without letting cmd.exe read `args` as syntax.
+
+    Windows runs a `.cmd` or `.bat` through cmd.exe even without a shell. The Azure CLI's
+    `az.cmd` only starts its bundled Python, so that is started directly; any other batch
+    file is refused when an argument holds a metacharacter.
+    """
+    if not program.lower().endswith((".bat", ".cmd")):
+        return [program, *args]
+    if os.path.basename(program).lower() == "az.cmd":
+        bundled = os.path.normpath(
+            os.path.join(os.path.dirname(program), os.pardir, "python.exe")
+        )
+        if os.path.isfile(bundled):
+            return [bundled, "-IBm", "azure.cli", *args]
+    for argument in args:
+        if CMD_METACHARACTERS.intersection(argument):
+            raise OSError(
+                f"{program} is a batch file, and cmd.exe would run or rewrite part of "
+                f"the argument {argument!r}. Install an .exe of the CLI, or move the "
+                "value into a file the CLI reads."
+            )
+    return [program, *args]
+
+
 def launch_argv(argv: list[str]) -> list[str]:
     """Resolve the program on PATH; Windows ships `az` as `az.cmd`, which a bare name misses.
 
@@ -341,7 +371,7 @@ def launch_argv(argv: list[str]) -> list[str]:
     for base in bases:
         for suffix in suffixes:
             if os.path.isfile(base + suffix):
-                return [base + suffix, *argv[1:]]
+                return without_cmd_reparse(base + suffix, argv[1:])
     raise FileNotFoundError(
         f"no '{program}' file in a fully qualified PATH entry or program path; "
         "the current directory and relative paths are not searched"

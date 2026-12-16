@@ -79,6 +79,8 @@ def normalize_member(raw: str) -> str:
             continue
         if part == "..":
             raise RestoreError(f"archive contains parent traversal: {raw!r}")
+        if sys.platform == "win32" and ":" in part:
+            raise RestoreError(f"archive contains a Windows drive or stream path: {raw!r}")
         parts.append(unicodedata.normalize("NFC", part))
     if not parts:
         raise RestoreError(f"archive member has no usable path: {raw!r}")
@@ -818,15 +820,25 @@ def apply_restore(root: Path, manifest_path: Path) -> dict[str, Any]:
                 "had_old_content": has_old_content,
             }
             write_journal(root, journal)
+            try:
+                if has_old_content:
+                    snapshot_dir.mkdir(mode=0o700)
+                    fsync_dir(root.parent)
+                    workspace.rename(snapshot_dir / "workspace")
+                elif workspace.exists():
+                    workspace.rmdir()
+            except OSError as exc:
+                with contextlib.suppress(OSError):
+                    snapshot_dir.rmdir()
+                shutil.rmtree(candidate, ignore_errors=True)
+                clear_journal(root)
+                raise RestoreError(
+                    f"workspace cannot be moved aside, nothing was restored: {exc}. "
+                    f"Close programs that have files open under {workspace} and retry"
+                ) from exc
+            fsync_dir(root)
             if has_old_content:
-                snapshot_dir.mkdir(mode=0o700)
-                fsync_dir(root.parent)
-                workspace.rename(snapshot_dir / "workspace")
-                fsync_dir(root)
                 fsync_dir(snapshot_dir)
-            elif workspace.exists():
-                workspace.rmdir()
-                fsync_dir(root)
             journal["state"] = "old_moved"
             write_journal(root, journal)
             try:
@@ -944,12 +956,6 @@ def recover_restore(root: Path) -> dict[str, Any]:
                 if workspace.exists():
                     if not journal.get("had_live_workspace"):
                         raise foreign_workspace_error(root, paths)
-                    if inventory(workspace)["inventory_hash"] != journal.get(
-                        "old_inventory_hash"
-                    ):
-                        raise RestoreError(
-                            "prepared restore workspace drifted; preserving workspace, candidate, and journal"
-                        )
                     if snapshot_artifact:
                         if (
                             snapshot_dir is None

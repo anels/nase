@@ -64,6 +64,18 @@ if is_guard_hook "$HOOK_NAME" && [ ! -f "$ROOT/.claude/hooks/$HOOK_NAME" ]; then
   exit 2
 fi
 
+# An interrupted restore has workspace/ moved aside, and `recover` refuses to replace a
+# workspace/ that reappeared. These hooks write under it, so they wait.
+if [ -e "$ROOT/.nase-restore/transaction.json" ]; then
+  case "$HOOK_NAME" in
+    session-start.sh)
+      echo "[session-start] WARNING: an interrupted workspace restore is pending and workspace hooks are paused. Finish it first: python3 .claude/scripts/restore-workspace.py recover --root ."
+      exit 0
+      ;;
+    stop-backup.sh|stop-todos.sh|track-*.sh|worktree-log.sh|pre-compact-*.sh) exit 0 ;;
+  esac
+fi
+
 is_observe_hook() {
   if is_guard_hook "$HOOK_NAME"; then
     return 1

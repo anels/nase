@@ -287,7 +287,7 @@ from nase_domain_map import read_domain_map_text
 sys.stdout.write(read_domain_map_text(Path(sys.argv[1])))
 PY
   assembled="$tmpdir/domain-map-assembled.md"
-  PYTHONPATH=.claude/scripts python3 "$tmpdir/assemble.py" "$MAP" > "$assembled"
+  PYTHONIOENCODING=utf-8 PYTHONPATH=.claude/scripts python3 "$tmpdir/assemble.py" "$MAP" > "$assembled"
   ungrouped=$(awk '
     /^## Projects/ { in_projects = 1; group = ""; next }
     /^## / { in_projects = 0 }

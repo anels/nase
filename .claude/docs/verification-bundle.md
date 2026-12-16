@@ -37,7 +37,7 @@ The first bundle line is machine-readable `fsd-artifact` JSON. It records:
 - changed-path count and hash
 - deterministic evidence metadata and its tested `candidate_tree_oid`
 - requested bound-context metadata
-- symlink, gitlink, missing-blob, special-file, credential-like path, or omitted-diff evidence gaps
+- symlink, gitlink, missing-blob, special-file, credential-like path, or omitted-diff evidence gaps, including a changed non-UTF-8 file that is not an image, font, or media type (`non_utf8_diff_omitted`) and a per-file diff cut at 64 KiB (`diff_truncated`)
 - bounded binary-path object metadata; binary patches are never embedded
 
 `--reviewer-identity-output` writes trusted JSON containing the resolved `base_oid`, `candidate_tree_oid`, `contract_inventory_sha256`, and SHA-256 of the exact finished bundle bytes. Keep it outside the target repository, pass it outside the untrusted bundle section of the reviewer prompt, and require the reviewer to copy it exactly into `result.artifact`. Pass the same captured bundle value to every reducer invocation as `--expected-bundle-sha256` together with the independently resolved `--expected-base-oid`. This rejects body tampering or an incorrect diff base even when a reviewer echoes the bundle's self-description.

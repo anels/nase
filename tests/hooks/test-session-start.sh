@@ -443,6 +443,24 @@ printf '%s\n' '2026-05-28T11:00:00 [OK] workspace unchanged since last archive -
 out=$(cd "$repo" && bash .claude/hooks/session-start.sh)
 assert_not_contains "a later clean run clears the surfaced warning" "$out" "last backup had an issue"
 
+printf '%s [OK] created nase-backup-fresh.zip (1M)\n' "$(date +%Y-%m-%dT%H:%M:%S)" > "$repo/workspace/logs/.backup-status"
+out=$(cd "$repo" && bash .claude/hooks/session-start.sh)
+assert_not_contains "a fresh backup is not called stale" "$out" "no successful backup in the last"
+assert_not_contains "no unfinished-run warning without a record" "$out" "never finished"
+
+printf '%s\n' '2020-01-02T03:04:05 [OK] created nase-backup-20200102-030405.zip (1M)' > "$repo/workspace/logs/.backup-status"
+out=$(cd "$repo" && bash .claude/hooks/session-start.sh)
+assert_contains "an old last-good date is called stale" "$out" "no successful backup in the last 3 days"
+
+mkdir -p "$repo/.nase-locks"
+printf '2020-01-02T03:04:05\n' > "$repo/.nase-locks/backup-running"
+out=$(cd "$repo" && bash .claude/hooks/session-start.sh)
+assert_not_contains "a run that just started is not called unfinished" "$out" "never finished"
+touch -t 202001020304 "$repo/.nase-locks/backup-running"
+out=$(cd "$repo" && bash .claude/hooks/session-start.sh)
+assert_contains "a killed backup run is surfaced" "$out" "a backup started at 2020-01-02T03:04:05 never finished"
+rm "$repo/.nase-locks/backup-running"
+
 cp "$repo/.local-paths" "$repo/.local-paths.bak"
 {
   printf 'SomeRepo=%s\n' "$fixture/missing-repo"
