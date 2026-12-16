@@ -675,6 +675,7 @@ assert_cmd "recovery validates journal namespaces and candidate/snapshot invento
 python3 - "$ROOT" "$TMPROOT/interrupted" <<'PY'
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -683,6 +684,8 @@ from unittest import mock
 
 repo, base = Path(sys.argv[1]), Path(sys.argv[2])
 base.mkdir()
+# CreateProcess finds System32\bash.exe (WSL) before PATH, so resolve Git Bash the way the shell does.
+bash = shutil.which("bash") or "bash"
 sys.path.insert(0, str(repo / ".claude/scripts"))
 spec = importlib.util.spec_from_file_location("restore_workspace", repo / ".claude/scripts/restore-workspace.py")
 module = importlib.util.module_from_spec(spec)
@@ -783,9 +786,11 @@ dispatch = (root / ".claude/scripts/hook-dispatch.sh").as_posix()
 payload = '{"session_id":"s","prompt":"/nase:restore","tool_name":"Skill","tool_input":{"skill":"nase:restore"}}'
 outputs = {}
 for hook in ("session-start.sh", "track-skill-prompt.sh", "track-skill.sh", "stop-todos.sh", "stop-backup.sh"):
-    run = subprocess.run(["bash", dispatch, hook], input=payload, env=env, cwd=root,
+    run = subprocess.run([bash, dispatch, hook], input=payload, env=env, cwd=root,
                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
     outputs[hook] = run.stdout
+    if run.returncode != 0:
+        failed.append(f"{hook} exited {run.returncode} via {bash}: {run.stderr.strip()[:300]}")
     check(f"{hook} does not recreate workspace/ during a pending restore", not (root / "workspace").exists())
 check("session-start names the pending restore", "interrupted workspace restore" in outputs["session-start.sh"])
 if (root / "workspace").exists():
