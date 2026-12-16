@@ -74,6 +74,8 @@ roles:
 #   ----------------   -------------------------------------------   --------
 #   design             KB + repo + workspace context scans           (persisted haiku agents)
 #   design             auto Step 4a scoring the draft                verifier
+#   brainstorm         Step 1 independent key derivation             worker
+#   brainstorm         Step 4 overturn of the picked candidate       verifier
 #   design             grill branch resolution (codebase/config)     lookup
 #   design             architecture trade-off with no local          architect  (reserved: no live spawn site yet;
 #                      precedent, cross-repo or security-shaped     see design.md Step 4 for activation rule)
