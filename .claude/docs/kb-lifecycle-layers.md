@@ -38,10 +38,10 @@ The ADR layer maps to the `Decision` page shape in `.claude/docs/kb-template.md 
 ## Promoting a dated gotcha to Living
 
 1. Re-verify the gotcha against current `HEAD` or current config. A gotcha that no longer reproduces is archived, not promoted.
-2. Rewrite it as a present-tense constraint. Drop the incident narrative.
-3. Place it under the Living section that owns the subsystem.
+2. Rewrite it as a present-tense constraint. Keep the exact identifiers someone would search for (code symbols, config keys or error codes), the working method and its limits. Leave incident details in the dated record.
+3. Place it under the Living section that owns the subsystem. Before replacing or archiving the source, follow the proposed anchor in the preview. It MUST resolve to one section that can answer the original question on its own. If that check fails, keep the source and report the gap.
 4. In the dated block, replace the gotcha text with one line, `Promoted -> <target anchor> (YYYY-MM-DD)`.
-5. Leave the dated block's remaining measurements untouched.
+5. Leave the dated block's remaining measurements untouched. After promotion, reopen only the target section. Report a missing or misplaced rule as unresolved.
 
 ## Batch distillation
 

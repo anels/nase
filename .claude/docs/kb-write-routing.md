@@ -92,10 +92,16 @@ guarded write:
    `high`; a Confluence page (a written decision) grounds `medium` on its own; a
    Slack thread (a discussion) caps at `medium` and must carry provenance
    (channel, date, link). See `kb-template.md -> Entry schema`.
-6. Build every complete proposed file, evaluate size and links, then stage and
-   apply each through `workspace-write-guard.py` with its final drift check.
+6. Build every complete proposed file and evaluate size and links. For
+   corrections, check the diff against the surrounding section and known
+   conflicts. Fix claims that depend on the old premise within scope. Preserve
+   exact lookup terms and valid methods, including their version limits.
+   Stage and apply each file through `workspace-write-guard.py` with its final drift check.
    Apply KB content before its domain-map metadata update. A domain-map scope note is
    rewritten in place under `.claude/docs/repo-resolution.md -> Scope notes`, never appended to.
+   After a correction, reopen only changed or conflicting passages you could
+   not verify from the original text and diff. Report unresolved conflicts
+   without extending the approved write.
 
 The initiating skill may still decide when to write, which evidence to gather,
 and whether confirmation is required. This contract only standardizes what is
