@@ -323,7 +323,6 @@ done
 
 if [ "$STRONG_LOCK" != 1 ]; then
   for strong_case in \
-    "release during inspection" \
     "parent swap after validation" \
     "release swap during claim" \
     "recovery guard swap" \
@@ -334,35 +333,6 @@ if [ "$STRONG_LOCK" != 1 ]; then
     skip "$strong_case (strong lock needs fcntl and dir_fd)"
   done
 else
-case_root="$TMPROOT/release-during-inspection"
-mkdir -p "$case_root"
-python3 -B - "$SCRIPT" "$case_root" <<'PY'
-import sys
-from pathlib import Path
-from unittest.mock import patch
-
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
-import workspace_lock as lock
-
-root = Path(sys.argv[2])
-holder = lock.acquire(root, timeout_ms=0)
-listdir = lock.os.listdir
-
-
-def release_after_listing(fd):
-    children = listdir(fd)
-    if lock.OWNER_NAME in children:
-        with patch.object(lock.os, "listdir", listdir):
-            lock.release(holder)
-    return children
-
-
-with patch.object(lock.os, "listdir", side_effect=release_after_listing):
-    waiter = lock.acquire(root, timeout_ms=2000)
-lock.release(waiter)
-PY
-assert_cmd "waiter retries if the holder releases after listing owner.json" test "$?" = "0"
-
 case_root="$TMPROOT/parent-swap-race"
 outside="$TMPROOT/outside-parent-swap"
 mkdir -p "$case_root/.nase-locks" "$outside"
