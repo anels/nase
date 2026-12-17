@@ -119,7 +119,8 @@ make test
 ## Other
 unrelated
 PAGE
-out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" Build --compact)
+# Native Windows Python emits CRLF on stdout. Compare logical lines here.
+out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" Build --compact | sed $'s/\r$//')
 expected=$(printf '## Build\nmake all\n~~~\n### 2026-11-01 example\nkeep code\n~~~\n### 2026-11-02 install\n[omitted L8-10]\n### Checks\nmake test')
 check "compact get folds only dated subtrees and keeps ranges" "$([ "$out" = "$expected" ] && echo 1 || echo 0)" "$out"
 out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" "2026-11-02 install" --compact)
