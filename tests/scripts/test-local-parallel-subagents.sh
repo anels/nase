@@ -101,6 +101,9 @@ assert_contains "kb-review references the lifecycle layers doc" ".claude/command
 assert_contains "lifecycle layers refuse to guess a status" ".claude/docs/kb-lifecycle-layers.md" "MUST NOT pick a status when verification fails"
 assert_contains "lifecycle layers state a MUST NOT be written rule" ".claude/docs/kb-lifecycle-layers.md" "MUST NOT be written"
 assert_contains "lifecycle layers keep the unknown valid-time fallback" ".claude/docs/kb-lifecycle-layers.md" "true since unknown"
+assert_contains "distillation preserves lookup terms" ".claude/docs/kb-lifecycle-layers.md" "exact identifiers"
+assert_contains "promotion checks the destination before retiring the source" ".claude/docs/kb-lifecycle-layers.md" "answer the original question"
+assert_contains "corrections check dependent claims" ".claude/docs/kb-write-routing.md" "old premise"
 assert_contains "effort lifecycle points to stable kb-review section" ".claude/docs/effort-lifecycle.md" 'Deep review -> Authoritative state'
 assert_contains "kb relationship graph points to stable kb-review section" ".claude/docs/kb-relationship-graph.md" 'Deep review -> Content and relationships'
 assert_contains "kb staleness points to stable kb-review section" ".claude/docs/kb-staleness.md" 'Deep review -> Content and relationships'
