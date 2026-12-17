@@ -3,7 +3,7 @@
 
 Subcommands:
   outline <file> [--depth N]            heading tree with line ranges and token estimates
-  get <file> <heading>                  print one section (heading line through its end)
+  get <file> <heading> [--compact]      print one section (heading line through its end)
   replace <file> <heading> --content-file F --out OUT
   append-under <file> <heading> --content-file F --out OUT
 
@@ -117,9 +117,9 @@ def cmd_outline(args: argparse.Namespace) -> int:
     return 0
 
 
-def pick(args: argparse.Namespace, lines: list[str]) -> dict:
+def pick(args: argparse.Namespace, sections: list[dict]) -> dict:
     try:
-        return find_section(parse_sections(lines), args.heading)
+        return find_section(sections, args.heading)
     except LookupError as exc:
         print(f"kb-section: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
@@ -161,7 +161,7 @@ def cmd_edit(args: argparse.Namespace) -> int:
         print("kb-section: --out must not be the same file as <file>", file=sys.stderr)
         return 1
     lines, trailing = split_lines(raw)
-    s = pick(args, lines)
+    s = pick(args, parse_sections(lines))
     new = match_eol(read_lines(args.content_file), "\r\n" in raw)
     keep = content_end(lines, s)
     gap = lines[keep : s["end"]]
@@ -185,6 +185,7 @@ def build_parser() -> argparse.ArgumentParser:
     g = sub.add_parser("get")
     g.add_argument("file")
     g.add_argument("heading")
+    g.add_argument("--compact", action="store_true", help="fold dated subsections into headings and line ranges")
     g.set_defaults(fn=cmd_get)
     for name in ("replace", "append-under"):
         e = sub.add_parser(name)
@@ -198,8 +199,20 @@ def build_parser() -> argparse.ArgumentParser:
 
 def cmd_get(args: argparse.Namespace) -> int:
     lines = read_lines(args.file)
-    s = pick(args, lines)
-    text = "\n".join(lines[s["start"] - 1 : s["end"]])
+    sections = parse_sections(lines)
+    s = pick(args, sections)
+    cursor = s["start"]
+    output = [lines[cursor - 1]]
+    if args.compact:
+        for child in sections:
+            if not cursor < child["start"] < child["end"] <= s["end"]:
+                continue
+            if re.match(r"^\d{4}-\d{2}-\d{2}(?:\s|$)", child["title"]):
+                output.extend(lines[cursor : child["start"]])
+                output.append(f"[omitted L{child['start'] + 1}-{child['end']}]")
+                cursor = child["end"]
+    output.extend(lines[cursor : s["end"]])
+    text = "\n".join(output)
     print(text)
     # Only a successful get identifies a section. Keep telemetry best-effort.
     with contextlib.suppress(Exception):

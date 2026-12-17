@@ -103,6 +103,30 @@ printf '# T\n\n## A\n````\n```\n## not a heading\n```\n````\n\n## B\nb\n' > "$FE
 out=$(python3 "$SCRIPT" outline "$FENCE4")
 check "a 3-backtick line does not close a 4-backtick fence" "$(grep -q 'not a heading' <<< "$out" && echo 0 || echo 1)" "$out"
 
+cat > "$FIXTURE/build.md" <<'PAGE'
+## Build
+make all
+~~~
+### 2026-11-01 example
+keep code
+~~~
+### 2026-11-02 install
+details
+#### Context
+more history
+### Checks
+make test
+## Other
+unrelated
+PAGE
+out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" Build --compact)
+expected=$(printf '## Build\nmake all\n~~~\n### 2026-11-01 example\nkeep code\n~~~\n### 2026-11-02 install\n[omitted L8-10]\n### Checks\nmake test')
+check "compact get folds only dated subtrees and keeps ranges" "$([ "$out" = "$expected" ] && echo 1 || echo 0)" "$out"
+out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" "2026-11-02 install" --compact)
+check "a directly selected date keeps its details" "$(grep -q 'more history' <<< "$out" && echo 1 || echo 0)" "$out"
+out=$(python3 "$SCRIPT" get "$FIXTURE/build.md" Build)
+check "default get still includes dated content" "$(grep -q 'more history' <<< "$out" && echo 1 || echo 0)" "$out"
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 [ "$fail" -eq 0 ]
