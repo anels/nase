@@ -195,6 +195,7 @@ FAST_SCRIPT_TESTS=(
   tests/scripts/test-fsd-preflight.sh
   tests/scripts/test-fsd-review-gate.sh
   tests/scripts/test-pr-review-eval.sh
+  tests/scripts/test-review-evidence.sh
   tests/scripts/test-skill-eval-run.sh
   tests/scripts/test-nase-json.sh
   tests/scripts/test-voice-profile-routing.sh
@@ -722,6 +723,7 @@ run_skill_overlap() {
 
 run_evals() {
   section "skill evals"
+  run_gate "test-review-evidence.sh" bash tests/scripts/test-review-evidence.sh
   run_gate "test-pr-review-eval.sh" bash tests/scripts/test-pr-review-eval.sh
   run_gate "test-skill-eval-run.sh" bash tests/scripts/test-skill-eval-run.sh
 }
@@ -828,7 +830,7 @@ run_changed_extras() {
   if grep -qE '^(\.claude/commands/nase/[^/]+\.md|\.claude/docs/[^/]+\.md|tests/check-subagent-dispatch\.sh)$' <<< "$changed"; then
     run_subagent_dispatch
   fi
-  if grep -qE '^(evals/(pr-review|core-workflows)/|\.claude/scripts/(pr-review-eval|skill-eval-run)\.py|tests/scripts/test-(pr-review-eval|skill-eval-run)\.sh)' <<< "$changed"; then
+  if grep -qE '^(evals/(pr-review|core-workflows)/|\.claude/scripts/(pr-review-eval|skill-eval-run|review_evidence)\.py|tests/scripts/(review_evidence_test\.py|test-(pr-review-eval|skill-eval-run|review-evidence)\.sh))' <<< "$changed"; then
     run_evals
   fi
 

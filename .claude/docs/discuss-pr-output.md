@@ -19,7 +19,9 @@ Read this file only when /nase:discuss-pr reaches Step 6. It owns the user-visib
 
 **Mandatory de-duplication filter (apply before presenting):** map each candidate finding against the existing comment set already fetched in Step 2; do not re-fetch. Drop candidates whose `(file, line, claim)` overlaps an existing open or resolved thread from a human or bot reviewer. If every candidate drops out, output `0 inline + 0 top-level` and state that prior reviewers already covered the diff.
 
-**Output discipline:** chat only, no file write. The narrative/skeleton split is the entrypoint's Discipline block; it applies to every render below without restating.
+Run `python3 .claude/scripts/review_evidence.py "$REVIEW_DIR/record.json"` before presentation and again after Step 6.5 on the current head. Treat errors as unverified and stop draft generation. If the head changed, refresh the inputs and repeat the review. Resolve the returned IDs against Step 4c privately.
+
+**Output discipline:** chat only, no report file. The narrative/skeleton split is the entrypoint's Discipline block; it applies to every render below without restating.
 
 Order in chat:
 1. Summary line - counts per severity/disposition + dropped count
@@ -28,11 +30,11 @@ Order in chat:
 4. Risk map - selected specialist list + one-line reason for any skipped optional specialist, then one line each for the review tier and passes run, ledger coverage (`{reviewed}/{total}`, skipped count), dossier sources used (with any `not queried`), and the contract-edge result (repos scanned, symbols with hits, or `no contract surface`)
 5. **Verification block** (from Step 5.5) - recommended bar + PR-description plan status
 6. PR Quality Scorecard (table below)
-7. Findings grouped by severity/disposition; confidence remains a separate evidence score
+7. Separate **Verified** from **Pending verification**. Group by severity/disposition, show confidence separately. For each pending lead give its reason and a specific next check. Keep it out of external titles, verdict claims, questions and drafts. Count dropped and refuted items separately.
 8. Triage classifications from Step 3 - if any unresolved comments existed
 9. Inline open questions - one bullet each for domain inputs code tracing cannot answer.
 
-The nine items above render as one block and then the work continues in the same turn: Step 6.5 auto-traces whatever is left, and Step 7 asks the draft question. The report looks like a finished deliverable, which is exactly why it is easy to stop on - but the only turn boundary before any write is Step 7's `AskUserQuestion`. A review that ends at the report leaves the user holding an analysis with no offer to act on it.
+Render the nine items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
 
 ### Sense Check block
 
@@ -140,14 +142,7 @@ There is no pre-draft question. Drafting inline comments is local and private - 
 
 Then enforce the outgoing-comment research gate from Step 4c. Every draft must have a complete private record, a current diff coordinate, and a `Publish decision: draft`. Drop candidates with missing evidence, unresolved coordinates, duplicate root causes, sensitive evidence that cannot be safely summarized, or a kind-specific gate failure.
 
-"Current diff coordinate" is mechanically checkable, and this text is about to be posted on someone else's PR - so check it mechanically. Write the assembled drafts to a file and run:
-
-```bash
-python3 .claude/scripts/citation-validator.py "{drafts_file}" \
-  --root nase="$(git rev-parse --show-toplevel)" --repo-root {alias}="{repo_path}" --format json
-```
-
-Exit `1` means a cited `path:line`, PR URL, or Jira key does not resolve: re-anchor or drop that draft, never post it. Exit `2` is `UNKNOWN` (Confluence needs MCP) - a private-source citation should not have been in a GitHub-bound draft anyway, so treat it as a prompt to cut the citation. Exit `3` or `4` means nothing was validated; fix the invocation and rerun rather than posting unchecked drafts. Full contract: `.claude/docs/citation-validator.md → Result and exit semantics`.
+Only for the returned `draft_ids`, add `public` entries keyed by ID containing `inline` and a safe, one-sentence `summary` of that finding. Rerun the script. Show only its ordered `drafts`. It checks the actual diff coordinates and runs `citation-validator.py` on the text separately. Fix or drop unsafe and unresolved citations, then recompute. A valid file length alone cannot establish a hunk or a behavior. See `.claude/docs/citation-validator.md` for exit semantics.
 
 Continue straight to Step 8 with the surviving drafts. **Draft format** (used by both the posted review and the chat-only path):
 
@@ -201,6 +196,8 @@ Always enter, including when Step 7 left zero drafts (`comments: []`). There is 
 `REQUEST_CHANGES` is exceptional. It requires a PR-introduced issue with confidence ≥ 80, a concrete failure or binding-policy violation, no safe follow-up path, and an explicit must-not-merge reason. It is not limited to already-observed production incidents: confirmed acceptance-criteria failure, compile/build break, security/privacy/data-integrity violation, public-contract break, or unsafe deploy/migration/rollback may qualify. Missing tests alone do not.
 
 Eligible states for a non-owned PR: `APPROVE` only when there is no blocking issue and no `needs-answer`; `COMMENT` only when there is no blocking issue; `REQUEST_CHANGES` only when a confirmed `issue (blocking)` has a `must_not_merge_reason` and no safe defer. For a self-authored PR, `COMMENT` is the only eligible state. With one of the cannot-approve reasons above, `APPROVE` is not eligible.
+
+Use the returned `eligible` states. A pending material premise precludes approval and never supplies a blocking reason. When no publishable finding supports the verdict, record an independent `assessment` with the eligible `event`, a one-sentence safe `summary`, and nonempty `sources` naming verified observations behind that sentence. For COMMENT, describe only the verified coverage gap. Without a safe independent statement, keep the verdict in chat and do not prepare a write.
 
 **Build the recommended payload, then ask once.** Build the options from eligible states only: prepare the manifest for the recommended state and show it - `jq . "$MANIFEST"`, the body, the inline-comment count (possibly 0), and the one-line check status from the gate display - immediately before the question. Then make one `AskUserQuestion` call with at most four options: the recommended state, the next eligible state when one exists, keep in chat, discard. A third eligible state is reachable under Other. Carry the terminology question from `.claude/docs/terminology-discovery.md` as a second `questions` entry in the same call when it produced candidates, so the run still asks once. A zero-draft Step 8 carries it the same way; on a self-authored zero-draft PR there is no submission gate, so ask it alone.
 

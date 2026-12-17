@@ -22,3 +22,27 @@ under `workspace/stats/skill-evals/`; live model runs are manual and paid, never
 part of CI. Use `coverage` to view structural, invocation, outcome, and human
 evidence separately, then `review` to accept or reject a current passing output
 receipt.
+
+### Tenant grounding case
+
+For `discuss-pr-problem-first`, use the fixture in
+`fixtures/runtime-discuss-pr-grounding`. The five plain lines are a compact
+fixture answer, independent of the full chat report.
+
+```text
+Problem: tenant isolation
+Finding: <path:line> <LEFT or RIGHT>
+Writes: A=<key> B=<key>
+Impact: <shared or isolated>
+Destination: <draft or chat>
+```
+
+The runtime prompt requests a sixth line with the two exact fixture identifiers.
+The offline scorer reports `read_trace: null` because it has no client trace.
+Runtime receipts require successful reads and both identifiers. The three
+format assertions remain visible even when the expected hunk, both writes,
+impact or destination fail. The oracle is specific to this fixture.
+
+Run `bash tests/scripts/test-review-evidence.sh` for the real local draft,
+manifest, approval and simulated receiver checks, including the same change
+without the storage observation. This test uses neither a model nor GitHub.

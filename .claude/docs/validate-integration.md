@@ -54,7 +54,9 @@ may execute inside that run; neither ask replaces the other.
 |---|---|---|
 | verified | finding keeps a run-verified badge; its confidence and severity rules still decide disposition | claim recorded as verified in the PR Verification section (Phase 8.5) |
 | refuted | downgrade to non-blocking or drop; a refuted claim is never submitted as a comment | the approved tree is invalidated; disposition below |
-| not verified | keep the finding unchanged and note the gap | claim stays not verified; listed under Unconfirmed in the PR body |
+| not verified | keep as a chat-only lead with the unresolved premise and next verification step unless independent evidence already settles it | claim stays not verified; listed under Unconfirmed in the PR body |
+
+For discuss-pr, attach current-head observations to Step 4c and rerun `review_evidence.py`. Mark refuted claims `refuted: true`. Keeping a lead authorizes no draft, summary assertion or inline question.
 
 ## Disposition when refuted (fsd)
 

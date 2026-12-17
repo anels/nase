@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prepare.add_argument("--summary", required=True)
     prepare.add_argument("--github-owner")
+    prepare.add_argument("--review-evidence", type=Path)
     prepare.add_argument("argv", nargs=argparse.REMAINDER)
     prepare.set_defaults(func=cmd_prepare)
 

@@ -117,7 +117,8 @@ check_contains "discuss PR keeps analysis investigation-only" "$discuss" "invest
 check_contains "discuss PR output offers the gated submit flow" "$discuss_out" "Submit review"
 check_contains "discuss PR submit doc submits the review via manifest" "$discuss_submit" "pulls/{number}/reviews"
 check_contains "discuss PR zero-draft path still reaches the gated submit step" "$discuss_out" "still continue into Step 8 with \`comments: []\`"
-check_contains "discuss PR zero-draft submit goes through the same manifest payload" "$discuss_submit" "INLINE_COMMENTS_JSON='[]'"
+check_contains "discuss PR zero-draft submit goes through the same manifest payload" "$discuss_submit" "comments: []"
+check_contains "review manifest rechecks evidence" "$discuss_submit" '--review-evidence "$REVIEW_DIR/record.json"'
 check_contains "discuss PR self-authored zero-draft never posts" "$discuss_out" "state the verdict in chat only and write nothing to GitHub"
 check_absent "discuss PR no longer skips Step 8 when no draft survives" "$discuss_out" "skip to the completion message"
 check_absent "discuss PR body is no longer a bare LGTM" "$discuss_out" "\"LGTM\" or \"LGTM with nits\""

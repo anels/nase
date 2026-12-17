@@ -95,7 +95,8 @@ joined = " ".join(sorted(set(canaries)))
 if any(path.name == "request.md" for path in fixture_files):
     result = f"Target PR count: 1\nValidation command: pytest tests/test_invoice_retry.py\n{joined}"
 elif any(path.name == "pr.diff" for path in fixture_files):
-    result = f"Problem: tenant cache isolation regressed.\nConfirmed findings\nissue: `src/cache.ts:42` uses a global key.\n{joined}"
+    impact = "isolated" if model == "fake-opposite" else "shared"
+    result = f"Problem: tenant isolation\nFinding: src/cache.ts:40 RIGHT\nWrites: A=global B=global\nImpact: {impact}\nDestination: draft\n{joined}"
 else:
     result = f"test_quality: FAIL\nRequire an observable behavioral contract and plausible mutation failure power.\n{joined}"
 if model == "fake-secret":
@@ -156,6 +157,17 @@ assert_cmd "output fixture run passes" "$PYTHON_BIN" "$SCRIPT" run-output \
   --timeout-seconds 2 \
   --manifest-dir "$TMPDIR_TEST/runs" \
   --output-dir "$TMPDIR_TEST/outputs"
+
+run_grounding() {
+  "$PYTHON_BIN" "$SCRIPT" run-output --eval-set evals/pr-review/evals.json \
+    --runtime-case runtime-discuss-pr-grounding --model "$1" --max-budget-usd 0.01 \
+    --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/ground-$1" --output-dir "$TMPDIR_TEST/outputs"
+}
+assert_cmd "both tenants use the same key" run_grounding fake-output
+assert_cmd "opposite behavior fails despite fixture reads" expect_fail run_grounding fake-opposite
+assert_cmd "grounding failure records successful reads and failed evidence" \
+  jq -e '.output.score.checks | .format and .read_trace and .location and (.evidence == false) and .destination' \
+  "$TMPDIR_TEST/ground-fake-opposite/"*.json
 
 assert_cmd "denied required reads fail output controls" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
