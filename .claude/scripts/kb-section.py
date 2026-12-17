@@ -19,13 +19,14 @@ exits 2 on a usage error). Exit 3 when the heading is ambiguous.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import pathlib
 import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
-from nase_script import utf8_stdio
+from nase_script import load_script, utf8_stdio
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
@@ -198,7 +199,27 @@ def build_parser() -> argparse.ArgumentParser:
 def cmd_get(args: argparse.Namespace) -> int:
     lines = read_lines(args.file)
     s = pick(args, lines)
-    print("\n".join(lines[s["start"] - 1 : s["end"]]))
+    text = "\n".join(lines[s["start"] - 1 : s["end"]])
+    print(text)
+    # Only a successful get identifies a section. Keep telemetry best-effort.
+    with contextlib.suppress(Exception):
+        usage = load_script(
+            "kb_usage_log", pathlib.Path(__file__).with_name("kb-usage-log.py")
+        )
+        usage.main(
+            [
+                "record",
+                "--access",
+                "section-read",
+                "--source",
+                "kb-section",
+                "--file",
+                str(pathlib.Path(args.file).resolve()),
+                "--chars",
+                str(len(text)),
+                f"--section={s['title']}",
+            ]
+        )
     return 0
 
 

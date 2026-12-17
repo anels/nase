@@ -26,7 +26,7 @@ Research first; minimize questions. Read `workspace/context.md`, then `workspace
 
 If no slug matches, continue normally - not every fsd run comes from a design doc.
 
-Infer target repo from explicit user text first, then `repo_hint_from_design`, then task keywords/domain/stack. Resolve path and load KB sections for build/run, architecture, constraints, modules/components; see `.claude/docs/repo-resolution.md`. Then fetch latest and collect deterministic preflight context:
+Infer target repo from explicit user text first, then `repo_hint_from_design`, then task keywords/domain/stack. Resolve the path and reuse the design’s constraints. Load only missing module constraints and the relevant verification recipe; see `.claude/docs/repo-resolution.md`. Then fetch latest and collect deterministic preflight context:
 
 ```bash
 git -C {repo} fetch origin

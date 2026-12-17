@@ -39,7 +39,7 @@ Same as base skill: no code, no implementation, no FSD. Only the effort doc is p
 Run this sequence before giving up on any question:
 
 1. **Codebase** - execute Grep/Glob/Read in `repo_path`. Look for: existing patterns, similar features, constants, schema definitions, interface signatures, test expectations, recent commits touching the relevant area.
-2. **KB** - read the domain KB file. Look for: architecture decisions, constraints, ownership, past choices on similar problems.
+2. **KB** - use `repo-resolution.md` Part 2 to retrieve the decisions, constraints and ownership relevant to the proposed change.
 3. **CLAUDE.md** - read the repo's coding standards for relevant constraints.
 4. **Jira** - execute `searchJiraIssuesUsingJql` for related tickets using keyword fragments from the question. Read comments on the top 2-3 hits.
 5. **Effort docs** - execute `grep -r` across `workspace/efforts/*.md` for related design decisions.

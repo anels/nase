@@ -31,6 +31,8 @@ Relay the script's own summary, since it is the source of truth for these fields
 - `Mapped KB files never read by a consumer`, the actionable count
 - top files, top skills, and the report path
 
+Treat file hooks and explicit `kb-section.py get` reads as overlapping signals. The section table excludes maintenance and search hits. Missing section telemetry means unknown coverage.
+
 Quote the consumer-unread count, not the plain `Unread` and `Unobserved` lines. Those two count maintenance-skill reads as use, so they read 0 on a workspace where only `/nase:kb-review` touched the KB. `resolve` and `search-result` events are discovery, not proof that a fact influenced the workflow. Do not edit `workspace/kb/.domain-map.md`.
 
 To search KB content, run `bash .claude/scripts/kb-search.sh '<query>'` directly, single-quoted with any `'` removed from the query. It is read-only.

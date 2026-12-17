@@ -16,18 +16,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nase_domain_map import read_domain_map_text, strip_comments
 from nase_git import resolve_root
 from nase_json import read_jsonl_objects
-from nase_script import utf8_stdio
+from nase_script import load_script, utf8_stdio
 from nase_time import parse_ts
 
 KB_EXTENSIONS = {".md", ".sql"}
-VALID_ACCESS = {"read", "resolve", "search-result"}
-VALID_SOURCE = {
-    "read-hook",
-    "grep-hook",
-    "bash-hook",
-    "kb-domain-resolve",
-    "kb-search",
-}
+usage = load_script("kb_usage_log", pathlib.Path(__file__).with_name("kb-usage-log.py"))
+READ_ACCESS = {"read", "section-read"}
+
 # Skills that sweep the whole KB as their job. Their reads say nothing about whether a
 # file helps real work, and they mark every file "read" (one run of kb-review alone
 # covered 149 of 150), which hides the files nobody else touches.
@@ -91,8 +86,8 @@ def load_events(
         if (
             ts is None
             or file_path is None
-            or access not in VALID_ACCESS
-            or source not in VALID_SOURCE
+            or access not in usage.ALLOWED_ACCESS
+            or source not in usage.ALLOWED_SOURCE
         ):
             malformed += 1
             continue
@@ -172,7 +167,7 @@ def build_report(
     events, malformed = load_events(root, now, args.window)
     mapped = load_mapped_files(root)
     accessed_files = {event["file"] for event in events}
-    read_files = {event["file"] for event in events if event["access"] == "read"}
+    read_files = {event["file"] for event in events if event["access"] in READ_ACCESS}
     surfaced_files = {
         event["file"]
         for event in events
@@ -183,7 +178,7 @@ def build_report(
     unobserved_mapped = sorted(mapped - accessed_files)
 
     consumer_events = [e for e in events if e["skill"] not in MAINTENANCE_SKILLS]
-    consumer_read_files = {e["file"] for e in consumer_events if e["access"] == "read"}
+    consumer_read_files = {e["file"] for e in consumer_events if e["access"] in READ_ACCESS}
     consumer_read_events = sum(1 for e in consumer_events if e["access"] == "read")
     consumer_unread_mapped = sorted(mapped - consumer_read_files)
     idle_cutoff = now - timedelta(days=IDLE_DAYS)
@@ -199,7 +194,7 @@ def build_report(
     chars_by_file: Counter[str] = Counter()
     chars_reads: Counter[str] = Counter()
     for event in events:
-        if event["chars"] is not None:
+        if event["access"] == "read" and event["chars"] is not None:
             chars_by_file[event["file"]] += event["chars"]
             chars_reads[event["file"]] += 1
 
@@ -214,8 +209,8 @@ def build_report(
 
     section_counts: Counter[tuple[str, str]] = Counter()
     section_last: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for event in events:
-        if event["section"]:
+    for event in consumer_events:
+        if event["access"] == "section-read" and event["section"]:
             key = (event["file"], event["section"])
             section_counts[key] += 1
             section_last[key].append(event["ts"])
@@ -241,6 +236,8 @@ def build_report(
         f"- Unread mapped KB files: {len(unread_mapped)}",
         f"- Unobserved mapped KB files: {len(unobserved_mapped)}",
         f"- Consumer reads (maintenance skills excluded): {consumer_read_events}",
+        f"- Consumer section reads: {sum(section_counts.values())}",
+        "- File hooks and section retrievals can overlap. Do not add their counts.",
         f"- Mapped KB files never read by a consumer: {len(consumer_unread_mapped)}",
         "- Mapped KB files with no consumer event in the last "
         + (
@@ -312,8 +309,8 @@ def build_report(
         ]
         lines.extend(
             [
-                "## Top KB Sections by Access Event",
-                "Section-level reads come from `kb-search.sh` matches; file-level hooks do not know the section.",
+                "## Top KB Sections Retrieved by Consumers",
+                "Only explicit `kb-section.py get` events identify retrieved sections. Searches and file hooks cannot establish this.",
                 *table(["File", "Section", "Events", "Last accessed"], section_rows),
                 "",
             ]
@@ -363,7 +360,7 @@ def build_report(
     lines.append("## Unread Mapped KB Files")
     lines.append(
         "Counts every skill, so one maintenance sweep marks the whole KB read. Use the "
-        "consumer list above to judge usefulness."
+        "consumer list above to investigate coverage."
     )
     if unread_mapped:
         lines.extend(f"- `{file_path}`" for file_path in unread_mapped)
@@ -380,7 +377,7 @@ def build_report(
 
     lines.extend(
         [
-            "`resolve` and `search-result` prove discovery only. `read` is the available direct-consumption signal; absence of a read event means unread, while absence of any event means unobserved. Neither proves obsolescence.",
+            "`resolve` and `search-result` prove discovery only. Hook reads and explicit section retrievals show access, not influence. In this report, absence of a read event means unread, while absence of any event means unobserved. Neither proves obsolescence.",
             "",
         ]
     )

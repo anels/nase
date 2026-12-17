@@ -141,6 +141,29 @@ out=$(NASE_ROOT="$FIXTURE" python3 "$SCRIPT" --window all --top 5 --now 2026-08-
 assert_contains "T3: a young ledger says idle is not applicable" "$out" "n/a (window or ledger is shorter)"
 assert_not_contains "T3: a young ledger has no idle section" "$out" "## Mapped KB Files Idle For"
 
+# T4: discovery, maintenance and explicit reads of different sections in one file.
+export NASE_ROOT="$FIXTURE"
+ledger="$FIXTURE/workspace/stats/kb-usage.jsonl"
+: > "$ledger"
+file="$FIXTURE/workspace/kb/projects/a.md"
+printf '# A\n## Retry policy\nDo not log the body.\n## Other\nOther body.\n' > "$file"
+logger="$ROOT/.claude/scripts/kb-usage-log.py"
+section="$ROOT/.claude/scripts/kb-section.py"
+python3 "$logger" record --file "$file" --skill fsd --access search-result --source kb-search --section Other
+python3 "$logger" record --file "$file" --skill kb-review --access section-read --source kb-section --section Sweep
+python3 "$section" outline "$file" >/dev/null
+python3 "$section" get "$file" Missing 2>/dev/null && fail_msg "missing heading succeeded"
+python3 "$section" get "$file" Retry >/dev/null || fail_msg "section read failed"
+assert_not_contains "T4: no body text in telemetry" "$(cat "$ledger")" "Do not log"
+body=$(python3 "$SCRIPT" --window all --output "$report" --verbose)
+assert_contains "T4: only successful consumer get counted" "$body" "Consumer section reads: 1"
+assert_contains "T4: resolved heading recorded" "$body" "| Retry policy | 1 |"
+assert_not_contains "T4: search hits are not reads" "$body" "| Other |"
+assert_not_contains "T4: maintenance is excluded" "$body" "| Sweep |"
+assert_contains "T4: explicit reads reach file coverage" "$body" "Mapped KB files never read by a consumer: 2"
+assert_contains "T4: no duplicate file counts" "$body" "Consumer reads (maintenance skills excluded): 0"
+assert_contains "T4: outline and failed reads ignored" "$body" "Events: 3"
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 
