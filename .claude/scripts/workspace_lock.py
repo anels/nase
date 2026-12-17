@@ -324,11 +324,18 @@ def _quarantine_stale_at(
         )
         if current is None:
             return True
-        lock_fd, lock_metadata = _open_child_directory(
-            locks_fd, LOCK_NAME, "workspace mutation lock"
-        )
-        _validate_lock_contents_at(lock_fd)
-        owner = _read_owner_at(lock_fd)
+        try:
+            lock_fd, lock_metadata = _open_child_directory(
+                locks_fd, LOCK_NAME, "workspace mutation lock"
+            )
+            _validate_lock_contents_at(lock_fd)
+            owner = _read_owner_at(lock_fd)
+        except LockError:
+            # Release renames the lock before removing owner.json. A waiter
+            # can lose either path mid-inspection. Retry only a departed lock.
+            if not _entry_matches(locks_fd, LOCK_NAME, current):
+                return False
+            raise
         age = time.time() - os.fstat(lock_fd).st_mtime
         pid = owner.get("pid") if owner else None
         if age <= STALE_AFTER_SECONDS or pid_alive(pid):
