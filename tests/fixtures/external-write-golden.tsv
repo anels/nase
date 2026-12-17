@@ -24,7 +24,9 @@ block:mutation	accept:github	gh issue comment x -R owner/example
 block:mutation	accept:github	gh label create x -R owner/example
 block:mutation	accept:github	gh pr merge x -R owner/example
 block:mutation	accept:github	gh pr ready x -R owner/example
-block:mutation	accept:github	gh pr review x -R owner/example
+block:mutation	refuse:use the evidence-bound review POST	gh pr review x -R owner/example
+block:mutation	refuse:use the evidence-bound review POST	gh api graphql -f 'query=mutation { addPullRequestReview(input:{}) { clientMutationId } }'
+block:mutation	accept:github	gh api graphql -f 'query=mutation { resolveReviewThread(input:{}) { clientMutationId } }'
 block:mutation	accept:github	gh release reopen x -R owner/example
 block:mutation	accept:github	gh repo set x -R owner/example
 block:mutation	accept:github	gh secret set x -R owner/example

@@ -29,6 +29,8 @@ kept their original section numbers there.
 
 For each agent or reviewer finding, verify the flagged line or pattern is genuinely new in this PR - not pre-existing code. Read the base-branch version: `git show origin/{base_branch}:{path}`. Pre-existing issues that the PR did not introduce or modify are not the author's responsibility - drop silently.
 
+For discuss-pr, capture actual observations and all dependencies in Step 4c. Check the source or run that proves each behavior, independently of whether a line exists. If a lower layer may undo the apparent effect, trace it or retain a pending lead with a specific test. Static proof suffices when it closes every gap. Refuted claims are dropped.
+
 ## 3. File-vs-description verification
 
 Read the actual file at the referenced line and confirm the reviewer's prose description matches reality. Reviewers (including AI reviewers) misread diffs. If the claim says "missing null check" but the check exists, the suggestion is based on a misread and should be declined regardless of other factors.

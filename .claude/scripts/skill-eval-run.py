@@ -827,7 +827,11 @@ def run_output(args: argparse.Namespace) -> int:
             output_path = output_dir / f"{run_id}.txt"
             atomic_write(output_path, result_bytes)
             score_case = EVAL.find_case(eval_set, case["score_case"])
-            score = EVAL.score_case(score_case, str(output_path))
+            score = EVAL.score_case(
+                score_case, str(output_path),
+                read_trace=controls["required_reads_ok"],
+                canaries=case["required_canaries"],
+            )
         passed = (
             not error
             and controls["filesystem_boundary_ok"]

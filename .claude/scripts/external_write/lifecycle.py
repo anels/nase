@@ -52,7 +52,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     if argv and argv[0] == "--":
         argv.pop(0)
     action = action_payload(
-        args.root, args.system, args.summary, argv, args.github_owner
+        args.root, args.system, args.summary, argv, args.github_owner, args.review_evidence
     )
     action_dir = external_action_dir(args.root)
     action_dir.mkdir(parents=True, exist_ok=True)

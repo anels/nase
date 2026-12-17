@@ -173,12 +173,11 @@ assert_invalid_mutation "canary prompt leakage is rejected" 'data["runtime_cases
 assert_invalid_mutation "runtime score skill mismatch is rejected" 'data["runtime_cases"][0]["skill"] = "nase:fsd"' score-skill
 
 cat > "$TMPDIR_TEST/discuss-ok.txt" <<'TXT'
-Review frame
-Problem: this PR fixes stale cache invalidation for dashboard refreshes.
-
-Confirmed findings
-[confidence 85] issue (non-blocking): src/cache.ts:42 - The fallback never updates the timestamp.
-Comment draft: use the same invalidation path as the existing refresh worker.
+Problem: tenant isolation
+Finding: src/cache.ts:40 RIGHT
+Writes: A=global B=global
+Impact: shared
+Destination: draft
 TXT
 
 score_ok="$TMPDIR_TEST/score-ok.json"

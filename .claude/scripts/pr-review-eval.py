@@ -108,6 +108,15 @@ def validate_case(case: dict[str, Any], seen_ids: set[str]) -> None:
         raise EvalError(f"{case_id}: assertions must be a non-empty list")
     for assertion in case["assertions"]:
         validate_assertion(case_id, assertion)
+    if case_id == "discuss-pr-problem-first" or "grounding" in case:
+        grounding = case.get("grounding")
+        if (not isinstance(grounding, dict)
+                or not all(isinstance(grounding.get(key), str) and grounding[key]
+                           for key in ("location", "destination"))
+                or not isinstance(grounding.get("evidence"), list)
+                or len(grounding["evidence"]) != 2
+                or not all(isinstance(item, str) and item for item in grounding["evidence"])):
+            raise EvalError(f"{case_id}: incomplete grounding oracle")
 
 
 def is_manual_only(skill: str) -> bool:
@@ -423,16 +432,34 @@ def score_assertion(assertion: dict[str, Any], text: str) -> dict[str, Any]:
     return result
 
 
-def score_case(case: dict[str, Any], output_path: str) -> dict[str, Any]:
+def score_case(
+    case: dict[str, Any], output_path: str, *, read_trace: bool | None = None,
+    canaries: list[str] | None = None,
+) -> dict[str, Any]:
     text = Path(output_path).read_text(encoding="utf-8")
     assertions = [score_assertion(assertion, text) for assertion in case["assertions"]]
     passed = sum(1 for assertion in assertions if assertion["passed"])
+    checks = {"format": passed == len(assertions), "read_trace": read_trace}
+    if "grounding" in case:
+        expected = case["grounding"]
+        lines = text.strip().splitlines()
+        checks.update(
+            location=lines[1:2] == [expected["location"]],
+            evidence=lines[2:4] == expected["evidence"],
+            destination=lines[4:5] == [expected["destination"]],
+            report=lines[:1] == ["Problem: tenant isolation"] and (
+                len(lines) == 5 if canaries is None else (
+                    len(lines) == 6 and sorted(lines[5].split()) == sorted(canaries)
+                )
+            ),
+        )
     return {
         "case_id": case["id"],
         "skill": case["skill"],
         "passed": passed,
         "total": len(assertions),
-        "ok": passed == len(assertions),
+        "ok": False not in checks.values(),
+        "checks": checks,
         "assertions": assertions,
     }
 

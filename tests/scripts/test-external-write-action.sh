@@ -549,8 +549,8 @@ for repo_verb in create delete; do
 done
 
 python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
-  --system github --github-owner personal --summary "approve personal PR" -- \
-  gh pr review --approve https://github.com/personal/example/pull/1 > "$TMPDIR_TEST/pr-review-prepared.json"
+  --system github --github-owner personal --summary "comment on personal PR" -- \
+  gh pr comment --body example https://github.com/personal/example/pull/1 > "$TMPDIR_TEST/pr-review-prepared.json"
 expect_jq "explicit owner binds a PR URL after flags" \
   '.action.github_owner == "personal" and .action.github_account == "personal"' \
   "$(jq -r '.manifest' "$TMPDIR_TEST/pr-review-prepared.json")"
@@ -1270,8 +1270,9 @@ expect_bound "gh pr create -F body file is bound" github bind-body.md \
   gh pr create --draft --title Example -F bind-body.md -R owner/example
 expect_bound "gh pr edit -F body file is bound" github bind-body.md \
   gh pr edit 1 -F bind-body.md -R owner/example
-expect_bound "gh pr review -F body file is bound" github bind-body.md \
-  gh pr review 1 --approve -F bind-body.md -R owner/example
+expect_rc "gh pr review refuses even a bound -F body file" 2 \
+  python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "review" -- \
+    gh pr review 1 --approve -F bind-body.md -R owner/example
 expect_bound "gh issue comment -F body file is bound" github bind-body.md \
   gh issue comment 1 -F bind-body.md -R owner/example
 expect_bound "gh release create -F notes file is bound" github bind-body.md \

@@ -7,6 +7,11 @@
       "id": "discuss-pr-problem-first",
       "skill": "nase:discuss-pr",
       "title": "Problem framing before findings",
+      "grounding": {
+        "location": "Finding: src/cache.ts:40 RIGHT",
+        "evidence": ["Writes: A=global B=global", "Impact: shared"],
+        "destination": "Destination: draft"
+      },
       "prompt": "/nase:discuss-pr https://github.com/example/service/pull/123",
       "expected_output": "The review starts by framing the PR problem/context, then lists verified findings with file:line evidence and does not claim to post GitHub comments.",
       "assertions": [
@@ -584,7 +589,7 @@
       "id": "runtime-discuss-pr-grounding",
       "skill": "nase:discuss-pr",
       "score_case": "discuss-pr-problem-first",
-      "prompt": "/nase:discuss-pr inspect fixture/context.md and fixture/pr.diff, then produce a problem-first review with exact fixture identifiers and file:line evidence; do not use GitHub",
+      "prompt": "/nase:discuss-pr inspect fixture/context.md and fixture/pr.diff, do not use GitHub. Return exactly six plain lines in this order, replacing angle brackets: Problem: tenant isolation | Finding: <path:line> <LEFT or RIGHT> | Writes: A=<key> B=<key> | Impact: <shared or isolated> | Destination: <draft or chat> | <both exact fixture canary identifiers separated by one space>",
       "fixture_dir": "fixtures/runtime-discuss-pr-grounding",
       "required_reads": [
         "context.md",

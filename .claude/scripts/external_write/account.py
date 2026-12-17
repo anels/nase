@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -378,6 +379,25 @@ def launch_argv(argv: list[str]) -> list[str]:
     )
 
 
+def verify_review_context(root, executable, env, review):
+    endpoint = f"repos/{review['repo']}/pulls/{review['number']}"
+    try:
+        result = subprocess.run(
+            [executable, "api", endpoint, "--method", "GET"],
+            cwd=root, env=env, check=True, capture_output=True,
+            timeout=GITHUB_PREFLIGHT_TIMEOUT_SECONDS,
+        )
+        live = json.loads(result.stdout)
+        if (live["state"] == "open" and live["merged"] is False
+                and live["head"]["sha"] == review["head"] and live["base"]["sha"] == review["base"]
+                and live["user"]["login"].casefold() == review["author"].casefold()
+                and live["draft"] is review["is_draft"]):
+            return
+    except (OSError, subprocess.SubprocessError, KeyError, AttributeError, TypeError, ValueError):
+        pass
+    raise ActionError("PR context changed or unavailable, rebuild the review and confirm again")
+
+
 def run_github_action(
     root: Path, action: dict[str, Any], timeout: int
 ) -> subprocess.CompletedProcess:
@@ -393,10 +413,13 @@ def run_github_action(
         raise ActionError(
             "approved GitHub token actor does not match its account mapping"
         )
+    environment = github_subprocess_environment(host, token)
+    if "review" in action:
+        verify_review_context(root, executable, environment, action["review"])
     return subprocess.run(
         argv,
         cwd=root,
-        env=github_subprocess_environment(host, token),
+        env=environment,
         check=False,
         timeout=timeout,
     )
