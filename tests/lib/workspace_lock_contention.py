@@ -8,9 +8,33 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 WORKERS = 6
 ROUNDS = 15
+
+
+def release_during_inspection(script: Path, root: Path) -> None:
+    """Release the lock between listing owner.json and checking its metadata."""
+    sys.path.insert(0, str(script.parent))
+    import workspace_lock as lock
+
+    if lock.fcntl is None:
+        return
+    root.mkdir(exist_ok=True)
+    holder = lock.acquire(root, timeout_ms=0)
+    listdir = lock.os.listdir
+
+    def release_after_listing(fd):
+        children = listdir(fd)
+        if lock.OWNER_NAME in children:
+            with patch.object(lock.os, "listdir", listdir):
+                lock.release(holder)
+        return children
+
+    with patch.object(lock.os, "listdir", side_effect=release_after_listing):
+        waiter = lock.acquire(root, timeout_ms=2000)
+    lock.release(waiter)
 
 
 def worker(script: Path, root: Path) -> None:
@@ -27,6 +51,7 @@ def worker(script: Path, root: Path) -> None:
 
 def main() -> int:
     script, root = Path(sys.argv[1]), Path(sys.argv[2])
+    release_during_inspection(script, root / "inspection")
     (root / "counter").write_text("0", encoding="utf-8")
     argv = [sys.executable, "-B", __file__, str(script), str(root), "worker"]
     processes = [subprocess.Popen(argv) for _ in range(WORKERS)]

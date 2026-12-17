@@ -21,7 +21,7 @@ Note any focus areas the user specifies (e.g. "architecture", "security", "skip 
 
 Default focus if none specified: problem fit, logic correctness, design/elegance, architecture, security, testability, code comments.
 
-Resolve repo from PR URL and load the KB file - see `.claude/docs/repo-resolution.md` (Part 1 + Part 2). Do not run `pr-github-helper.py parse` first: every subcommand parses the reference itself, Step 2's `review-context` returns the normalized `pr` object, and malformed input is already owned by `.claude/docs/pr-input-guard.md` at Phase 0.
+Resolve repo from PR URL and locate the KB file. Reuse Step 2 path mentions and open additional sections only for uncovered risks - see `.claude/docs/repo-resolution.md` (Part 1 + Part 2). Do not run `pr-github-helper.py parse` first: every subcommand parses the reference itself, Step 2's `review-context` returns the normalized `pr` object, and malformed input is already owned by `.claude/docs/pr-input-guard.md` at Phase 0.
 
 ## Step 2 - Fetch compact PR context
 

@@ -28,6 +28,8 @@ For each KB file, derive a `last_active` date from the entry date plus domain me
 
 `last_active = max(Track 1, Track 2 if present, otherwise Track 3)`. Record which track won (`source = "entry" | "domain-map" | "mtime-fallback"`).
 
+File activity only prioritizes review. For a critical claim with a recorded ref and a source path, compare that path at the recorded ref and the target revision. Recheck changed contracts against the relevant implementation or test. A change elsewhere in the repo does not invalidate the claim. If the ref or source is unavailable, report the verification gap. Follow `kb-lifecycle-layers.md` for status claims and keep live checks for live state.
+
 ### mtime poison detection
 
 `mtime` is a best-effort fallback because `/nase:restore` resets every file's mtime to restore-time. Before using mtime fallbacks, check for the poison signature:

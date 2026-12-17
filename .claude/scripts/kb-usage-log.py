@@ -25,13 +25,14 @@ from nase_json import parse_jsonl_objects
 from nase_script import utf8_stdio
 from nase_time import parse_ts
 
-ALLOWED_ACCESS = {"read", "resolve", "search-result"}
+ALLOWED_ACCESS = {"read", "resolve", "search-result", "section-read"}
 ALLOWED_SOURCE = {
     "read-hook",
     "grep-hook",
     "bash-hook",
     "kb-domain-resolve",
     "kb-search",
+    "kb-section",
 }
 KB_EXTENSIONS = {".md", ".sql"}
 DEDUP_SECONDS = 60
@@ -323,7 +324,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     record_parser.add_argument(
         "--section",
-        help="enclosing section title of the match, only recorded for a single file",
+        help="section title of the match or read, only recorded for a single file",
     )
     record_parser.add_argument("--skill")
     record_parser.add_argument("--session")
