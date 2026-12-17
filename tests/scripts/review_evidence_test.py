@@ -175,6 +175,8 @@ class Review(unittest.TestCase):
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.invalid")
         self.git("config", "commit.gpgsign", "false")
+        # The checked-in patch has LF context even on Windows runners.
+        self.git("config", "core.autocrlf", "false")
         self.git("config", "core.hooksPath", str(self.root / "no-hooks"))
         source = self.checkout / FILE
         diff = FIXTURE / "pr.diff"
@@ -183,7 +185,7 @@ class Review(unittest.TestCase):
         after = before.replace("tenantId", '"global"')
         store = "function bump(key, marker) { shared.set(key, marker) }"
         trigger = "export function refresh(tenantId: string) {"
-        source.write_text(store + "\nconst cache = { bump };\n" + "\n" * 36 + trigger + "\n" + before + "\n}\n")
+        source.write_text(store + "\nconst cache = { bump };\n" + "\n" * 36 + trigger + "\n" + before + "\n}\n", newline="\n")
         self.git("add", FILE)
         self.git("commit", "-qm", "before")
         base = self.git("rev-parse", "HEAD")
@@ -306,7 +308,7 @@ class Review(unittest.TestCase):
         new = "src/renamed.ts"
         self.git("mv", FILE, new)
         source = self.checkout / new
-        source.write_text(source.read_text().replace("{ bump };", "{ bump, key: 1 };"))
+        source.write_text(source.read_text().replace("{ bump };", "{ bump, key: 1 };"), newline="\n")
         self.git("commit", "-qam", "rename and edit")
         self.data["head"] = self.git("rev-parse", "HEAD")
         for observation in self.data["observations"].values():
