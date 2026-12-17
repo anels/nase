@@ -12,7 +12,7 @@ This doc is the *consumer* side. It never writes the KB - if the section is stal
 
 Inputs: `{repo_path}`, `{kb_file}` (the repo's `workspace/kb/projects/{domain}.md`), `{owner}/{repo}`, and the target `{base_branch}`.
 
-Read the `## PR Gates` section from `{kb_file}` and extract a `gate_profile`:
+For a long `## PR Gates` section in `{kb_file}`, use the compact read in `.claude/docs/repo-resolution.md` and expand relevant or ambiguous dated notes. Check actionable rules against the workflow or config at the target ref, retaining its path and ref. Check branch protection live when it matters. From the section and verified evidence extract a `gate_profile`:
 
 - **commit_format** - allowed `type` set, whether a `scope` is required, subject rules, banned markers (`fixup!`/`squash!`). Source: the Commit-Lint row + `.commitlintrc*` / `commitlint.config.*` companion file.
 - **pr_title** - ticket/Jira-key requirement and its placement (prefix vs suffix), length or prefix rules. Often the same gate as commit_format when the repo lints the PR title.
