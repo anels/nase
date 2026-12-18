@@ -7,7 +7,7 @@ them with fixtures.
 
   collect REPO --out ROWS.jsonl [--prs 300]
   split ROWS.jsonl --out-dir DIR [--count 5] [--max-size 800]
-  fetch-diffs REPO TRUTH.json --out-dir DIR
+  fetch-diffs REPO TRUTH.json --out-dir DIR [--max-lines 1500]
   candidates TRUTH.json FINDINGS.txt [--window 40] [--diffs DIR]
   brief CANDIDATES.json... --out BRIEF.md
   aggregate RUN.json... [--labels LABELS.json]
@@ -285,11 +285,22 @@ def cmd_fetch_diffs(args: argparse.Namespace) -> None:
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     name = args.repo.split("/")[1]
-    for pr, holdout in load_json(args.truth).items():
+    truth = load_json(args.truth)
+    kept = {}
+    for pr, holdout in truth.items():
         spec = f"repos/{args.repo}/compare/{holdout['base']}...{holdout['commit']}"
         diff = gh("api", "-H", "Accept: application/vnd.github.diff", spec)
-        (out / f"{name}-{pr}.diff").write_text(diff, encoding="utf-8")
-        print(f"PR {pr}: {diff.count(chr(10))} diff lines")
+        target = out / f"{name}-{pr}.diff"
+        lines = diff.count(chr(10))
+        if lines > args.max_lines:
+            target.unlink(missing_ok=True)
+            print(f"PR {pr}: {lines} diff lines, over the {args.max_lines} limit; dropped")
+            continue
+        target.write_text(diff, encoding="utf-8")
+        kept[pr] = holdout
+        print(f"PR {pr}: {lines} diff lines")
+    if len(kept) != len(truth):
+        Path(args.truth).write_text(json.dumps(kept, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
 def cmd_candidates(args: argparse.Namespace) -> None:
@@ -349,6 +360,7 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("repo")
     fetch.add_argument("truth")
     fetch.add_argument("--out-dir", required=True)
+    fetch.add_argument("--max-lines", type=int, default=1500, help="drop a PR whose review-time diff is longer")
     fetch.set_defaults(func=cmd_fetch_diffs)
 
     cand = sub.add_parser("candidates")

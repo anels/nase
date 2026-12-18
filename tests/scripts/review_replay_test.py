@@ -1,6 +1,7 @@
 """Exercise review-replay.py at its CLI boundary with synthetic rows and run files."""
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,30 @@ class ReviewReplay(unittest.TestCase):
                               self.write("f.txt", "PR 1 | src/a.py:10 | stays"), "--diffs", diffs)
         self.assertNotIn("re-attributed", out.stderr)
         self.assertEqual(json.loads(out.stdout)[0]["candidates"][0]["text"], "stays")
+
+    def test_fetch_diffs_drops_a_pr_whose_review_time_diff_is_too_long(self):
+        stub = self.dir / "bin"
+        stub.mkdir()
+        gh = stub / "gh"
+        gh.write_text('#!/bin/sh\ncase "$*" in\n  *...big*) yes line | head -n 50 ;;\n  *) echo one; echo two ;;\nesac\n')
+        gh.chmod(0o755)
+        truth = {
+            "1": {"commit": "small", "base": "main", "truth": []},
+            "2": {"commit": "big", "base": "main", "truth": []},
+        }
+        truth_path = self.write("t.json", truth)
+        stale = self.dir / "diffs"
+        stale.mkdir()
+        (stale / "r-2.diff").write_text("stale")
+        env = dict(os.environ, PATH=f"{stub}{os.pathsep}{os.environ['PATH']}")
+        out = subprocess.run(
+            [sys.executable, str(SCRIPT), "fetch-diffs", "o/r", str(truth_path), "--out-dir", str(stale), "--max-lines", "10"],
+            capture_output=True, text=True, check=False, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("PR 2: 50 diff lines, over the 10 limit; dropped", out.stdout)
+        self.assertTrue((stale / "r-1.diff").exists())
+        self.assertFalse((stale / "r-2.diff").exists())
+        self.assertEqual(list(json.loads(truth_path.read_text())), ["1"])
 
     def test_brief_lists_each_comment_with_every_runs_candidates(self):
         def cands(text):
