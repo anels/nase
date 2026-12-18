@@ -39,6 +39,16 @@ Context collection, classification, and submission stay on the main thread. Cand
 - A nit may be drafted only when it is high-confidence, PR-introduced, changed-line anchored, not formatter-detectable, and supported by repo authority or a concrete maintainability benefit. Nits are always non-blocking.
 - Diff-first investigation and the trace-shape self-check must run at the actual investigation and classification call sites.
 
+## Funnel
+
+Candidates move through three layers, and nothing disappears silently:
+
+1. **Sweep** - a four-dimension pass (security, performance, correctness, maintainability) over every changed file. It returns candidates and a first confidence only; tracing and deep dives belong to later layers.
+2. **Bands** - 80+ confirmed, 50-79 reported as suggestions, below 50 into the declined ledger with a one-line drop reason. `would-fix` sorts the exit, it never gates the entry.
+3. **Deep dives** - the existing five-category review on high-value candidates; finding-scope validation and the Prove-it gate unchanged.
+
+KB touchpoints: the sweep reads KB and base-branch rules as its prior, and a PR never writes the rules that judge it; confirmed findings enter `/nase:kb-update` through the existing admission gates, single-PR patterns waiting for a second occurrence; repeating declined reasons feed the KB's not-a-problem-here rules, which the next sweep reads back as confidence suppressors.
+
 ## State contract
 
 Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, `validate_decision`, `validate_outcome`, review state, and final counts.

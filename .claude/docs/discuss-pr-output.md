@@ -33,8 +33,9 @@ Order in chat:
 7. Separate **Verified** from **Pending verification**. Group by severity/disposition, show confidence separately. For each pending lead give its reason and a specific next check. Keep it out of external titles, verdict claims, questions and drafts. Count dropped and refuted items separately.
 8. Triage classifications from Step 3 - if any unresolved comments existed
 9. Inline open questions - one bullet each for domain inputs code tracing cannot answer.
+10. **Declined ledger** - one line per dropped candidate (claim plus why it was dropped), from the Step 4c record; chat-only, and its repeating reasons feed the KB reverse-rule pass.
 
-Render the nine items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
+Render the ten items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
 
 ### Sense Check block
 
@@ -84,7 +85,7 @@ Score guide: 5 exemplary, 4 solid, 3 adequate, 2 needs work, 1 significant gaps.
 Found: {N} critical, {N} high, {N} medium, {N} low; {N} blocking, {N} non-blocking, {N} needs-answer ({N} dropped)
 ```
 
-**Findings - group by severity/disposition.** Confidence is displayed separately and never determines the group. Within a severity group, order by category: bugs → security → architecture → testability → other. Put optional comments in their own section so a confidence-95 nit never appears as Critical.
+**Findings - group by severity/disposition.** Confidence is displayed separately and never determines the group. Within a severity group, order by would-fix - would the reviewer actually want to fix this now - then by category: bugs → security → architecture → testability → other. The 50-79 confidence band renders in its own suggestion section; a banded candidate is never silently dropped or downgraded to a vague question. Put optional comments in their own section so a confidence-95 nit never appears as Critical.
 
 ```
 ### Critical
@@ -262,6 +263,8 @@ During any discussion - whether from your own analysis or from engaging with exi
 When this happens, run `/nase:kb-update [domain]` immediately - do **not** ask first. Asking is round-trip cost on a decision the user has already delegated; a conclusion that clears the admission gates is a conclusion worth writing. Don't wait until the end of the session either.
 
 Write only what passes `.claude/docs/kb-template.md → Verification triad`: cited source paths / command output, non-obvious, durable. A finding still under discussion, refuted, or resting on an unverified premise stays out of the KB and lives in the daily log instead.
+
+Two supply lines feed the same gates. A confirmed finding becomes a KB candidate only when it clears the admission test - useful, costly to re-derive, not visible in the code - which keeps architecture, rules, and management conventions in and code-visible implementation details out; a pattern seen in a single PR is held as a candidate and distilled only when the same pattern recurs on a second PR. Repeating declined-ledger reasons are the second supply line: a drop reason that keeps recurring (a class of nit this repo treats as convention, for example) becomes a not-a-problem-here KB candidate, which the next review's sweep reads back as a confidence suppressor.
 
 Stop and ask in exactly two cases:
 - The `/nase:kb-update` Step 2a conflict check hits similar content in a **different** KB file - duplicate / update / distinct is the user's call.

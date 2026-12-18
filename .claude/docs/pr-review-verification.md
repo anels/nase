@@ -246,18 +246,29 @@ The passes differ in what they see, on purpose. Two copies of the same prompt fi
 
 | Pass | Sees | Looks for |
 |------|------|-----------|
-| 1. Blind | The diff and the rule packs. Not the PR body, review frame, or dossier. | Defects a framing would hide. The author's stated intent cannot excuse them. |
-| 2. Informed | The diff, review frame, Behavior Delta, dossier `constraint` and `lead` rows, rule packs. | Intent mismatches, broken constraints, repeated past mistakes. |
-| 3. Consumer (medium and above) | Behavior Delta and the contract-edge JSON, plus the changed hunks. | For each changed public symbol, which caller or consumer breaks. |
-| 4. Security or data (sensitive paths, large, or a pipeline change) | §10.5 and the pipeline gates. | Trust-boundary and data-integrity defects. |
+| 1. Sweep | Every changed file, the rule packs, and the dossier's KB rows. | Four dimensions over each file: security, performance, correctness, maintainability. Candidates and a first confidence only; no call-chain tracing and no deep dive - that is the deep dives' job. |
+| 2. Blind | The diff and the rule packs. Not the PR body, review frame, or dossier. | Defects a framing would hide. The author's stated intent cannot excuse them. |
+| 3. Informed | The diff, review frame, Behavior Delta, dossier `constraint` and `lead` rows, rule packs. | Intent mismatches, broken constraints, repeated past mistakes. |
+| 4. Consumer (medium and above) | Behavior Delta and the contract-edge JSON, plus the changed hunks. | For each changed public symbol, which caller or consumer breaks. |
+| 5. Security or data (sensitive paths, large, or a pipeline change) | §10.5 and the pipeline gates. | Trust-boundary and data-integrity defects. |
 
-Small tier runs passes 1 and 2. Each pass is a read-only subagent with role `worker` from `.claude/roles.yaml`, spawned with the §13 directive and the block below. All passes run in parallel. Do not tell a pass what the others found.
+Every tier runs the sweep (pass 1) on top of its tier count, so small tier runs passes 2 and 3. The sweep is the recall layer and stays cheap and wide. When the dossier carries KB rules or base-branch rule files, the sweep checks them first, and a candidate that hits a recorded repo rule gains confidence; every rule it applies must trace to a KB entry or a base-branch rule file, never to the PR under review - a PR does not write the rules that judge it. Each pass is a read-only subagent with role `worker` from `.claude/roles.yaml`, spawned with the §13 directive and the block below. All passes run in parallel. Do not tell a pass what the others found.
 
 Merge by root cause: same path within three lines, or the same claim. Record `found_by` for each merged candidate. Agreement between passes is a hint to look harder, not evidence. It never raises `confidence` by itself.
 
+### Confidence bands and the declined ledger (Step 4)
+
+Band every merged candidate; the band is an output label, never a drop rule:
+
+- `confidence >= 80` - confirmed band, reviewed as before.
+- `confidence 50-79` - suggestion band. Report it as a suggestion; never delete it and never downgrade it to a vague question.
+- `confidence < 50` - declined band. The candidate does not vanish: it takes one declined-ledger line (claim plus why it was dropped) in the Step 4c record, and Step 6 renders that ledger.
+
+The sweep's output is candidates, not verdicts: it may report below the Prove-it bar, and Step 4 applies that bar. `would-fix` - would the reviewer actually want to fix this now - is an exit ordering for the report, not an entry gate: it sorts findings and suggestions, it never decides what survives. A deep dive that overturns the sweep's verdict records its own declined-ledger line. Drop reasons that repeat across PRs (a class of nit this repo treats as convention, for example) become candidates for the KB's not-a-problem-here list through the normal KB write gate, and the next sweep reads them back as confidence suppressors.
+
 ### Behavior Delta (Step 2.6, before the passes)
 
-For each changed public symbol, write a row: trigger, old behavior, new behavior, who is affected. Then list at most five risk hypotheses, each as `[high|medium|low] claim -> the one check that would settle it`. Write `none` when the change carries no identifiable risk. Do not invent a risk to fill the list. Pass 2 and pass 3 receive the table and the hypotheses.
+For each changed public symbol, write a row: trigger, old behavior, new behavior, who is affected. Then list at most five risk hypotheses, each as `[high|medium|low] claim -> the one check that would settle it`. Write `none` when the change carries no identifiable risk. Do not invent a risk to fill the list. Passes 3 and 4 receive the table and the hypotheses.
 
 ### Pass directive (append after the §13 block)
 
