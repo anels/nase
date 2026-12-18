@@ -167,6 +167,8 @@ Publish decision:
 
 `Trigger scenario` is required for every `kind: issue` with `confidence >= 50` (`pr-review-verification.md → 10.7`, Prove-it gate). Open the cited lines yourself and check the scenario. If you cannot write one, or the code contradicts it, the candidate becomes a `question` or is dropped. `Caller / dependency impact` for a cross-repo claim is the consumer's `repo:path:line` from a file you opened. `Dossier source` names the Jira, Confluence, or Slack item behind the claim, for local use only. It never goes into GitHub text.
 
+Candidates dropped by any filter - below the 50 floor, refuted, formatter-caught, out of scope - take a declined-ledger line (claim plus why dropped) in the Step 4c record instead of vanishing. Step 6 reports the ledger, and its repeating reasons feed the KB reverse-rule pass; the ledger is private like the rest of the record.
+
 Use `not applicable` when a field genuinely does not apply; never invent caller impact, a project rule, or verification. The record stays private. GitHub text receives only the minimum non-sensitive evidence needed to explain the claim. Never copy tokens, credentials, secret values, unredacted scanner matches, private Confluence excerpts, or unnecessary internal URLs into a draft.
 
 **Machine input for Steps 6-8.** Create one private 0700 `REVIEW_DIR` with `mktemp -d` outside the reviewed checkout. Keep the research above and its structured evidence in `$REVIEW_DIR/record.json` (0600). Retain it until the gate finishes. Use this JSON shape:
