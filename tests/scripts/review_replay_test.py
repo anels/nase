@@ -135,14 +135,10 @@ class ReviewReplay(unittest.TestCase):
         }
         reply = {"data": {"repository": {"pullRequests": {
             "pageInfo": {"hasPreviousPage": False, "startCursor": None}, "nodes": [pr]}}}}
-        stub = self.dir / "bin"
-        stub.mkdir()
-        payload = self.dir / "reply.json"
-        payload.write_text(json.dumps(reply))
-        gh = stub / "gh"
-        gh.write_text(f"#!/bin/sh\ncat {payload}\n")
-        gh.chmod(0o755)
-        env = dict(os.environ, PATH=f"{stub}{os.pathsep}{os.environ['PATH']}")
+        fixtures = self.dir / "gh"
+        fixtures.mkdir()
+        (fixtures / "graphql.json").write_text(json.dumps(reply))
+        env = dict(os.environ, REPLAY_GH_DIR=str(fixtures))
         out_file = self.dir / "rows.jsonl"
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "collect", "o/r", "--out", str(out_file), "--prs", "5"],
@@ -155,11 +151,10 @@ class ReviewReplay(unittest.TestCase):
         self.assertEqual(rows[0]["author_replies"], ["Fixed in abc", "also kept the old name because the API is public"])
 
     def test_fetch_diffs_drops_a_pr_whose_review_time_diff_is_too_long(self):
-        stub = self.dir / "bin"
-        stub.mkdir()
-        gh = stub / "gh"
-        gh.write_text('#!/bin/sh\ncase "$*" in\n  *...big*) yes line | head -n 50 ;;\n  *) echo one; echo two ;;\nesac\n')
-        gh.chmod(0o755)
+        fixtures = self.dir / "gh"
+        fixtures.mkdir()
+        (fixtures / "compare-small.diff").write_text("one\ntwo\n")
+        (fixtures / "compare-big.diff").write_text("line\n" * 50)
         truth = {
             "1": {"commit": "small", "base": "main", "truth": []},
             "2": {"commit": "big", "base": "main", "truth": []},
@@ -168,7 +163,7 @@ class ReviewReplay(unittest.TestCase):
         stale = self.dir / "diffs"
         stale.mkdir()
         (stale / "r-2.diff").write_text("stale")
-        env = dict(os.environ, PATH=f"{stub}{os.pathsep}{os.environ['PATH']}")
+        env = dict(os.environ, REPLAY_GH_DIR=str(fixtures))
         out = subprocess.run(
             [sys.executable, str(SCRIPT), "fetch-diffs", "o/r", str(truth_path), "--out-dir", str(stale), "--max-lines", "10"],
             capture_output=True, text=True, check=False, env=env)
