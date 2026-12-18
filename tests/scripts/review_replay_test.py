@@ -113,6 +113,47 @@ class ReviewReplay(unittest.TestCase):
         self.assertNotIn("re-attributed", out.stderr)
         self.assertEqual(json.loads(out.stdout)[0]["candidates"][0]["text"], "stays")
 
+    def test_collect_keeps_human_reviewer_threads_with_the_authors_replies(self):
+        def comment(login, body, kind="User"):
+            return {"author": {"__typename": kind, "login": login}, "body": body, "originalCommit": {"oid": "c1"}}
+
+        def thread(first, *replies, outdated=False):
+            return {
+                "isOutdated": outdated, "path": "a.py", "line": 7, "originalLine": 7,
+                "comments": {"pageInfo": {"hasNextPage": False}, "nodes": [first, *replies]},
+            }
+
+        pr = {
+            "number": 5, "url": "https://example.test/5", "mergedAt": "2026-12-01T00:00:00Z",
+            "baseRefName": "main", "additions": 10, "deletions": 2, "author": {"login": "dana"},
+            "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": [
+                thread(comment("rev", "please fix"), comment("dana", "Fixed in abc"), comment("rev", "thanks"),
+                       comment("dana", "also kept the old name because the API is public"), outdated=True),
+                thread(comment("copilot", "bot remark", kind="Bot")),
+                thread(comment("dana", "note to self")),
+            ]},
+        }
+        reply = {"data": {"repository": {"pullRequests": {
+            "pageInfo": {"hasPreviousPage": False, "startCursor": None}, "nodes": [pr]}}}}
+        stub = self.dir / "bin"
+        stub.mkdir()
+        payload = self.dir / "reply.json"
+        payload.write_text(json.dumps(reply))
+        gh = stub / "gh"
+        gh.write_text(f"#!/bin/sh\ncat {payload}\n")
+        gh.chmod(0o755)
+        env = dict(os.environ, PATH=f"{stub}{os.pathsep}{os.environ['PATH']}")
+        out_file = self.dir / "rows.jsonl"
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "collect", "o/r", "--out", str(out_file), "--prs", "5"],
+            capture_output=True, text=True, check=False, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = [json.loads(line) for line in out_file.read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["reviewer"], "rev")
+        self.assertTrue(rows[0]["outdated"] and rows[0]["ack"])
+        self.assertEqual(rows[0]["author_replies"], ["Fixed in abc", "also kept the old name because the API is public"])
+
     def test_fetch_diffs_drops_a_pr_whose_review_time_diff_is_too_long(self):
         stub = self.dir / "bin"
         stub.mkdir()

@@ -99,6 +99,7 @@ def thread_rows(repo: str, prs: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "outdated": thread["isOutdated"],
                 "ack": any(ACK.search(c["body"] or "") for c in by_author),
                 "comment": (first["body"] or "")[:700],
+                "author_replies": [(c["body"] or "")[:500] for c in by_author[:3]],
             })
     return rows
 
