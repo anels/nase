@@ -7,9 +7,10 @@
 - Step 6.5 - Stage 2: automatic additional deep dives
 - Step 7 - Stage 3: draft automatically
 - Step 8 - Stage 4: choose the state and submit (one gate)
+- Step 8.5 - KB capture
 - Step 9 - Stage 5: completion message
 - Error Handling
-- Ongoing - KB auto-write (on confirmed findings)
+- KB capture after the run
 - Notes
 - Final - Daily Log
 
@@ -33,7 +34,7 @@ Order in chat:
 7. Separate **Verified** from **Pending verification**. Group by severity/disposition, show confidence separately. For each pending lead give its reason and a specific next check. Keep it out of external titles, verdict claims, questions and drafts. Count dropped and refuted items separately.
 8. Triage classifications from Step 3 - if any unresolved comments existed
 9. Inline open questions - one bullet each for domain inputs code tracing cannot answer.
-10. **Declined ledger** - one line per dropped candidate (claim plus why it was dropped), from the Step 4c record; chat-only, and its repeating reasons feed the KB reverse-rule pass.
+10. **Declined ledger** - one line per dropped candidate (claim plus why it was dropped), from the Step 4c record; chat-only, and its convention-shaped reasons feed the pattern ledger at Step 8.5.
 
 Render the ten items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
 
@@ -202,6 +203,8 @@ Use the returned `eligible` states. A pending material premise precludes approva
 
 **Build the recommended payload, then ask once.** Build the options from eligible states only: prepare the manifest for the recommended state and show it - `jq . "$MANIFEST"`, the body, the inline-comment count (possibly 0), and the one-line check status from the gate display - immediately before the question. Then make one `AskUserQuestion` call with at most four options: the recommended state, the next eligible state when one exists, keep in chat, discard. A third eligible state is reachable under Other. Carry the terminology question from `.claude/docs/terminology-discovery.md` as a second `questions` entry in the same call when it produced candidates, so the run still asks once. A zero-draft Step 8 carries it the same way; on a self-authored zero-draft PR there is no submission gate, so ask it alone.
 
+**KB question.** Run Step 8.5 Build before the question. When it kept at least one candidate, add one more `questions` entry to the same call: header `KB write`, `multiSelect: true`, one option per candidate (at most 4), label `{fact|pattern}: {topic}`, description `{target KB file} - {content} - evidence {path:line or link}`. `{content}` is the exact one-line claim that will be written; the KB entry built from it may restate the candidate's fields but may not add a claim the user did not see. With no candidate there is no KB entry. On a self-authored zero-draft PR, ask the KB entry alone, together with the terminology entry when it exists. The KB answer is independent of the submission answer, except `Discard`: it ends the flow and skips Step 8.5 Apply.
+
 ```
 Question: "Submit this review on {owner}/{repo}#{number} as {RECOMMENDED}? {N} inline comments plus the body shown above.{ PR is @author's - this notifies them.}"
 Header: "Submit review"
@@ -227,6 +230,27 @@ Drop the `{NEXT_ELIGIBLE}` option when there is no second eligible state. For a 
 - Inline comments: post the drafts verbatim - the Step 7 **Draft format** rules (no label prefix, ~60 words, supporting evidence held back for chat) plus the `github-review-comment` capsule are the posting contract, not a drafting-only style. Use `output:` language and the voice profile per `.claude/docs/voice-profile-routing.md` with `surface=github-review-comment`. Each needs `path` and `line` (or `start_line`+`line` for a range); use `side: "RIGHT"` for the PR head.
 - The private payload snippet, the before/after-gate marker, and the reactions/replies/resolve mechanics live in `.claude/docs/discuss-pr-submit.md`; read it before building the manifest. The gate itself stays in this file.
 
+## Step 8.5 - KB capture
+
+Two classes of knowledge reach the KB on two paths. A **fact** (a repo invariant or contract, a decision the author, Jira, Confluence, or Slack explained, a "tried X, failed because Y" record) goes through a per-review kb-intake queue file in this run. A **pattern** (a confirmed finding whose root cause is a repeatable rule for this repo, class `finding`, or a declined-ledger reason that states a repo convention, class `convention`) is counted in `workspace/stats/review-patterns.jsonl` and is offered only on a second, distinct PR of the same repo. A PR never writes the rules that judge it: every KB write happens after the Step 8 answer, and a pattern first seen here can only enter the KB on a later PR.
+
+**Build** runs before the Step 8 question, in the Steps 6-8 turn:
+
+1. Fact candidates. Look only at state the run already holds: dossier `constraint` rows used by a finding or the review frame, observations behind confirmed findings that state a repo invariant or contract, author or thread answers and Jira/Confluence/Slack decisions in the dossier, and a validate verdict or real-run failure. Keep a candidate only when it fills Non-obvious, Trigger, and Evidence (`.claude/docs/kb-intake.md -> Candidate format`) and passes the recovery-cost gate (`.claude/docs/kb-write-routing.md -> Shared admission contract`). Apply the `[CONFIDENTIAL]` guard (`.claude/docs/confidential-marker.md`). Never copy a secret, a token, or a private Confluence excerpt; Evidence cites the link or `path:line`, not the text.
+2. Pattern candidates. Write a one-line `rule` for each confirmed finding with a repeatable root cause and each declined-ledger reason that states a convention. Run `python3 .claude/scripts/review-pattern-ledger.py list --repo {owner}/{repo}` first and reuse an existing `key` whose `rule` states the same convention; create a new key only when none matches. Then run `python3 .claude/scripts/review-pattern-ledger.py check --repo {owner}/{repo} --pr {number} --key ...` for every pattern key. A key with `would_promote: true` becomes a KB candidate of class `pattern`; its Evidence lists every PR in `prs_before` plus this one.
+3. Cap. Keep at most 4 candidates for the question, in this order: facts that state a constraint or contract a later change could break, explained decisions, failure records, promotable patterns. Ties keep the order they were found. Report the rest in the KB line as `skipped: cap`.
+
+Carry the result in `kb_candidates` and `pattern_keys` (entrypoint State contract), so Apply works from the list the user saw.
+
+**Apply** runs after the Step 8 submit sequence has finished, including any extra confirmation for a non-recommended state, and before Step 9 in the same turn. A failed GitHub write does not block it, because KB capture does not depend on the post.
+
+1. Write the approved candidates (facts and promoted patterns) to `workspace/tmp/kb-intake-{YYYY-MM-DD}-pr-{owner}-{repo}-{number}.md` in the kb-intake Candidate format, with `Source: discuss-pr - {owner}/{repo}#{number}, {YYYY-MM-DD}, {PR URL}`. Lowercase the name and keep only `[a-z0-9-]` in `{owner}` and `{repo}`. The `kb-intake-` prefix keeps the file safe from `tmp-prune.py` and visible to any later drain.
+2. Call the Skill tool for `nase:kb-update` with `--approved-intake {that path}` (`.claude/docs/kb-intake.md -> Pre-approved drain`).
+3. Unless the answer was `Discard`, run `python3 .claude/scripts/review-pattern-ledger.py record --repo {owner}/{repo} --pr {number} --key {key} --class {class} --rule "{rule}"` for every pattern from Build step 2. Add `--promoted` only for a key whose candidate kb-update reports as applied, and `--declined` for a promotable key the user left unticked. A promotable key that was approved but not applied (dropped by a gate, left in the queue for a question, or kb-update failed) gets a plain `seen`, so it stays open. Recording is ledger bookkeeping, not a KB write.
+4. Unapproved candidates are not queued, because the user said no.
+
+A nonzero exit from `review-pattern-ledger.py` or a `nase:kb-update` failure never blocks the review, the submission, or Step 9. Skip the failed part, report it in the KB line (for example `patterns: ledger error (exit 1)`), and leave any queue file in place for the next drain.
+
 ## Step 9 - Stage 5: completion message
 
 Reached after Step 8 - submitted, kept in chat, or discarded. Emit a single chat block:
@@ -239,11 +263,13 @@ Reached after Step 8 - submitted, kept in chat, or discarded. Emit a single chat
 - Inline comments: <N>
 - Reactions: <N>  (omit line if 0)
 - Replies: <N>    (omit line if 0)
-- KB: <target file + one-line summary of what was written | none>
+- KB: {n} written ({file}: {topic}; ...); {m} skipped ({topic}: {gate or reason}; ...); patterns {k} recorded, {p} promoted
 - Daily log: <appended | skipped>
 ```
 
 When nothing was written, the block is the same minus the `Review`, `State`, `Reactions`, and `Replies` lines, and the headline states the outcome instead - "💬 Kept in chat - the verdict and {N} inline drafts above." (a self-authored PR with no drafts gets the verdict in chat the same way) or "🚫 Discarded - nothing was posted."
+
+The `KB:` line is printed on every run that reaches Step 9. With nothing to report it reads `KB: none ({reason})`, where the reason is `no candidate`, `discarded`, or `declined at Step 8`.
 
 Get the review URL from the execute response (`html_url`, or build `https://github.com/<owner>/<repo>/pull/<N>#pullrequestreview-<id>` from the returned `id`). If a write partially failed (review submitted but a reaction failed), use ⚠️ instead of ✅ and list the failures explicitly.
 
@@ -253,24 +279,9 @@ Get the review URL from the execute response (`html_url`, or build `https://gith
 - **Private repo / 404**: verify the repo exists and the user has access. Suggest `gh auth status` if unclear.
 - **Rate limit (HTTP 429)**: wait and retry once. If still limited, report and stop.
 
-## Ongoing - KB auto-write (on confirmed findings)
+## KB capture after the run
 
-During any discussion - whether from your own analysis or from engaging with existing comments - watch for moments where something is **confirmed and non-obvious**:
-- Author clarifies an intentional design decision that isn't obvious from the code
-- A pattern is confirmed as the team's convention (e.g. "we always separate these types for call-site safety")
-- A bug is confirmed to exist or not to exist with a concrete reason
-
-When this happens, run `/nase:kb-update [domain]` immediately - do **not** ask first. Asking is round-trip cost on a decision the user has already delegated; a conclusion that clears the admission gates is a conclusion worth writing. Don't wait until the end of the session either.
-
-Write only what passes `.claude/docs/kb-template.md → Verification triad`: cited source paths / command output, non-obvious, durable. A finding still under discussion, refuted, or resting on an unverified premise stays out of the KB and lives in the daily log instead.
-
-Two supply lines feed the same gates. A confirmed finding becomes a KB candidate only when it clears the admission test - useful, costly to re-derive, not visible in the code - which keeps architecture, rules, and management conventions in and code-visible implementation details out; a pattern seen in a single PR is held as a candidate and distilled only when the same pattern recurs on a second PR. Repeating declined-ledger reasons are the second supply line: a drop reason that keeps recurring (a class of nit this repo treats as convention, for example) becomes a not-a-problem-here KB candidate, which the next review's sweep reads back as a confidence suppressor.
-
-Stop and ask in exactly two cases:
-- The `/nase:kb-update` Step 2a conflict check hits similar content in a **different** KB file - duplicate / update / distinct is the user's call.
-- The content carries a `[CONFIDENTIAL]` marker (`.claude/docs/confidential-marker.md`).
-
-Report the write in one line at the end of the flow: target file, what was added. Never surface it as a proposal.
+Knowledge confirmed later in the conversation, for example an author reply after Step 9, is appended as a candidate to the shared daily queue `workspace/tmp/kb-intake-{YYYY-MM-DD}.md` with `Source: discuss-pr - {owner}/{repo}#{number}, {YYYY-MM-DD}, {PR URL}`. It is never written to the KB directly. The next `/nase:kb-update` or `/nase:wrap-up` drains it under the normal approval gate.
 
 ## Notes
 
@@ -283,4 +294,4 @@ Report the write in one line at the end of the flow: target file, what was added
 
 Append to daily log following `.claude/docs/daily-log-format.md` (tag: `review`). Runs at the end of every invocation regardless of whether a review was submitted, so a "Keep in chat" or "Discard" exit still gets a one-line entry. When Step 8 submitted a review, its `Daily log:` field reports the actual outcome (`appended` / `skipped`) and the log line names the state.
 
-Log: `{repo}#{number} - {N} files, {N} issues ({categories})[, review: {STATE}]; key: {1-line summary}`
+Log: `{repo}#{number} - {N} files, {N} issues ({categories})[, review: {STATE}]; kb: {n} written, {m} skipped, {p} promoted; key: {1-line summary}`

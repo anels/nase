@@ -22,6 +22,19 @@ source "$ROOT/tests/lib/assert.sh"
 TMPROOT=$(mktemp -d "${TMPDIR:-/tmp}/check-all-timeout-label.XXXXXX")
 trap 'rm -rf "$TMPROOT"' EXIT
 
+# shellcheck disable=SC2218 # the real run_with_timeout comes from check-all.sh; the stub below replaces it later
+if [[ "$TIMEOUT_MODE" == alarm ]]; then
+  printf 'exec sleep 30\n' >"$TMPROOT/hang.sh"
+  rc=0
+  run_with_timeout 1 bash "$TMPROOT/hang.sh" 2>"$TMPROOT/carrier.err" || rc=$?
+  assert_cmd "alarm carrier exits 142 at the cap" test "$rc" = 142
+  assert_contains "alarm carrier prints the process tree at the cap" "$TMPROOT/carrier.err" "[timeout] process tree at the cap"
+  assert_contains "the process tree names the blocked command" "$TMPROOT/carrier.err" "sleep 30"
+  rc=0
+  run_with_timeout 5 bash -c 'exit 3' || rc=$?
+  assert_cmd "alarm carrier passes an ordinary exit code through" test "$rc" = 3
+fi
+
 record_gate_result() { :; }
 STUB_RC=0
 run_with_timeout() { return "$STUB_RC"; }

@@ -4,6 +4,9 @@
 # Run from repo root:  bash tests/hooks/test-session-start.sh
 
 set -uo pipefail
+# The hook reads stdin to EOF whenever it is not a TTY, so an inherited pipe that never
+# closes would hang every hook call below.
+exec </dev/null
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 source "$ROOT/tests/lib/stage-scripts.sh"

@@ -118,19 +118,18 @@ PYTEST_SKIP='SKIP: pytest is not installed locally (pip install pytest==9.2.0, t
 
 # Per-test wall-clock cap. A hung fixture used to block the whole batch forever
 # (CI only stops at GitHub's 6-hour job limit). `python3` is the timeout carrier
-# because macOS ships no `timeout(1)`; the alarm survives exec, so the test keeps
-# its own PID and receives SIGALRM normally.
+# because macOS ships no `timeout(1)`; at the cap it sends the test SIGALRM, so a
+# timeout still exits 142.
 TEST_TIMEOUT_SECONDS=${NASE_TEST_TIMEOUT:-600}
 case "$TEST_TIMEOUT_SECONDS" in
   ''|*[!0-9]*) TEST_TIMEOUT_SECONDS=600 ;;
 esac
 (( TEST_TIMEOUT_SECONDS < 1 )) && TEST_TIMEOUT_SECONDS=600
 TIMEOUT_PY=$(command -v python3 2>/dev/null || true)
-# Native Windows Python has no signal.alarm and its os.execvp spawns a child instead
-# of replacing the process, so the alarm carrier only works on POSIX. Probe once and
-# fall back to coreutils `timeout` (Git Bash ships it), then to no cap at all.
+# Native Windows Python has no SIGALRM, so the alarm carrier only works on POSIX.
+# Probe once and fall back to coreutils `timeout` (Git Bash ships it), then to no cap at all.
 TIMEOUT_MODE=none
-if [[ -n "$TIMEOUT_PY" ]] && "$TIMEOUT_PY" -c 'import signal, sys; sys.exit(0 if hasattr(signal, "alarm") else 1)' 2>/dev/null; then
+if [[ -n "$TIMEOUT_PY" ]] && "$TIMEOUT_PY" -c 'import signal, sys; sys.exit(0 if hasattr(signal, "SIGALRM") else 1)' 2>/dev/null; then
   TIMEOUT_MODE=alarm
 elif command -v timeout >/dev/null 2>&1; then
   TIMEOUT_MODE=coreutils
@@ -141,13 +140,37 @@ run_with_timeout() {
   shift
   case "$TIMEOUT_MODE" in
     alarm)
+      # Prints the test process tree before the kill, so a hang names the blocked process.
       "$TIMEOUT_PY" -c '
-import os
 import signal
+import subprocess
 import sys
 
-signal.alarm(int(sys.argv[1]))
-os.execvp(sys.argv[2], sys.argv[2:])
+child = subprocess.Popen(sys.argv[2:])
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+signal.signal(signal.SIGTERM, lambda *_: child.terminate())
+try:
+    rc = child.wait(timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    ps = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,stat=,command="],
+                        capture_output=True, text=True).stdout
+    rows = [(int(f[0]), int(f[1]), line.strip())
+            for line in ps.splitlines() if len(f := line.split(None, 2)) == 3]
+    tree = {child.pid}
+    grew = True
+    while grew:
+        grew = False
+        for pid, ppid, _ in rows:
+            if ppid in tree and pid not in tree:
+                tree.add(pid)
+                grew = True
+    print("[timeout] process tree at the cap (pid ppid etime stat command):", file=sys.stderr)
+    for pid, _, line in rows:
+        if pid in tree:
+            print("  " + line, file=sys.stderr)
+    child.send_signal(signal.SIGALRM)
+    rc = child.wait()
+sys.exit(128 - rc if rc < 0 else rc)
 ' "$seconds" "$@"
       ;;
     coreutils) timeout "$seconds" "$@" ;;
