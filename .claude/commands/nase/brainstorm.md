@@ -40,7 +40,7 @@ These are the only checkpoints. Each is one batched `AskUserQuestion`.
 
 ## Output
 
-Exit 0 writes no report; chat returns the approach and its verification line. Exits 1-3 write the full report to `workspace/journals/{YYYY-MM-DD}-brainstorm-{topic-slug}.md` once the last step of the exit's row is done. Follow `.claude/docs/workspace-write-guard.md` and use `python3 .claude/scripts/workspace-write-guard.py stage` for the write: stage under `workspace/tmp/`, record the hashes, show the preview, and apply only the documented target. The report carries, in order: the gate exit, the four decomposition items, the coverage log, the comparison table (Exits 2-3), the pick, the overturn verdict with its load-bearing wall (Exits 2-3), open questions, and a `### Resolved Decisions` block recording every checkpoint answer (`#`, `Question`, `Decision`, `Applied to`).
+Exit 0 writes no report; chat returns the approach and its verification line. Exits 1-3 write the full report to `workspace/journals/{YYYY-MM-DD}-brainstorm-{topic-slug}.md` once the last step of the exit's row is done. Follow `.claude/docs/workspace-write-guard.md` and use `python3 .claude/scripts/workspace-write-guard.py stage` for the write: stage under `workspace/tmp/`, record the hashes, show the preview, and apply only the documented target. The report carries, in order: the gate exit, the four decomposition items, the coverage log, the comparison table (Exits 2-3), the recommendation block (Exits 2-3), the pick, the overturn verdict with its load-bearing wall (Exits 2-3), open questions, and a `### Resolved Decisions` block recording every checkpoint answer (`#`, `Question`, `Decision`, `Applied to`).
 
 Chat returns the pointer plus the gate exit, the key hypothesis, and the pick.
 
