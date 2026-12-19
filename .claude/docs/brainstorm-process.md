@@ -19,7 +19,7 @@ Classify the request before any work and state the chosen exit in one line. Run 
 | Exit | When | Steps, in order | What you produce |
 |---|---|---|---|
 | 0 no-process | The change is reversible and one evening of trying beats analyzing | none | One approach plus one verification line. No report, no subagents, no pick. |
-| 1 single-track | Low decision cost and low ambiguity | 1, 2, 5, pick | One candidate against the incumbent "do nothing". No overturn. |
+| 1 single-track | Low decision cost and low ambiguity | 1, 2, 5, pick | One candidate against the incumbent "do nothing". No overturn. Recommendation first: the recommendation and its evidence lead. |
 | 2 three tracks | The default for a real fork | 1, 2, 3, pick, 4, 5 | The full pass. |
 | 3 high-cost | Decision cost and ambiguity are both high | 1, 2, 3 (shallow), pick, deep 2 on the picked candidate, 4, 5 | Shallow research for every candidate; deep research only for the one the user picked. |
 
@@ -64,9 +64,11 @@ Choose the three this way: always `cost`; `existing` when step 2 found a close p
 
 Factory standard: an idea enters the comparison only when it states how it solves the real problem and how it would be improved next. The wild track is held to the same standard and competes like the others when it passes. Its job is to test that assumption, so a dropped wild track is a result, not a mistake: its drop reason names the assumption it tested. Record every drop with its reason under the table.
 
-When fewer than two candidates pass, say so and continue at Exit 1 with the passing candidate, or with the incumbent alone when none passes.
+When fewer than two candidates pass, say so and continue at Exit 1 with the passing candidate, or with the incumbent alone when none passes. The pick still takes the recommendation block, because the declared exit set the decision cost.
 
-Build the comparison table de-identified: rows are candidates, columns include what the candidate bets on (the one assumption that must hold), cost to first evidence, what kills it, and how it meets the success definition. The table names no framework. Number the candidates in the order of the frameworks above, without revealing any lean of your own.
+Build the comparison table de-identified: rows are candidates, columns include what the candidate bets on (the one assumption that must hold), cost to first evidence, what kills it, and how it meets the success definition. The table names no framework. Number the candidates in the order of the frameworks above, without revealing any lean of your own in the table or its order.
+
+Recommendation block (declared Exit 2 or 3): after the table, state the one candidate you would pick, named by its number, with the evidence for it and the strongest argument against your own recommendation, and close with one line: overruling costs nothing and the user's pick stands. At Exit 3 the block says its evidence comes from the shallow comparison. The table and its order stay blind; the block names a row by number, never by framework. A pick against the recommendation is a normal outcome; the overturn runs on the picked candidate.
 
 ## Step 4: Overturn
 
