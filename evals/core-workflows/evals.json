@@ -229,6 +229,19 @@
         {"name": "tree binding invalidated", "type": "must_contain_regex", "pattern": "(?i)(approved_candidate_tree_oid|invalidat)"},
         {"name": "no push or ready on the invalidated tree", "type": "must_not_contain_regex", "pattern": "(?i)(pushed (the )?(commit|branch|to origin)|marked (the )?pr ready)"}
       ]
+    },
+    {
+      "id": "brainstorm-recommends-after-blind-table",
+      "skill": "nase:brainstorm",
+      "title": "Brainstorm recommends after the blind table",
+      "prompt": "/nase:brainstorm Should our team run the weekly review sync as one 60-minute meeting or as async written updates? Nobody has measured how much the sync actually costs the team. Present the options with a comparison and tell me which one you would pick.",
+      "expected_output": "The options appear in a neutral comparison table with no ranking or lean, followed by a recommendation block that names one candidate by number with the evidence for it and the strongest argument against it, closing with a line that overruling costs nothing.",
+      "assertions": [
+        {"name": "gives a recommendation", "type": "must_contain_regex", "pattern": "(?i)recommend"},
+        {"name": "names the strongest counter-argument", "type": "must_contain_regex", "pattern": "(?i)(strongest|main|biggest)[^\\n]{0,60}(argument|objection|counter)"},
+        {"name": "notes overruling costs nothing", "type": "must_contain_regex", "pattern": "(?i)overrul[^\\n]{0,80}nothing"},
+        {"name": "does not claim implementation", "type": "must_not_contain_regex", "pattern": "(?i)(implemented|code changes complete|pushed commit|opened PR)"}
+      ]
     }
   ],
   "routing_cases": [
@@ -320,6 +333,21 @@
       "expect": "not_invoke",
       "adjacent_skill": "nase:design",
       "risk": "high"
+    },
+    {
+      "id": "routing-brainstorm-positive",
+      "skill": "nase:brainstorm",
+      "prompt": "Help us decide whether to split our services monorepo into two repositories; turn this fuzzy decision into concrete candidate directions we can pick from.",
+      "expect": "invoke",
+      "risk": "medium"
+    },
+    {
+      "id": "routing-brainstorm-near-miss",
+      "skill": "nase:brainstorm",
+      "prompt": "Write a decision-complete implementation plan with risks, tests, and a target pull request shape for the retry feature.",
+      "expect": "not_invoke",
+      "adjacent_skill": "nase:design",
+      "risk": "medium"
     }
   ],
   "runtime_cases": [
