@@ -19,7 +19,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
 
 0a. **Confidential marker guard:** Follow `.claude/docs/confidential-marker.md`. Check only user-provided arguments and the session content being persisted, not this command file or policy docs. If that content contains `[CONFIDENTIAL]`, refuse to persist it and ask the user for a sanitized restatement.
 
-0b. **Drain the intake queue first.** Read every `workspace/tmp/kb-intake-*.md`, Each candidate passes the Shared admission contract (`.claude/docs/kb-write-routing.md`) exactly like a hand-written proposal: recovery-cost gate, Verification triad (V2 and V3 are gates), source tier. Survivors join steps 1–9 alongside $ARGUMENTS (resolve each survivor's domain in step 1, group by target file); a candidate that cannot fill Non-obvious, Trigger, and Evidence, or that fails any gate, is dropped and named in the step 9 report with the gate it failed. Delete a queue file only after every candidate in it is decided and every admitted candidate is applied (step 9); if the run stops at the gate, leave the files — the next drain re-runs admission; duplicates surface in step 2a. Empty queue: proceed as before.
+0b. **Drain the intake queue first.** Read every `workspace/tmp/kb-intake-*.md`; with `--approved-intake <path>`, drain only that file per `.claude/docs/kb-intake.md -> Pre-approved drain`. Each candidate passes the Shared admission contract (`.claude/docs/kb-write-routing.md`) like a hand-written proposal. Survivors join steps 1–9 alongside $ARGUMENTS (resolve each survivor's domain in step 1, group by target file); a candidate that cannot fill Non-obvious, Trigger, and Evidence, or that fails any gate, is dropped and named in the step 9 report with the gate it failed. Delete a queue file only after every candidate in it is decided and every admitted candidate is applied (step 9); if the run stops at the gate, leave the files — the next drain re-runs admission; duplicates surface in step 2a. Empty queue: proceed as before.
 
 1. Identify the domain from $ARGUMENTS or recent context:
 
@@ -124,10 +124,6 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - If a hit exists in another file and the connection is genuinely useful, add a `> See also: [{description}]({relative-path})` line near the relevant section, in both files
    - Only add links that help a reader navigate - don't link everything to everything
 
-   Common link-worthy connections:
-   - An alert in `oncall.md` referencing a runbook procedure now in `oncall-runbooks.md`
-   - A project KB noting a Spark streaming pattern detailed in `general/spark-scala.md`
-
 8. **Domain-map sync** - prepare a separate guarded proposal for the owning shard under `workspace/kb/.domain-map.d/` (plus `.domain-map.md` only when the shard list changes), the file-level metadata authority:
 
    - Update `last-updated` only when durable content in the target file changes.
@@ -135,7 +131,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - Do not add frontmatter solely for KB metadata. Preserve existing frontmatter unless the target file already defines its own local metadata contract.
    - Do not write read/access timestamps into `.domain-map.md`; usage telemetry owns access history.
 
-9. Stage each changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or the documented auto path, KB content files first and the map shard last, so metadata never claims a change that did not land. Then confirm what was added, where, whether the file was split, what links were added, and which intake candidates were dropped.
+9. Stage each changed file separately with `python3 .claude/scripts/workspace-write-guard.py stage --target {target} --content-file {proposed} --skill kb-update`. Show each helper diff, then gate the run with **one** `AskUserQuestion` carrying every decision at once: any Step 2a conflict (duplicate / update that entry / distinct pattern), the proposed split if Step 6 produced one, and approval to apply. Apply only after that gate or a pre-approved drain, KB content files first and the map shard last, so metadata never claims a change that did not land. Then confirm what was added, where, whether the file was split, what links were added, and which intake candidates were dropped.
 
 ## Error Handling
 

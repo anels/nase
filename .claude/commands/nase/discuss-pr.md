@@ -47,11 +47,11 @@ Candidates move through three layers, and nothing disappears silently:
 2. **Bands** - 80+ confirmed, 50-79 reported as suggestions, below 50 into the declined ledger with a one-line drop reason. `would-fix` sorts the exit, it never gates the entry.
 3. **Deep dives** - the existing five-category review on high-value candidates; finding-scope validation and the Prove-it gate unchanged.
 
-KB touchpoints: the sweep reads KB and base-branch rules as its prior, and a PR never writes the rules that judge it; confirmed findings enter `/nase:kb-update` through the existing admission gates, single-PR patterns waiting for a second occurrence; repeating declined reasons feed the KB's not-a-problem-here rules, which the next sweep reads back as confidence suppressors.
+KB touchpoints: the sweep reads KB and base-branch rules as its prior, and a PR never writes the rules that judge it. Step 8.5 captures knowledge on two paths after the Step 8 answer: facts go through a per-review kb-intake file in the same run, and patterns (repeatable finding rules and convention-shaped declined reasons) are counted in a ledger and offered only when the same key shows up on a second, distinct PR of the repo.
 
 ## State contract
 
-Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, `validate_decision`, `validate_outcome`, review state, and final counts.
+Preserve normalized `owner`, `repo`, `number`, `pr_ref`, `repo_path`, compact PR metadata, changed files, existing comment set, review frame, dossier record, contract-edge result, `kb_candidates` (class, topic, target file, content, evidence), `pattern_keys` (key, class, rule, `would_promote`), coverage ledger and tier, risk map, selected specialists, candidate findings, private outgoing-comment records, confidence, severity, kind, disposition, authority, `safe_defer`, `must_not_merge_reason`, verification matrix, doubt-cycle results, de-duplicated findings, `validate_decision`, `validate_outcome`, review state, and final counts.
 
 ## Phase 0: Input Guard
 
@@ -69,8 +69,8 @@ After Steps 1-5.7 and before Step 6, decide whether any finding holds a claim re
 
 ## Steps 6-Final: Present and hand off
 
-At Step 6, read `.claude/docs/discuss-pr-output.md` once. Follow its exact output order, scorecard, severity/disposition grouping, automatic additional deep dives, automatic drafting, the single submission gate, completion message, KB auto-write, error handling, notes, and daily log.
+At Step 6, read `.claude/docs/discuss-pr-output.md` once. Follow its exact output order, scorecard, severity/disposition grouping, automatic additional deep dives, automatic drafting, the single submission gate, completion message, KB capture (Step 8.5), error handling, notes, and daily log.
 
 Run `review_evidence.py` on the private Step 4c record before Step 6 and after Step 6.5. Draft only the returned IDs in Step 7. Pending claims stay in chat. The user confirms the review state and the exact payload once, at Step 8, before any write. Step 8 is entered even when no inline draft survives; the review body is then one sentence with the verdict (approve evidence, or the one reason it cannot yet), and a self-authored PR gets the verdict in chat only. All writes go through the `external-write-action.py` manifest gate.
 
-Steps 6, 6.5, 7, and 8 run in one turn. The findings report and the drafts are the setup for the submission gate, not the deliverable, so the turn ends on Step 8's `AskUserQuestion` - never on the report itself. A self-authored PR has nothing to submit, so its turn ends on the chat verdict. Stopping after the report reads to the user as an abandoned review and costs them a round trip to say "continue".
+Steps 6, 6.5, 7, and 8 run in one turn. The findings report and the drafts are the setup for the submission gate, not the deliverable, so the turn ends on Step 8's `AskUserQuestion` - never on the report itself. A self-authored PR has nothing to submit, so its turn ends on the chat verdict. Stopping after the report reads to the user as an abandoned review and costs them a round trip to say "continue". Step 8.5 Apply and Step 9 run after the answer.
