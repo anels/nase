@@ -56,14 +56,33 @@ rec --pr 9 --key k3
 assert_cmd "record prunes the expired and malformed lines" json_is 'd["pruned"] == 2'
 assert_cmd "expired event is gone from the file" bash -c "! grep -q old-key '$LEDGER' && ! grep -q 'not json' '$LEDGER'"
 
+days_ago() { python3 -c "import sys; from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)-timedelta(days=int(sys.argv[1]))).strftime('%Y-%m-%dT%H:%M:%SZ'))" "$1"; }
+seed() { printf '{"ts":"%s","repo":"a/b","pr":%s,"key":"kept-key","class":"convention","rule":"r","event":"%s"}\n' "$(days_ago "$1")" "$2" "$3" >>"$LEDGER"; }
+seed 190 20 seen
+seed 190 20 promoted
+seed 100 21 seen
+rec --pr 22 --key kept-key
+run check --repo a/b --pr 23 --key kept-key
+assert_cmd "a promotion outlives its TTL while the key keeps recurring" json_is 'd["keys"][0]["state"] == "promoted" and d["keys"][0]["would_promote"] is False and d["keys"][0]["prs_before"] == [21, 22]'
+assert_cmd "record keeps that promotion in the file" grep -q '"pr":20,"key":"kept-key".*"event":"promoted"' "$LEDGER"
+
+run record --repo Owner/Repo --pr 30 --key case-key --class finding --rule r
+run check --repo owner/repo --pr 31 --key case-key
+assert_cmd "repo names match case-insensitively" json_is 'd["repo"] == "owner/repo" and d["keys"][0]["prs_before"] == [30]'
+
 assert_cmd "invalid key exits 2" exits 2 check --repo a/b --pr 1 --key Bad_Key
 assert_cmd "multi-line rule exits 2" exits 2 record --repo a/b --pr 1 --key k --class finding --rule $'one\ntwo'
 assert_cmd "201-character rule exits 2" exits 2 record --repo a/b --pr 1 --key k --class finding --rule "$(printf 'x%.0s' {1..201})"
 assert_cmd "repo without a slash exits 2" exits 2 list --repo ab
 assert_cmd "pr 0 exits 2" exits 2 check --repo a/b --pr 0 --key k
 assert_cmd "promoted with declined exits 2" exits 2 record --repo a/b --pr 1 --key k --class finding --rule r --promoted --declined
+assert_cmd "ttl-days 0 exits 2" exits 2 list --repo a/b --ttl-days 0
+assert_cmd "carriage return in rule exits 2" exits 2 record --repo a/b --pr 1 --key k --class finding --rule $'one\rtwo'
+assert_cmd "61-character key exits 2" exits 2 check --repo a/b --pr 1 --key "$(printf 'a%.0s' {1..61})"
 rm -f "$LEDGER" && mkdir "$LEDGER"
 assert_cmd "a ledger path that cannot be written exits 1" exits 1 record --repo a/b --pr 1 --key k --class finding --rule r
+run record --repo a/b --pr 1 --key k --class finding --rule r
+assert_cmd "the write failure is reported, not a traceback" bash -c "grep -q '^review-pattern-ledger: ' '$TMP/err' && ! grep -q Traceback '$TMP/err'"
 rmdir "$LEDGER"
 
 KB_UPDATE="$ROOT/.claude/commands/nase/kb-update.md"
@@ -78,6 +97,9 @@ assert_contains "kb-intake names discuss-pr as a source" "$KB_INTAKE" "discuss-p
 assert_contains "discuss-pr has the KB capture step" "$OUTPUT" "## Step 8.5 - KB capture"
 assert_contains "discuss-pr checks the pattern ledger" "$OUTPUT" "review-pattern-ledger.py check"
 assert_cmd "discuss-pr no longer writes KB without asking" bash -c "! grep -Fq 'do **not** ask first' '$OUTPUT'"
+assert_contains "discuss-pr passes the PR-derived rule in single quotes" "$OUTPUT" "--rule '{rule}'"
+assert_cmd "discuss-pr never double-quotes the rule" bash -c "! grep -Fq -- '--rule \"{rule}\"' '$OUTPUT'"
+assert_contains "a one-candidate KB question still has two options" "$OUTPUT" 'with one candidate, add a `None` option'
 
 printf '\n%d failed\n' "$failures"
 [[ $failures -eq 0 ]]

@@ -101,8 +101,20 @@ def load(root: pathlib.Path) -> tuple[list[dict[str, Any]], int]:
 
 
 def live(events: list[dict[str, Any]], now: datetime, ttl_days: int) -> list[dict[str, Any]]:
+    """Events inside the TTL, plus a key's older promoted/declined events while the key stays live.
+
+    A terminal decision lasts until every event of its key has expired, so a key that keeps
+    recurring is never offered again just because its decision aged out.
+    """
     cutoff = now - timedelta(days=ttl_days)
-    return [event for event in events if parse_ts(event["ts"]) >= cutoff]
+    fresh = [event for event in events if parse_ts(event["ts"]) >= cutoff]
+    live_keys = {(event["repo"], event["key"]) for event in fresh}
+    return [
+        event
+        for event in events
+        if parse_ts(event["ts"]) >= cutoff
+        or (event["event"] != "seen" and (event["repo"], event["key"]) in live_keys)
+    ]
 
 
 def summarize(events: list[dict[str, Any]], repo: str, key: str) -> dict[str, Any]:
@@ -214,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     except UsageError as exc:
         print(f"review-pattern-ledger: {exc}", file=sys.stderr)
         return 2
+    # GitHub owner and repo names are case-insensitive, so one repo keeps one ledger.
+    args.repo = args.repo.lower()
     try:
         result = args.func(args, resolve_root(args.root))
     except (LockError, OSError) as exc:

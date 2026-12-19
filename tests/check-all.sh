@@ -142,6 +142,7 @@ run_with_timeout() {
     alarm)
       # Prints the test process tree before the kill, so a hang names the blocked process.
       "$TIMEOUT_PY" -c '
+import os
 import signal
 import subprocess
 import sys
@@ -152,24 +153,32 @@ signal.signal(signal.SIGTERM, lambda *_: child.terminate())
 try:
     rc = child.wait(timeout=int(sys.argv[1]))
 except subprocess.TimeoutExpired:
-    ps = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,stat=,command="],
-                        capture_output=True, text=True).stdout
-    rows = [(int(f[0]), int(f[1]), line.strip())
-            for line in ps.splitlines() if len(f := line.split(None, 2)) == 3]
-    tree = {child.pid}
-    grew = True
-    while grew:
-        grew = False
-        for pid, ppid, _ in rows:
-            if ppid in tree and pid not in tree:
-                tree.add(pid)
-                grew = True
-    print("[timeout] process tree at the cap (pid ppid etime stat command):", file=sys.stderr)
-    for pid, _, line in rows:
-        if pid in tree:
-            print("  " + line, file=sys.stderr)
+    # The tree is a diagnostic only; a failure here must not skip the kill.
+    try:
+        ps = subprocess.run(["ps", "-axo", "pid=,ppid=,etime=,stat=,command="],
+                            capture_output=True, text=True, errors="replace").stdout
+        rows = [(int(f[0]), int(f[1]), line.strip())
+                for line in ps.splitlines() if len(f := line.split(None, 2)) == 3]
+        tree = {child.pid}
+        grew = True
+        while grew:
+            grew = False
+            for pid, ppid, _ in rows:
+                if ppid in tree and pid not in tree:
+                    tree.add(pid)
+                    grew = True
+        print("[timeout] process tree at the cap (pid ppid etime stat command):", file=sys.stderr)
+        for pid, _, line in rows:
+            if pid in tree:
+                print("  " + line, file=sys.stderr)
+    except Exception as exc:
+        print(f"[timeout] process tree unavailable: {exc}", file=sys.stderr)
     child.send_signal(signal.SIGALRM)
     rc = child.wait()
+if rc == -signal.SIGINT:
+    # Die by SIGINT too, so a serial run stops on Ctrl-C instead of moving to the next test.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    os.kill(os.getpid(), signal.SIGINT)
 sys.exit(128 - rc if rc < 0 else rc)
 ' "$seconds" "$@"
       ;;
