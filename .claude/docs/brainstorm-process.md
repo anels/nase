@@ -19,7 +19,7 @@ Classify the request before any work and state the chosen exit in one line. Run 
 | Exit | When | Steps, in order | What you produce |
 |---|---|---|---|
 | 0 no-process | The change is reversible and one evening of trying beats analyzing | none | One approach plus one verification line. No report, no subagents, no pick. |
-| 1 single-track | Low decision cost and low ambiguity | 1, 2, 5, pick | One candidate against the incumbent "do nothing". No overturn. |
+| 1 single-track | Low decision cost and low ambiguity | 1, 2, 5, pick | One candidate against the incumbent "do nothing". No overturn. Recommendation first: the recommendation and its evidence lead. |
 | 2 three tracks | The default for a real fork | 1, 2, 3, pick, 4, 5 | The full pass. |
 | 3 high-cost | Decision cost and ambiguity are both high | 1, 2, 3 (shallow), pick, deep 2 on the picked candidate, 4, 5 | Shallow research for every candidate; deep research only for the one the user picked. |
 
@@ -66,7 +66,9 @@ Factory standard: an idea enters the comparison only when it states how it solve
 
 When fewer than two candidates pass, say so and continue at Exit 1 with the passing candidate, or with the incumbent alone when none passes.
 
-Build the comparison table de-identified: rows are candidates, columns include what the candidate bets on (the one assumption that must hold), cost to first evidence, what kills it, and how it meets the success definition. The table names no framework. Number the candidates in the order of the frameworks above, without revealing any lean of your own.
+Build the comparison table de-identified: rows are candidates, columns include what the candidate bets on (the one assumption that must hold), cost to first evidence, what kills it, and how it meets the success definition. The table names no framework. Number the candidates in the order of the frameworks above, without revealing any lean of your own in the table or its order.
+
+Recommendation block (Exits 2-3): after the table, state the one candidate you would pick, named by its number, with the evidence for it and the strongest argument against your own recommendation, and close with one line: overruling costs nothing and the user's pick stands. The table and its order stay blind; the block names a row by number, never by framework. A pick against the recommendation is a normal outcome; the overturn runs on the picked candidate.
 
 ## Step 4: Overturn
 
