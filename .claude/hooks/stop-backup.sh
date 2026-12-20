@@ -32,4 +32,8 @@ if ! command -v python3 >/dev/null 2>&1; then
   echo "[stop-backup] ERROR: python3 is required; backup skipped" >&2
   exit 0
 fi
+if [ ! -r "$HOOK_DIR/stop-backup.py" ]; then
+  echo "[stop-backup] ERROR: stop-backup.py is missing; backup skipped" >&2
+  exit 0
+fi
 exec python3 "$HOOK_DIR/stop-backup.py"

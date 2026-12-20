@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_domain_map import ROW_RE, read_domain_map_text, strip_comments
+from nase_script import utf8_stdio
 
 SCOPE_NOTE_CAP = 80
 PROJECT_ROW_RE = re.compile(r"^- [A-Za-z0-9._-]+ ")
@@ -94,4 +95,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

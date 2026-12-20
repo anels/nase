@@ -25,6 +25,10 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from nase_script import utf8_stdio
+
 DISPATCH_RE = re.compile(r'hook-dispatch\.sh["\']?\s+([A-Za-z0-9_.-]+\.sh)')
 
 # (event, hook file, matcher fragment or None). These are the wirings a behavior
@@ -241,4 +245,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())

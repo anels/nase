@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from command_catalog import parse_frontmatter
+from nase_script import utf8_stdio
 
 COMMAND_REF_RE = re.compile(r"/nase:([a-z][a-z0-9-]*)(?::[a-z0-9-]+)?")
 
@@ -77,4 +78,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     raise SystemExit(main())
