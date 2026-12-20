@@ -604,34 +604,9 @@ run_actionlint() {
   fi
 }
 
-# Arguments default to the live files; the routing test passes scratch copies to prove the
-# architecture-doc check can fail.
-check_hook_wiring() {
-  local settings="${1:-.claude/settings.json}" arch="${2:-docs/architecture.md}"
-  local f name missing=0
-  for f in .claude/hooks/*.sh; do
-    name=$(basename "$f" .sh)
-    if ! grep -q "${name}.sh" "$settings"; then
-      printf 'FAIL: %s.sh not wired in settings.json\n' "$name" >&2
-      missing=1
-    fi
-  done
-  # The other direction: a hook that settings.json registers is behaviour a reader of
-  # docs/architecture.md must be able to find. hook-dispatch.sh is the shared launcher,
-  # not a hook.
-  while IFS= read -r name; do
-    [[ "$name" == "hook-dispatch.sh" ]] && continue
-    if ! grep -qF "$name" "$arch"; then
-      printf 'FAIL: %s is registered in settings.json but not named in %s\n' "$name" "$arch" >&2
-      missing=1
-    fi
-  done < <(grep -oE '[A-Za-z0-9_-]+\.sh' "$settings" | sort -u)
-  [[ "$missing" -eq 0 ]]
-}
-
 run_hook_wiring() {
   section "hook wiring"
-  run_gate "hook scripts wired in settings.json and documented" check_hook_wiring
+  run_gate "hook_catalog.py --check" python3 .claude/scripts/hook_catalog.py --check
 }
 
 run_command_catalog() {
