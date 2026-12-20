@@ -116,7 +116,7 @@ jobs:
           # Pin lychee binary so flag compatibility (notably --include-fragments)
           # is reproducible across runs. Action prepends `lychee-` to this value
           # when constructing the release URL - provide bare `vX.Y.Z`.
-          lycheeVersion: v0.15.1
+          lycheeVersion: v0.24.2
           # tests/fixtures is excluded because fixtures are deliberately malformed
           # inputs, not documentation: confluence-publish/digest.md carries a broken
           # image reference on purpose, since that is what proves `plan` warns that
