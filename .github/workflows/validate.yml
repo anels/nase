@@ -41,6 +41,10 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/gitleaks" detect --no-git --redact --no-banner --config .gitleaks.toml
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: Install tools
         run: |
           sudo apt-get update
@@ -82,7 +86,9 @@ jobs:
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
           python3 --version
-          python3 -c 'import sys; sys.exit(sys.version_info < (3, 14))' || { echo "::error::python3 is older than 3.14"; exit 1; }
+          # One source for the floor: .claude/lib/python-floor.sh.
+          . .claude/lib/python-floor.sh
+          nase_python_floor_check ci || exit 1
           command -v zip >/dev/null || { echo "::error::zip is not installed"; exit 1; }
           command -v google-chrome >/dev/null || command -v chromium >/dev/null \
             || { echo "::error::no headless Chrome (google-chrome or chromium) on PATH"; exit 1; }
@@ -141,10 +147,16 @@ jobs:
       - name: Install ripgrep
         run: choco install ripgrep --yes --no-progress
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: Verify runtime prerequisites
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
           python3 --version
+          . .claude/lib/python-floor.sh
+          nase_python_floor_check ci || exit 1
           command -v jq >/dev/null || { echo "::error::jq is not on PATH"; exit 1; }
           command -v git >/dev/null || { echo "::error::git is not on PATH"; exit 1; }
           command -v rg >/dev/null || { echo "::error::rg is not on PATH"; exit 1; }

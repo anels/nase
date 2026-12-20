@@ -458,7 +458,7 @@ Modes:
 
 Major gate groups:
   syntax: bash hooks/scripts, Python helpers, settings JSON
-  lint: ruff over Python, vermin for the 3.14 floor, shellcheck over every shell file, actionlint - each when installed
+  lint: ruff over Python, vermin for the Python floor, shellcheck over every shell file, actionlint - each when installed
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
   docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
@@ -536,8 +536,8 @@ run_python_floor() {
   # jira-write-guard.py), so a too-new API there is caught before it reaches a user.
   local vermin_paths=(.claude/scripts .claude/hooks tests/lib)
   [[ -d workspace/skills/scripts ]] && vermin_paths+=(workspace/skills/scripts)
-  run_gate "vermin --target=3.14- over shipped Python" \
-    "$VERMIN_BIN" --target=3.14- --violations --no-tips "${vermin_paths[@]}"
+  run_gate "vermin --target=${NASE_PYTHON_MIN_MAJOR}.${NASE_PYTHON_MIN_MINOR}- over shipped Python" \
+    "$VERMIN_BIN" --target="${NASE_PYTHON_MIN_MAJOR}.${NASE_PYTHON_MIN_MINOR}-" --violations --no-tips "${vermin_paths[@]}"
 }
 
 run_json() {

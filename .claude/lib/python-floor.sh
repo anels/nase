@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # The minimum Python interpreter this workspace supports.
 #
-# README.md and .claude/rules/workspace-maintenance.md carry the same number;
-# keep the three in sync. The probe below stays ancient syntax on purpose: it
-# runs on the interpreter it is judging, before anything newer is imported.
+# These constants are the source of truth. README.md and
+# .claude/rules/workspace-maintenance.md carry the same number in prose, and
+# .ruff.toml's target-version is a static copy (ruff cannot read a shell file).
+# CI and tests/check-all.sh source this file instead of repeating the number.
+# The probe below stays ancient syntax on purpose: it runs on the interpreter
+# it is judging, before anything newer is imported.
 
 NASE_PYTHON_MIN_MAJOR=3
 NASE_PYTHON_MIN_MINOR=14
