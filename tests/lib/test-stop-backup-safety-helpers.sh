@@ -63,6 +63,7 @@ make_repo() {
   mkdir -p "$repo_path/.claude/hooks" "$repo_path/.claude/scripts" "$repo_path/tests" "$repo_path/workspace"
   git -C "$repo_path" init -q
   cp "$HOOK" "$repo_path/.claude/hooks/stop-backup.sh"
+  cp "${HOOK%.sh}.py" "$repo_path/.claude/hooks/stop-backup.py"
   stage_hook_lib "$repo_path"
   stage_scripts "$repo_path/.claude/scripts" verify-bundle.py commit-log-append.py nase_log.py nase_config.py
   cp "$ROOT/tests/check-local-sensitive-artifacts.sh" "$repo_path/tests/check-local-sensitive-artifacts.sh"

@@ -84,6 +84,11 @@ jobs:
         # Tests that need zip or a headless Chrome skip or degrade when it is missing,
         # which would leave CI green without ever running them. Fail the job instead.
         run: |
+          command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
+          python3 --version
+          # One source for the floor: .claude/lib/python-floor.sh.
+          . .claude/lib/python-floor.sh
+          nase_python_floor_check ci || exit 1
           command -v zip >/dev/null || { echo "::error::zip is not installed"; exit 1; }
           command -v google-chrome >/dev/null || command -v chromium >/dev/null \
             || { echo "::error::no headless Chrome (google-chrome or chromium) on PATH"; exit 1; }
@@ -136,11 +141,6 @@ jobs:
         shell: bash
 
     steps:
-      # The runner's default autocrlf=true checks files out with CRLF, which adds a byte per
-      # line and pushes the command size budget over its limit. Set it before checkout.
-      - name: Check out with LF line endings
-        run: git config --global core.autocrlf false
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # check-local-sensitive-artifacts.sh and several skill tests require ripgrep.
@@ -155,7 +155,9 @@ jobs:
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
           python3 --version
-          python3 -c 'import sys; sys.exit(sys.version_info < (3, 14))' || { echo "::error::python3 is older than 3.14"; exit 1; }
+          # One source for the floor: .claude/lib/python-floor.sh.
+          . .claude/lib/python-floor.sh
+          nase_python_floor_check ci || exit 1
           command -v jq >/dev/null || { echo "::error::jq is not on PATH"; exit 1; }
           command -v git >/dev/null || { echo "::error::git is not on PATH"; exit 1; }
           command -v rg >/dev/null || { echo "::error::rg is not on PATH"; exit 1; }

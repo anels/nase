@@ -346,6 +346,7 @@ stage_hook() { # stage_hook <name> <lib-mode: missing|return1|syntax>
   dir=$(mktemp -d "$TMPROOT/stage.XXXXXX")
   mkdir -p "$dir/.claude/hooks" "$dir/.claude/lib" "$dir/.claude/scripts"
   cp "$HOOKS/$name.sh" "$dir/.claude/hooks/$name.sh"
+  [ ! -f "$HOOKS/$name.py" ] || cp "$HOOKS/$name.py" "$dir/.claude/hooks/$name.py"
   case "$mode" in
     return1) printf 'return 1\n' > "$dir/.claude/lib/hook-common.sh" ;;
     syntax) printf 'nase_root() {{{ if then\n' > "$dir/.claude/lib/hook-common.sh" ;;

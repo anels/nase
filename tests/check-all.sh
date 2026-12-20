@@ -38,6 +38,13 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT" || exit 1
 
+# Judge the interpreter before any gate runs on it. The probe is ancient
+# syntax, so an older python3 still produces one clear line instead of an
+# ImportError traceback from a gate.
+# shellcheck source=../.claude/lib/python-floor.sh
+. "$ROOT/.claude/lib/python-floor.sh"
+nase_python_floor_check check-all || exit 2
+
 MODE="${1:---full}"
 case "$MODE" in
   --full|--fast|--changed|--evals|--links|--online-links|--list) ;;
@@ -451,10 +458,11 @@ Modes:
 
 Major gate groups:
   syntax: bash hooks/scripts, Python helpers, settings JSON
-  lint: ruff over Python, vermin for the 3.14 floor, shellcheck over every shell file, actionlint - each when installed
+  lint: ruff over Python, vermin for the Python floor, shellcheck over every shell file, actionlint - each when installed
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
   docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
+  line-endings: every tracked text file is LF in the index and .gitattributes pins it
   regressions: hook tests and script tests
   links: lychee markdown link check (part of --full when lychee is installed)
 EOF
@@ -528,8 +536,8 @@ run_python_floor() {
   # jira-write-guard.py), so a too-new API there is caught before it reaches a user.
   local vermin_paths=(.claude/scripts .claude/hooks tests/lib)
   [[ -d workspace/skills/scripts ]] && vermin_paths+=(workspace/skills/scripts)
-  run_gate "vermin --target=3.14- over shipped Python" \
-    "$VERMIN_BIN" --target=3.14- --violations --no-tips "${vermin_paths[@]}"
+  run_gate "vermin --target=${NASE_PYTHON_MIN_MAJOR}.${NASE_PYTHON_MIN_MINOR}- over shipped Python" \
+    "$VERMIN_BIN" --target="${NASE_PYTHON_MIN_MAJOR}.${NASE_PYTHON_MIN_MINOR}-" --violations --no-tips "${vermin_paths[@]}"
 }
 
 run_json() {
@@ -545,6 +553,11 @@ run_json() {
     f=.claude/settings.local.json
     [ ! -f "$f" ] || python3 -m json.tool "$f" >/dev/null
   '
+}
+
+run_line_endings() {
+  section "line endings"
+  run_gate "check-line-endings.sh" bash tests/check-line-endings.sh
 }
 
 # Shared by the full gate and the `--changed` gate so the flags and the SKIP line cannot drift.
@@ -591,34 +604,9 @@ run_actionlint() {
   fi
 }
 
-# Arguments default to the live files; the routing test passes scratch copies to prove the
-# architecture-doc check can fail.
-check_hook_wiring() {
-  local settings="${1:-.claude/settings.json}" arch="${2:-docs/architecture.md}"
-  local f name missing=0
-  for f in .claude/hooks/*.sh; do
-    name=$(basename "$f" .sh)
-    if ! grep -q "${name}.sh" "$settings"; then
-      printf 'FAIL: %s.sh not wired in settings.json\n' "$name" >&2
-      missing=1
-    fi
-  done
-  # The other direction: a hook that settings.json registers is behaviour a reader of
-  # docs/architecture.md must be able to find. hook-dispatch.sh is the shared launcher,
-  # not a hook.
-  while IFS= read -r name; do
-    [[ "$name" == "hook-dispatch.sh" ]] && continue
-    if ! grep -qF "$name" "$arch"; then
-      printf 'FAIL: %s is registered in settings.json but not named in %s\n' "$name" "$arch" >&2
-      missing=1
-    fi
-  done < <(grep -oE '[A-Za-z0-9_-]+\.sh' "$settings" | sort -u)
-  [[ "$missing" -eq 0 ]]
-}
-
 run_hook_wiring() {
   section "hook wiring"
-  run_gate "hook scripts wired in settings.json and documented" check_hook_wiring
+  run_gate "hook_catalog.py --check" python3 .claude/scripts/hook_catalog.py --check
 }
 
 run_command_catalog() {
@@ -729,11 +717,6 @@ run_review_gate_optionality() {
 run_kb_domain_map_contract() {
   section "KB domain-map contract"
   run_gate "check-kb-domain-map-contract.sh" bash tests/check-kb-domain-map-contract.sh
-}
-
-run_effort_pointer_integrity() {
-  section "effort pointer integrity"
-  run_gate "check-effort-pointer-integrity.sh" bash tests/check-effort-pointer-integrity.sh
 }
 
 run_skill_doctrine() {
@@ -856,11 +839,11 @@ run_changed_extras() {
   if grep -qE '^\.claude/docs/[^/]+\.md$' <<< "$changed"; then
     run_shared_doc_bash_blocks
   fi
+  if grep -qE '^(\.gitattributes|tests/check-line-endings\.sh|tests/scripts/test-check-line-endings\.sh)$' <<< "$changed"; then
+    run_line_endings
+  fi
   if grep -qE '^(\.claude/docs/(repo-resolution|kb-staleness)\.md|\.claude/commands/nase/onboard\.md|\.claude/scripts/(kb-domain-resolve\.sh|kb-hygiene-scan\.py)|tests/check-kb-domain-map-contract\.sh)$' <<< "$changed"; then
     run_kb_domain_map_contract
-  fi
-  if grep -qE '^(\.claude/scripts/check-effort-pointer-integrity\.py|tests/check-effort-pointer-integrity\.sh|\.claude/docs/effort-(lifecycle|model|drift|transitions)\.md|\.claude/commands/nase/kb-review\.md)$' <<< "$changed"; then
-    run_effort_pointer_integrity
   fi
   if grep -qE '^(\.claude/commands/nase/[^/]+\.md|\.claude/docs/[^/]+\.md|tests/check-subagent-dispatch\.sh)$' <<< "$changed"; then
     run_subagent_dispatch
@@ -884,6 +867,7 @@ run_fast() {
   run_ruff
   run_python_floor
   run_json
+  run_line_endings
   run_actionlint
   run_hook_wiring
   run_command_catalog
@@ -891,7 +875,6 @@ run_fast() {
   run_shared_doc_refs
   run_review_gate_optionality
   run_kb_domain_map_contract
-  run_effort_pointer_integrity
   run_skill_doctrine
   run_subagent_dispatch
   run_skill_overlap
@@ -904,6 +887,7 @@ run_full() {
   run_ruff
   run_python_floor
   run_json
+  run_line_endings
   run_shellcheck_scripts
   run_actionlint
   run_hook_wiring
@@ -917,7 +901,6 @@ run_full() {
   run_shared_doc_refs
   run_review_gate_optionality
   run_kb_domain_map_contract
-  run_effort_pointer_integrity
   run_skill_doctrine
   run_subagent_dispatch
   run_skill_overlap

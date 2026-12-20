@@ -1,0 +1,13 @@
+# Keep the SHA-pinned GitHub Actions in .github/workflows/ current.
+# Only the actions ecosystem is configured: this repo has no packaging
+# manifest, so there is no pip/apt surface for Dependabot to scan. The
+# tool pins in validate.yml (gitleaks, actionlint, ruff, vermin,
+# shellcheck-py, pytest, lychee) stay hand-maintained on purpose.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"

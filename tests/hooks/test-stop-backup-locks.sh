@@ -35,143 +35,98 @@ assert_exit "old lock without a pid is recovered" 0 "$rc" "$out"
 assert_output_contains "old lock without a pid is reported stale" "$out" "removing stale backup lock"
 assert_exit "old lock without a pid lets the backup publish" 1 "$(count_archives "$target")" "$out"
 
-# Several runs that all see the same dead owner must not each reclaim the lock. The harness
-# runs the hook's own lock block (cut out by markers) in parallel and counts the runs that
-# hold the lock at the same time. rm -rf then mkdir lets two of them in. A run that takes the
-# lock after the first holder released it is legal, so a late starter on a slow CI runner
-# must not count: each holder claims a "held" marker for its whole hold, and a failed claim
-# means two holders overlapped.
-lock_block_script() {
-  local hook_file="$1" out_file="$2" tail_cmd="$3"
-  {
-    printf 'set -euo pipefail\nlog_status() { :; }\nTARGET="$1"\n'
-    printf 'while [ ! -e "$TARGET/go" ]; do :; done\n'
-    sed -n '/^LOCK_DIR=/,/^trap cleanup_backup EXIT/p' "$hook_file"
-    printf '%s\n' "$tail_cmd"
-  } > "$out_file"
+# --- stale-lock reclaim, driven through the real hook -------------------------------
+# The lock lives in stop-backup.py now, so these cases drive the hook instead of
+# cutting its lock block out of the source. A dead pid makes a lock stale; a fresh
+# reclaim mutex means another run is reclaiming right now.
+dead_pid() {
+  # A native Windows pid, already exited: $! is an MSYS pid that OpenProcess
+  # cannot see, so the hook would read a "live" lock as dead or vice versa.
+  python3 -c 'import os; print(os.getpid())'
 }
 
-lock_race_rounds_with_overlap() { # <script> <rounds> [stale|free]
-  local acq="$1" rounds="$2" start="${3:-stale}" bad=0 t n dead
-  for _ in $(seq "$rounds"); do
-    t=$(mktemp -d "$fixture/lock-race.XXXXXX")
-    if [ "$start" = stale ]; then
-      sleep 0 & dead=$!
-      wait "$dead"
-      mkdir "$t/.backup-lock"
-      printf '%s\n' "$dead" > "$t/.backup-lock/pid"
-    fi
-    for _ in 1 2 3 4 5 6; do
-      bash "$acq" "$t" >> "$t/out" 2>/dev/null &
-    done
-    sleep 0.2
-    : > "$t/go"
-    wait
-    n=$(grep -c OVERLAP "$t/out" || true)
-    [ "$n" -gt 0 ] && bad=$((bad + 1))
-    rm -rf "$t"
-  done
-  printf '%s' "$bad"
-}
+repo="$fixture/reclaim-repo"
+target="$fixture/reclaim-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+mkdir -p "$target/.backup-lock"
+dead_pid > "$target/.backup-lock/pid"
+: > "$target/.backup-lock.reclaim"
 
-acq_new="$fixture/lock-acq-new.sh"
-# The marker is claimed with bash's exclusive create, so detection stays exact where mkdir is not.
-lock_block_script "$HOOK" "$acq_new" 'if (set -C; : > "$TARGET/held") 2>/dev/null; then sleep 0.3; rm -f "$TARGET/held"; else echo OVERLAP; fi'
-overlap_rounds=$(lock_race_rounds_with_overlap "$acq_new" 20)
-assert_exit "concurrent stale-lock reclaim never admits two holders" 0 "$overlap_rounds" "rounds with >1 holder: $overlap_rounds"
-
-# uutils mkdir before 0.11.0 (Ubuntu 26.04 ships it) checks that the path is absent, then reports
-# success when the create fails on an existing directory, so two runs racing on one path can both
-# exit 0. The stub widens that gap.
-racy_mkdir_overlaps() { # <rounds> [stale|free]
-  (
-    mkdir() { [ ! -e "$1" ] || return 1; sleep 0.1; command mkdir "$1" 2>/dev/null || [ -d "$1" ]; }
-    export -f mkdir
-    lock_race_rounds_with_overlap "$acq_new" "$@"
-  )
-}
-overlap_rounds=$(racy_mkdir_overlaps 5)
-assert_exit "a non-exclusive mkdir never admits two holders" 0 "$overlap_rounds" "rounds with >1 holder: $overlap_rounds"
-
-# With no lock to reclaim, every run races on the lock mkdir itself, so only the pid claim picks one.
-overlap_rounds=$(racy_mkdir_overlaps 5 free)
-assert_exit "a non-exclusive mkdir on a free lock admits one holder" 0 "$overlap_rounds" "rounds with >1 holder: $overlap_rounds"
-
-# The race above only sometimes lands in the narrow windows, so each one is staged here.
-# The probe runs the hook's own lock_is_stale; its second argument sets up the interleaving.
-stale_probe="$fixture/lock-probe.sh"
-{
-  printf 'set -uo pipefail\nLOCK_DIR="$1/.backup-lock"\nLOCK_PID="$LOCK_DIR/pid"\n'
-  sed -n '/^lock_is_stale()/,/^}/p' "$HOOK"
-  printf 'eval "$2"\nif lock_is_stale; then echo stale; else echo held; fi\n'
-} > "$stale_probe"
-probe_lock() { # <setup snippet>
-  local t
-  t=$(mktemp -d "$fixture/lock-probe.XXXXXX")
-  bash "$stale_probe" "$t" "$1" 2>&1
-}
-assert_output_contains "fresh lock with an unwritten pid is held" \
-  "$(probe_lock 'mkdir "$LOCK_DIR"; : > "$LOCK_PID"')" "held"
-assert_output_contains "old lock with an empty pid is stale" \
-  "$(probe_lock 'mkdir "$LOCK_DIR"; : > "$LOCK_PID"; touch -t 200001010000 "$LOCK_DIR"')" "stale"
-assert_output_contains "a lock released before the check is not reclaimed" "$(probe_lock ':')" "held"
-assert_output_contains "a lock whose owner exits during the check is not reclaimed" \
-  "$(probe_lock 'mkdir "$LOCK_DIR"; echo 4242 > "$LOCK_PID"; kill() { rm -rf "$LOCK_DIR"; return 1; }')" "held"
-assert_output_contains "a dead owner that left its lock is stale" \
-  "$(probe_lock 'mkdir "$LOCK_DIR"; echo 4242 > "$LOCK_PID"; kill() { return 1; }')" "stale"
-
-# A reclaim mutex released between the failed claim and its age check may already belong
-# to the next reclaimer, so it must not be removed.
-acq_mutex="$fixture/lock-acq-mutex.sh"
-lock_block_script "$HOOK" "$acq_mutex" 'true'
-t=$(mktemp -d "$fixture/lock-mutex.XXXXXX")
-: > "$t/go"
-mkdir "$t/.backup-lock"
-touch -t 200001010000 "$t/.backup-lock"
-mutex="$t/.backup-lock.reclaim"
-printf '1\n' > "$mutex"
-out=$(
-  stat() { case "$*" in *.reclaim) command rm -f "${@: -1}"; return 1 ;; esac; command stat "$@"; }
-  rm() { case "$*" in *.reclaim) echo "removed the mutex" ;; *) command rm "$@" ;; esac; }
-  export -f stat rm
-  bash "$acq_mutex" "$t" 2>&1
-)
-assert_exit "a vanished reclaim mutex is not removed" "" "$out" "$out"
-mutex_left_after_probe() {
-  touch -t 200001010000 "$mutex"
-  bash "$acq_mutex" "$t" >/dev/null 2>&1
-  if [ -e "$mutex" ]; then echo present; else echo removed; fi
-}
-printf '1\n' > "$mutex"
-assert_output_contains "an abandoned reclaim mutex is removed" "$(mutex_left_after_probe)" "removed"
-# Earlier versions of the hook made the mutex a directory.
-mkdir "$mutex"
-assert_output_contains "an abandoned reclaim mutex directory is removed" "$(mutex_left_after_probe)" "removed"
-# A fresh directory belongs to an older hook that is reclaiming right now.
-mkdir "$mutex"
-bash "$acq_mutex" "$t" >/dev/null 2>&1
-state=reclaimed
-[ -d "$mutex" ] && [ -d "$t/.backup-lock" ] && state=held
-assert_output_contains "a fresh reclaim mutex directory holds the reclaim off" "$state" "held"
-rmdir "$mutex"
-
-# The exit trap must not delete a lock that another run has since taken over.
-acq_own="$fixture/lock-acq-own.sh"
-lock_block_script "$HOOK" "$acq_own" 'echo 4242 > "$LOCK_PID"'
-t=$(mktemp -d "$fixture/lock-own.XXXXXX")
-: > "$t/go"
-bash "$acq_own" "$t" >/dev/null 2>&1
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "fresh reclaim mutex skips the run" 0 "$rc" "$out"
+assert_output_contains "fresh reclaim mutex is reported as in progress" "$out" "another backup is already in progress"
 lock_present=no
-[ -d "$t/.backup-lock" ] && lock_present=yes
+[ -d "$target/.backup-lock" ] && lock_present=yes
+assert_output_contains "fresh reclaim mutex leaves the lock in place" "$lock_present" "yes"
+mutex_present=no
+[ -e "$target/.backup-lock.reclaim" ] && mutex_present=yes
+assert_output_contains "fresh reclaim mutex is kept" "$mutex_present" "yes"
+
+# An abandoned reclaim mutex is cleared by one run; the next one reclaims.
+touch -t 200001010000 "$target/.backup-lock.reclaim"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "abandoned reclaim mutex does not fail the run" 0 "$rc" "$out"
+mutex_present=no
+[ -e "$target/.backup-lock.reclaim" ] && mutex_present=yes
+assert_output_contains "abandoned reclaim mutex is removed" "$mutex_present" "no"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "reclaiming run succeeds" 0 "$rc" "$out"
+assert_output_contains "stale lock is reported before reclaim" "$out" "removing stale backup lock"
+assert_exit "reclaimed lock lets the backup publish" 1 "$(count_archives "$target")" "$out"
+lock_present=no
+[ -d "$target/.backup-lock" ] && lock_present=yes
+assert_output_contains "reclaimed lock is released at exit" "$lock_present" "no"
+
+# The cleanup must not delete a lock another live run has taken over.
+repo="$fixture/lock-owned-repo"
+target="$fixture/lock-owned-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+# The pid must be a native Windows pid: $$ is an MSYS pid that OpenProcess
+# cannot see, so the hook would read it as dead.
+python3 -c 'import os, time, sys; print(os.getpid()); sys.stdout.flush(); time.sleep(30)' >"$fixture/live.pid" &
+live_job=$!
+for _ in $(seq 100); do [ -s "$fixture/live.pid" ] && break; sleep 0.1; done
+mkdir -p "$target/.backup-lock"
+printf '%s\n' "$(cat "$fixture/live.pid")" > "$target/.backup-lock/pid"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "lock owned by a live pid skips the run" 0 "$rc" "$out"
+lock_present=no
+[ -d "$target/.backup-lock" ] && lock_present=yes
 assert_output_contains "exit trap leaves a lock that another pid owns" "$lock_present" "yes"
-t=$(mktemp -d "$fixture/lock-own2.XXXXXX")
-: > "$t/go"
-acq_plain="$fixture/lock-acq-plain.sh"
-lock_block_script "$HOOK" "$acq_plain" 'true'
-bash "$acq_plain" "$t" >/dev/null 2>&1
+kill "$live_job" 2>/dev/null || true
+wait "$live_job" 2>/dev/null || true
+rm -rf "$target/.backup-lock"
+
+# Concurrent runs hold the lock exclusively. The slow archiver keeps the winner
+# inside the lock while the others decide, so at most one archive may appear.
+slowbin="$fixture/slowbin"
+mkdir -p "$slowbin"
+for tool in zip 7z; do
+  cat > "$slowbin/$tool" <<SH
+#!/usr/bin/env bash
+sleep 1
+exec "$fakebin/$tool" "\$@"
+SH
+  chmod +x "$slowbin/$tool"
+done
+repo="$fixture/lock-race-repo"
+target="$fixture/lock-race-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+for _ in 1 2 3 4 5 6; do
+  (cd "$repo" && PATH="$slowbin:$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh >/dev/null 2>&1) &
+done
+wait
+assert_exit "concurrent runs publish exactly one archive" 1 "$(count_archives "$target")" ""
 lock_present=no
-[ -d "$t/.backup-lock" ] && lock_present=yes
-assert_output_contains "exit trap removes the lock its own run holds" "$lock_present" "no"
+[ -d "$target/.backup-lock" ] && lock_present=yes
+assert_output_contains "no lock is left after the batch" "$lock_present" "no"
 
 # --- .local-paths without a backup-target= line -------------------------------------
 # grep exits 1 on no match; under pipefail that used to abort the script silently, so the
@@ -234,7 +189,16 @@ os.rename = _kill_on_publish
 PY
 out=$(cd "$repo" && PYTHONPATH="$killdir" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
-assert_exit "killed publish is reported as a failure" 1 "$rc" "$out"
+# The publish runs in-process now, so the injected kill takes the hook down
+# instead of a child: any non-zero exit is the failure, and the state below is
+# what must stay safe.
+if [ "$rc" -ne 0 ]; then
+  printf 'PASS  killed publish exits non-zero\n'
+  pass=$((pass + 1))
+else
+  printf 'FAIL  killed publish exits non-zero\n      out: %s\n' "$out" >&2
+  fail=$((fail + 1))
+fi
 assert_exit "killed publish leaves no nase-backup-*.zip" 0 "$(count_archives "$target")" "$out"
 partials=$(find "$target" -maxdepth 1 -name '.nase-backup-*.partial' | wc -l | tr -d ' ')
 assert_exit "killed publish leaves only a hidden .partial" 1 "$partials" "$out"
@@ -443,18 +407,18 @@ repo="$fixture/stale-sweep-repo"
 target="$fixture/stale-sweep-backups"
 stale_tmp="$fixture/stale-sweep-tmp"
 make_repo "$repo"
-mkdir -p "$target" "$stale_tmp/nase-backup.AAAAAA/workspace/locked" \
-  "$stale_tmp/nase-backup.STALE1/workspace" "$stale_tmp/nase-backup.FRESH1/workspace" \
-  "$stale_tmp/nase-backup.NOWS01"
-printf 'x\n' > "$stale_tmp/nase-backup.AAAAAA/workspace/locked/file"
-chmod 555 "$stale_tmp/nase-backup.AAAAAA/workspace/locked"
-touch -t 200001010000 "$stale_tmp/nase-backup.AAAAAA" "$stale_tmp/nase-backup.STALE1" \
-  "$stale_tmp/nase-backup.NOWS01"
+mkdir -p "$target" "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked" \
+  "$stale_tmp/nase-backup.STALE001/workspace" "$stale_tmp/nase-backup.FRESH001/workspace" \
+  "$stale_tmp/nase-backup.NOWS0001"
+printf 'x\n' > "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked/file"
+chmod 555 "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked"
+touch -t 200001010000 "$stale_tmp/nase-backup.AAAAAAAA" "$stale_tmp/nase-backup.STALE001" \
+  "$stale_tmp/nase-backup.NOWS0001"
 if [ "$SYMLINKS" = 1 ]; then
   mkdir -p "$fixture/stale-sweep-linked/workspace"
   touch -t 200001010000 "$fixture/stale-sweep-linked"
-  ln -s "$fixture/stale-sweep-linked" "$stale_tmp/nase-backup.LINK01"
-  touch -h -t 200001010000 "$stale_tmp/nase-backup.LINK01"
+  ln -s "$fixture/stale-sweep-linked" "$stale_tmp/nase-backup.LINK0001"
+  touch -h -t 200001010000 "$stale_tmp/nase-backup.LINK0001"
 fi
 printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && TMPDIR="$stale_tmp" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
@@ -463,14 +427,14 @@ chmod -R u+w "$stale_tmp" 2>/dev/null || true
 dir_state() { if [ -d "$1" ]; then printf 'present'; else printf 'absent'; fi; }
 assert_exit "an undeletable stale snapshot does not abort the backup" 0 "$rc" "$out"
 assert_exit "the backup is still published after a failed sweep" present "$(file_state "$target/$(sed -n 's/^last-archive=//p' "$repo/.nase-backup-state")")" "$out"
-assert_exit "an old snapshot is swept" absent "$(dir_state "$stale_tmp/nase-backup.STALE1")" "$out"
-assert_exit "a fresh snapshot survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.FRESH1")" "$out"
-assert_exit "an old directory without workspace/ survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.NOWS01")" "$out"
+assert_exit "an old snapshot is swept" absent "$(dir_state "$stale_tmp/nase-backup.STALE001")" "$out"
+assert_exit "a fresh snapshot survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.FRESH001")" "$out"
+assert_exit "an old directory without workspace/ survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.NOWS0001")" "$out"
 if [ "$SYMLINKS" != 1 ]; then
   skip "an old symlink with the snapshot name survives the sweep (no symlink support)"
 else
   link_state=absent
-  [ -L "$stale_tmp/nase-backup.LINK01" ] && link_state=present
+  [ -L "$stale_tmp/nase-backup.LINK0001" ] && link_state=present
   assert_exit "an old symlink with the snapshot name survives the sweep" present "$link_state" "$out"
 fi
 

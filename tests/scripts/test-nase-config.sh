@@ -221,7 +221,7 @@ done <<'PAIRS'
 .claude/scripts/autonomy-policy.py|LEVEL_RE
 .claude/scripts/confluence-publish.py|baseUrl:\s*
 .claude/hooks/session-start.sh|in_language
-.claude/hooks/stop-backup.sh|s/^backup_
+.claude/hooks/stop-backup.py|s/^backup_
 PAIRS
 
 # --- the real workspace file ----------------------------------------------

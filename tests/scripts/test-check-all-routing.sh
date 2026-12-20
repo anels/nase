@@ -31,7 +31,6 @@ run_skill_bash_blocks() { record skill-bash-blocks; }
 run_skill_overlap() { record skill-overlap; }
 run_shared_doc_bash_blocks() { record doc-bash-blocks; }
 run_kb_domain_map_contract() { record kb-domain-map; }
-run_effort_pointer_integrity() { record effort-pointers; }
 run_evals() { record evals; }
 
 route() {
@@ -134,12 +133,18 @@ tier_gates() {
 # check-local-sensitive-artifacts.sh scans git-ignored local debug artifacts under
 # workspace/, which does not exist in CI or a fresh checkout, so it is full-tier only.
 FAST_EXEMPT=" check-local-sensitive-artifacts.sh "
+# These read live workspace/ data, which CI does not have. /nase:validate (or a
+# hand run) owns them, so the repo gate schedules them in neither tier.
+GATE_EXEMPT=" check-effort-pointer-integrity.sh check-workspace-data.sh "
 
 for tier in fast full; do
   gates=$(tier_gates "$tier")
   for gate_file in "$ROOT"/tests/check-*.sh; do
     gate=$(basename "$gate_file")
     [[ "$gate" == "check-all.sh" ]] && continue
+    if [[ "$GATE_EXEMPT" == *" $gate "* ]]; then
+      continue
+    fi
     if [[ "$tier" == fast && "$FAST_EXEMPT" == *" $gate "* ]]; then
       continue
     fi
@@ -215,25 +220,7 @@ else
   fail "SLOW_TESTS_FIRST names missing files: ${missing_slow[*]}"
 fi
 
-# --- hook wiring: every registered hook must be named in docs/architecture.md ---
-wiring_dir="$(mktemp -d)"
-trap 'rm -rf "$sched_dir" "$wiring_dir"' EXIT
-cp "$ROOT/.claude/settings.json" "$wiring_dir/settings.json"
-cp "$ROOT/docs/architecture.md" "$wiring_dir/architecture.md"
-if check_hook_wiring "$wiring_dir/settings.json" "$wiring_dir/architecture.md" >/dev/null 2>&1; then
-  pass "hook wiring passes on a pristine copy of settings.json and architecture.md"
-else
-  fail "hook wiring passes on a pristine copy of settings.json and architecture.md"
-fi
-registered=$(grep -oE '[A-Za-z0-9_-]+\.sh' "$wiring_dir/settings.json" | grep -vx 'hook-dispatch.sh' | sort -u | head -1)
-grep -vF "$registered" "$ROOT/docs/architecture.md" >"$wiring_dir/architecture.md" || true
-if wiring_err=$(check_hook_wiring "$wiring_dir/settings.json" "$wiring_dir/architecture.md" 2>&1 >/dev/null); then
-  fail "hook wiring fails when $registered is missing from the architecture doc"
-elif [[ "$wiring_err" == *"$registered is registered in settings.json but not named in"* ]]; then
-  pass "hook wiring fails and names $registered when the architecture doc omits it"
-else
-  fail "hook wiring failed but did not name $registered (got: $wiring_err)"
-fi
+# --- hook wiring: covered by tests/scripts/test-hook-catalog.sh ---
 
 if [[ "$failures" -ne 0 ]]; then
   printf '\n%d failure(s)\n' "$failures" >&2

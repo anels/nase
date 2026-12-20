@@ -20,6 +20,7 @@ target="$fixture/backups/nase"
 mkdir -p "$repo/.claude/hooks" "$repo/.claude/scripts" "$repo/tests" "$repo/workspace" "$target"
 git -C "$repo" init -q
 cp "$ROOT/.claude/hooks/stop-backup.sh" "$repo/.claude/hooks/"
+cp "$ROOT/.claude/hooks/stop-backup.py" "$repo/.claude/hooks/"
 stage_hook_lib "$repo"
 stage_scripts "$repo/.claude/scripts" verify-bundle.py commit-log-append.py nase_log.py nase_config.py nase_script.py
 for script in hook-dispatch.sh detach-run.py; do

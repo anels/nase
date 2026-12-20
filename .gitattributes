@@ -1,0 +1,4 @@
+# Normalize every text file to LF in the working tree on every platform.
+# The Windows CI job used to force core.autocrlf=false before checkout for
+# this; with this file the checkout is LF regardless of a user's git config.
+* text=auto eol=lf
