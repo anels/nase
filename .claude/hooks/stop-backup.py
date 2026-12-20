@@ -827,7 +827,7 @@ def main() -> int:
     if (
         subprocess.run(
             [
-                "bash",
+                bash_bin(),
                 str(sensitive_scan),
                 "--manifest",
                 str(snapshot_workspace),
