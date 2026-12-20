@@ -39,7 +39,11 @@ assert_exit "old lock without a pid lets the backup publish" 1 "$(count_archives
 # The lock lives in stop-backup.py now, so these cases drive the hook instead of
 # cutting its lock block out of the source. A dead pid makes a lock stale; a fresh
 # reclaim mutex means another run is reclaiming right now.
-dead_pid() { local p; sleep 0 & p=$!; wait "$p"; printf '%s\n' "$p"; }
+dead_pid() {
+  # A native Windows pid, already exited: $! is an MSYS pid that OpenProcess
+  # cannot see, so the hook would read a "live" lock as dead or vice versa.
+  python3 -c 'import os; print(os.getpid())'
+}
 
 repo="$fixture/reclaim-repo"
 target="$fixture/reclaim-backups"
@@ -403,18 +407,18 @@ repo="$fixture/stale-sweep-repo"
 target="$fixture/stale-sweep-backups"
 stale_tmp="$fixture/stale-sweep-tmp"
 make_repo "$repo"
-mkdir -p "$target" "$stale_tmp/nase-backup.AAAAAA/workspace/locked" \
-  "$stale_tmp/nase-backup.STALE1/workspace" "$stale_tmp/nase-backup.FRESH1/workspace" \
-  "$stale_tmp/nase-backup.NOWS01"
-printf 'x\n' > "$stale_tmp/nase-backup.AAAAAA/workspace/locked/file"
-chmod 555 "$stale_tmp/nase-backup.AAAAAA/workspace/locked"
-touch -t 200001010000 "$stale_tmp/nase-backup.AAAAAA" "$stale_tmp/nase-backup.STALE1" \
-  "$stale_tmp/nase-backup.NOWS01"
+mkdir -p "$target" "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked" \
+  "$stale_tmp/nase-backup.STALE001/workspace" "$stale_tmp/nase-backup.FRESH001/workspace" \
+  "$stale_tmp/nase-backup.NOWS0001"
+printf 'x\n' > "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked/file"
+chmod 555 "$stale_tmp/nase-backup.AAAAAAAA/workspace/locked"
+touch -t 200001010000 "$stale_tmp/nase-backup.AAAAAAAA" "$stale_tmp/nase-backup.STALE001" \
+  "$stale_tmp/nase-backup.NOWS0001"
 if [ "$SYMLINKS" = 1 ]; then
   mkdir -p "$fixture/stale-sweep-linked/workspace"
   touch -t 200001010000 "$fixture/stale-sweep-linked"
-  ln -s "$fixture/stale-sweep-linked" "$stale_tmp/nase-backup.LINK01"
-  touch -h -t 200001010000 "$stale_tmp/nase-backup.LINK01"
+  ln -s "$fixture/stale-sweep-linked" "$stale_tmp/nase-backup.LINK0001"
+  touch -h -t 200001010000 "$stale_tmp/nase-backup.LINK0001"
 fi
 printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
 out=$(cd "$repo" && TMPDIR="$stale_tmp" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
@@ -423,14 +427,14 @@ chmod -R u+w "$stale_tmp" 2>/dev/null || true
 dir_state() { if [ -d "$1" ]; then printf 'present'; else printf 'absent'; fi; }
 assert_exit "an undeletable stale snapshot does not abort the backup" 0 "$rc" "$out"
 assert_exit "the backup is still published after a failed sweep" present "$(file_state "$target/$(sed -n 's/^last-archive=//p' "$repo/.nase-backup-state")")" "$out"
-assert_exit "an old snapshot is swept" absent "$(dir_state "$stale_tmp/nase-backup.STALE1")" "$out"
-assert_exit "a fresh snapshot survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.FRESH1")" "$out"
-assert_exit "an old directory without workspace/ survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.NOWS01")" "$out"
+assert_exit "an old snapshot is swept" absent "$(dir_state "$stale_tmp/nase-backup.STALE001")" "$out"
+assert_exit "a fresh snapshot survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.FRESH001")" "$out"
+assert_exit "an old directory without workspace/ survives the sweep" present "$(dir_state "$stale_tmp/nase-backup.NOWS0001")" "$out"
 if [ "$SYMLINKS" != 1 ]; then
   skip "an old symlink with the snapshot name survives the sweep (no symlink support)"
 else
   link_state=absent
-  [ -L "$stale_tmp/nase-backup.LINK01" ] && link_state=present
+  [ -L "$stale_tmp/nase-backup.LINK0001" ] && link_state=present
   assert_exit "an old symlink with the snapshot name survives the sweep" present "$link_state" "$out"
 fi
 

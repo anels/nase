@@ -11,7 +11,7 @@ How hooks, skills, KB, and feedback loops fit together. For setup and command re
   agents/              project-level Claude Code subagents
   commands/nase/       compact slash-command entrypoints
     workspace/         generated /nase:workspace:* wrappers (git-ignored)
-  hooks/               shell scripts wired in settings.json
+  hooks/               hook entry points wired in settings.json (shell shims, Python bodies alongside)
   docs/                shared and on-demand phase docs referenced by skills
   scripts/             utility scripts (date resolution, KB search, stats)
   skills/              local Claude Code skills (git-ignored)
@@ -254,7 +254,7 @@ nase/
     agents/             project-level Claude Code subagents
     commands/nase/      slash commands (one file each)
       workspace/        generated /nase:workspace:* wrappers (git-ignored)
-    hooks/              hook scripts (called by settings.json)
+    hooks/              hook entry points (shell shims, Python bodies alongside)
     skills/             local Claude Code skills (git-ignored)
     roles.yaml          subagent model + effort routing
     docs/               shared algorithm docs

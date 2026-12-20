@@ -22,9 +22,9 @@ elif ! grep -Eq '^[^#]*\*[[:space:]]+[^#]*eol=lf' "$attributes"; then
   fail=1
 fi
 
-# One awk pass over the whole index. Field 1 is i/<eol>; the path is the rest.
+# Field 1 is i/<eol>; the path is the second tab-separated field.
 offenders=$(git -C "$ROOT" ls-files --eol |
-  awk '$1 ~ /^i\/(crlf|mixed)$/ { $1=""; $2=""; $3=""; sub(/^ +/, ""); print }')
+  awk -F'\t' '$1 ~ /^i\/(crlf|mixed)/ { print $2 }')
 if [ -n "$offenders" ]; then
   while IFS= read -r path; do
     echo "FAIL: tracked text file is not LF in the index: $path" >&2

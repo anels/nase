@@ -69,7 +69,9 @@ printf '* text=auto eol=lf\n' >"$repo/.gitattributes"
 git -C "$repo" add .gitattributes && git -C "$repo" commit -qm policy
 run_gate "$repo" crlf-index
 [[ "$(rc_of crlf-index)" == 1 ]] && pass "CRLF index entry exits 1" || fail "CRLF index entry exits 1 (rc=$(rc_of crlf-index))"
-assert_contains "offending path is named" "$TMPROOT/crlf-index.err" "bad.txt"
+assert_contains "offending path is named" "$TMPROOT/crlf-index.err" "index: bad.txt"
+grep -Fq "eol=lf" "$TMPROOT/crlf-index.err" && fail "offending line carries only the path" \
+  || pass "offending line carries only the path"
 
 # --- 5. a binary file is not judged ---
 repo=$(new_repo binary)

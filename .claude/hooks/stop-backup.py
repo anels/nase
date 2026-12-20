@@ -50,7 +50,7 @@ def native_path(raw: str) -> Path:
                     ["cygpath", "-w", "/".join(parts[:cut])],
                     check=False,
                     capture_output=True,
-                    text=True,
+                    text=True, encoding="utf-8", errors="replace",
                 )
             except OSError:
                 return Path(raw)
@@ -148,7 +148,7 @@ class Backup:
             return native_path(value)
         try:
             result = subprocess.run(
-                ["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
+                ["git", "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
             )
         except OSError:
             result = None
@@ -372,7 +372,7 @@ class Backup:
         result = subprocess.run(
             [sys.executable, str(cli), "get", "--root", str(self.root), key],
             check=False, capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
         )
         return result.returncode, result.stdout.strip()
 
@@ -396,11 +396,14 @@ class Backup:
 
     @staticmethod
     def human_size(path: Path) -> str:
-        result = subprocess.run(["du", "-sh", str(path)], check=False, capture_output=True, text=True)
+        result = subprocess.run(["du", "-sh", str(path)], check=False, capture_output=True, text=True, encoding="utf-8", errors="replace")
         return result.stdout.split("\t", 1)[0].strip()
 
 
 def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     backup = Backup()
     import atexit
 
@@ -410,7 +413,12 @@ def main() -> int:
     if not local_paths.is_file():
         return 0
     target_raw = ""
-    for line in local_paths.read_text(encoding="utf-8", errors="replace").splitlines():
+    try:
+        local_paths_text = local_paths.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        backup.log_status("ERROR", f"cannot read {local_paths}")
+        return 1
+    for line in local_paths_text.splitlines():
         match = re.match(r"^\s*backup-target\s*=\s*(.*)$", line)
         if match:
             target_raw = match.group(1).strip()
@@ -473,13 +481,13 @@ def main() -> int:
             ),
             check=False,
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
         )
         repo_log = result.stdout if result.returncode == 0 else ""
         if not repo_log.strip():
             continue
         scan = subprocess.run(
-            ["bash", str(sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True
+            ["bash", str(sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True, encoding="utf-8", errors="replace"
         )
         if scan.returncode != 0:
             backup.log_status("WARNING", "skipped a commit summary containing a credential-like value")
@@ -503,7 +511,7 @@ def main() -> int:
             [sys.executable, str(append_py), "--root", str(backup.root), "--date", commit_date],
             check=False, input=f"{fingerprint}\n{commits}",
             capture_output=True,
-            text=True,
+            text=True, encoding="utf-8", errors="replace",
         )
         append_result = result.stdout.strip() if result.returncode == 0 else ""
         if append_result == "appended":
@@ -576,7 +584,7 @@ def main() -> int:
     scan = subprocess.run(
         ["bash", str(sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         env=env,
     )
     if scan.returncode != 0:
@@ -587,7 +595,7 @@ def main() -> int:
 
     # --- snapshot -----------------------------------------------------------
     tmpdir = native_path(os.environ.get("TMPDIR", "/tmp"))  # noqa: S108 - mirrors the shell's ${TMPDIR:-/tmp}  # mirrors the shell's ${TMPDIR:-/tmp}
-    for stale in tmpdir.glob("nase-backup.??????"):
+    for stale in tmpdir.glob("nase-backup.*"):
         if stale.is_symlink() or not (stale / "workspace").is_dir():
             continue
         try:
@@ -634,7 +642,7 @@ def main() -> int:
     scan = subprocess.run(
         ["bash", str(sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
         env=env,
     )
     if scan.returncode != 0:
@@ -704,11 +712,21 @@ def main() -> int:
 
     # --- dedup --------------------------------------------------------------
     state_file = backup.root / ".nase-backup-state"
-    content_fingerprint = Backup.content_fingerprint(source_manifest)
+    try:
+        content_fingerprint = Backup.content_fingerprint(source_manifest)
+    except (OSError, json.JSONDecodeError):
+        backup.log_status(
+            "ERROR", "private workspace snapshot content fingerprint could not be computed"
+        )
+        return 1
     last_fingerprint = last_archive = last_archive_sha = ""
     if state_file.is_file():
         seen: set[str] = set()
-        for line in state_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            state_text = state_file.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            state_text = ""
+        for line in state_text.splitlines():
             for prefix, slot in (
                 ("last-content-fingerprint=", "last_fingerprint"),
                 ("last-archive=", "last_archive"),
@@ -728,10 +746,12 @@ def main() -> int:
         and SHA256_RE.match(last_archive_sha)
         and (target / last_archive).is_file()
         and not (target / last_archive).is_symlink()
-        and Backup.manifest_sha(target / last_archive) == last_archive_sha
     ):
-        survives = True
-        if retention_days:
+        try:
+            survives = Backup.manifest_sha(target / last_archive) == last_archive_sha
+        except OSError:
+            survives = False
+        if survives and retention_days:
             archive_date = last_archive[12:20]
             if not retention_cutoff or not archive_date or int(archive_date) < int(retention_cutoff):
                 survives = False
@@ -812,7 +832,7 @@ def main() -> int:
     scan = subprocess.run(
         ["bash", str(sensitive_scan), "--archive", str(local_zip), str(source_manifest), "--advisory"],
         check=False, capture_output=True,
-        text=True,
+        text=True, encoding="utf-8", errors="replace",
     )
     if scan.returncode != 0:
         sys.stderr.write(scan.stdout + scan.stderr)
@@ -923,20 +943,15 @@ def main() -> int:
             )
             return 0
     if retention_days:
-        if retention_cutoff is None:
-            backup.log_status(
-                "WARNING", "neither GNU nor BSD date supports computing cutoff - age retention skipped"
-            )
-        else:
-            kept = []
-            for candidate in backups:
-                date_part = candidate.name[12:20]
-                if date_part and int(date_part) < int(retention_cutoff) and candidate.name != zip_name:
-                    candidate.unlink(missing_ok=True)
-                    deleted += 1
-                else:
-                    kept.append(candidate)
-            backups = kept
+        kept = []
+        for candidate in backups:
+            date_part = candidate.name[12:20]
+            if date_part and int(date_part) < int(retention_cutoff) and candidate.name != zip_name:
+                candidate.unlink(missing_ok=True)
+                deleted += 1
+            else:
+                kept.append(candidate)
+        backups = kept
     if retention_count is not None and len(backups) > retention_count:
         to_delete = len(backups) - retention_count
         for candidate in backups[:to_delete]:

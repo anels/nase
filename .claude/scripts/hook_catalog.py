@@ -99,6 +99,21 @@ def registered(settings: dict) -> list[tuple[str, str, str]]:
     return rows
 
 
+def unreadable_commands(settings: dict) -> list[str]:
+    """Dispatcher commands whose hook argument the regex cannot read.
+
+    A command written with a new quoting style would otherwise validate nothing.
+    """
+    found: list[str] = []
+    for groups in settings.get("hooks", {}).values():
+        for group in groups:
+            for hook in group.get("hooks", []):
+                command = hook.get("command", "")
+                if "hook-dispatch.sh" in command and not DISPATCH_RE.search(command):
+                    found.append(command)
+    return found
+
+
 def wiring_map(rows: list[tuple[str, str, str]]) -> dict[str, list[dict[str, object]]]:
     events: dict[str, list[dict[str, object]]] = {}
     for event, matcher, name in rows:
@@ -117,6 +132,10 @@ def check(root: Path, settings: dict, architecture: str, architecture_name: str)
     rows = registered(settings)
     names = {name for _, _, name in rows}
     disk = {path.name for path in (root / ".claude/hooks").glob("*.sh")}
+
+    problems += [
+        f"cannot read the hook name from: {command}" for command in unreadable_commands(settings)
+    ]
 
     problems += [
         f"{name} is registered in settings.json but missing from .claude/hooks/"
@@ -180,9 +199,9 @@ def main() -> int:
 
     try:
         settings = json.loads(settings_path.read_text(encoding="utf-8"))
-        architecture = architecture_path.read_text(encoding="utf-8")
     except (OSError, json.JSONDecodeError) as exc:
-        raise SystemExit(f"ERROR: cannot read wiring input: {exc}") from exc
+        print(f"ERROR: cannot read {settings_path}: {exc}", file=sys.stderr)
+        return 2
 
     if args.json:
         rows = registered(settings)
@@ -200,6 +219,12 @@ def main() -> int:
             )
         )
         return 0
+
+    try:
+        architecture = architecture_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        print(f"ERROR: cannot read {architecture_path}: {exc}", file=sys.stderr)
+        return 2
 
     problems = check(
         root,

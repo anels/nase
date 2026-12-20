@@ -77,7 +77,36 @@ run_check "$root" matcher
 [[ "$(rc_of matcher)" == 1 ]] && pass "narrowed guard matcher exits 1" || fail "narrowed guard matcher exits 1 (rc=$(rc_of matcher))"
 assert_contains "narrowed matcher names the tool" "$TMPROOT/matcher.err" "matcher no longer selects addCommentToJiraIssue"
 
-# --- 7. --json is a machine-readable wiring map ---
+# --- 7. a guard body that lost a tool name ---
+root=$(new_root body-gap)
+sed 's/addCommentToJiraIssue/renamedTool/' "$root/.claude/hooks/jira-write-guard.py" \
+  >"$root/.claude/hooks/jira-write-guard.py.tmp"
+mv "$root/.claude/hooks/jira-write-guard.py.tmp" "$root/.claude/hooks/jira-write-guard.py"
+run_check "$root" body-gap
+[[ "$(rc_of body-gap)" == 1 ]] && pass "guard body gap exits 1" || fail "guard body gap exits 1 (rc=$(rc_of body-gap))"
+assert_contains "guard body gap is named" "$TMPROOT/body-gap.err" \
+  "jira-write-guard.sh: body no longer recognizes addCommentToJiraIssue"
+
+# --- 8. a required wiring removed from settings ---
+root=$(new_root wiring-gap)
+sed 's/session-start\.sh/other-hook.sh/' "$root/.claude/settings.json" >"$root/.claude/settings.json.tmp"
+mv "$root/.claude/settings.json.tmp" "$root/.claude/settings.json"
+run_check "$root" wiring-gap
+[[ "$(rc_of wiring-gap)" == 1 ]] && pass "required wiring gap exits 1" || fail "required wiring gap exits 1 (rc=$(rc_of wiring-gap))"
+assert_contains "required wiring gap is named" "$TMPROOT/wiring-gap.err" \
+  "missing required wiring: SessionStart -> session-start.sh"
+
+# --- 9. a dispatcher command the parser cannot read ---
+root=$(new_root unreadable)
+# Quote the hook argument: the dispatcher is named, but the regex cannot read it.
+sed 's/ session-start\.sh/ --observe session-start.sh/' "$root/.claude/settings.json" >"$root/.claude/settings.json.tmp"
+mv "$root/.claude/settings.json.tmp" "$root/.claude/settings.json"
+run_check "$root" unreadable
+[[ "$(rc_of unreadable)" == 1 ]] && pass "unreadable dispatch command exits 1" \
+  || fail "unreadable dispatch command exits 1 (rc=$(rc_of unreadable))"
+assert_contains "unreadable dispatch command is named" "$TMPROOT/unreadable.err" "cannot read the hook name from"
+
+# --- 10. --json is a machine-readable wiring map ---
 json=$(python3 "$SCRIPT" --root "$ROOT" --json)
 count=$(printf '%s' "$json" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["registered_count"])')
 [[ "$count" -gt 0 ]] && pass "--json reports the registration count ($count)" || fail "--json reports the registration count"

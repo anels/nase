@@ -22,7 +22,7 @@ if [ "${1:-}" = "--detach" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# log_status ΓÇö write timestamped entry to .backup-status and stdout (P1-BAK-03)
+# log_status — write timestamped entry to .backup-status and stdout (P1-BAK-03)
 # ---------------------------------------------------------------------------
 log_status() {
   local level="$1" msg="$2"
@@ -70,11 +70,11 @@ PY
 }
 
 # ---------------------------------------------------------------------------
-# Resolve workspace ΓÇö no hardcoded fallback path (P1-ARCH-02)
+# Resolve workspace — no hardcoded fallback path (P1-ARCH-02)
 # ---------------------------------------------------------------------------
 NASE_ROOT=$(nase_root) || NASE_ROOT=""
 if [ -z "$NASE_ROOT" ]; then
-  echo "[stop-backup] ERROR: not in a git repo ΓÇö cannot determine workspace" >&2
+  echo "[stop-backup] ERROR: not in a git repo — cannot determine workspace" >&2
   exit 1
 fi
 
@@ -90,7 +90,7 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# Validate target path (P1-BAK-01 ΓÇö realpath-based, not length heuristic)
+# Validate target path (P1-BAK-01 — realpath-based, not length heuristic)
 # ---------------------------------------------------------------------------
 if [ -z "$TARGET" ]; then
   log_status "ERROR" "backup target path is empty in $LOCAL_PATHS"
@@ -143,7 +143,7 @@ case "$TARGET_KEY" in
 esac
 DEPTH=$(printf '%s' "$DEPTH_PATH" | tr '/' '\n' | grep -c . || true)
 if [ "$DEPTH" -lt "$MIN_DEPTH" ]; then
-  log_status "ERROR" "target path too shallow (depth $DEPTH) ΓÇö refusing: $TARGET (resolves to: $REAL_TARGET)"
+  log_status "ERROR" "target path too shallow (depth $DEPTH) — refusing: $TARGET (resolves to: $REAL_TARGET)"
   exit 1
 fi
 # Ancestor guard: target must not be an ancestor of HOME or NASE_ROOT
@@ -173,7 +173,7 @@ TARGET="$REAL_TARGET"
 # This prevents a missing/empty workspace/ from wiping a good backup.
 # ---------------------------------------------------------------------------
 if [ ! -d "$SRC" ] || ( [ ! -f "$SRC/context.md" ] && [ ! -d "$SRC/kb" ] ); then
-  log_status "ERROR" "source workspace/ is missing or empty (no context.md and no kb/) ΓÇö aborting to protect backup"
+  log_status "ERROR" "source workspace/ is missing or empty (no context.md and no kb/) — aborting to protect backup"
   exit 1
 fi
 
@@ -189,7 +189,7 @@ fi
 mkdir -p "$TARGET" || { log_status "ERROR" "cannot create target directory: $TARGET"; exit 1; }
 
 # ---------------------------------------------------------------------------
-# Concurrency lock ΓÇö prevent two simultaneous Stop hooks from corrupting the backup
+# Concurrency lock — prevent two simultaneous Stop hooks from corrupting the backup
 # Ownership is an exclusive file create, not mkdir: uutils mkdir before 0.11.0 (Ubuntu 26.04
 # ships it) can report success to two runs racing on one path.
 # PID file inside lock dir lets us detect stale locks from crashed/killed runs
@@ -236,13 +236,13 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
         && [ $(( $(date +%s) - reclaim_mtime )) -ge 60 ]; then
         rm -rf "$RECLAIM_FILE"
       fi
-      log_status "WARNING" "another backup is already in progress ΓÇö skipping this run"
+      log_status "WARNING" "another backup is already in progress — skipping this run"
       exit 0
     fi
     # Re-check under the mutex: another run may have replaced the lock since the first check.
     if ! lock_is_stale; then
       rm -f "$RECLAIM_FILE"
-      log_status "WARNING" "another backup is already in progress ΓÇö skipping this run"
+      log_status "WARNING" "another backup is already in progress — skipping this run"
       exit 0
     fi
     log_status "WARNING" "removing stale backup lock (pid=${owner_pid:-unknown})"
@@ -250,18 +250,18 @@ if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     # A fresh run can take the lock between the rm and this mkdir. It then owns the lock.
     if ! mkdir "$LOCK_DIR" 2>/dev/null; then
       rm -f "$RECLAIM_FILE"
-      log_status "WARNING" "another backup is already in progress ΓÇö skipping this run"
+      log_status "WARNING" "another backup is already in progress — skipping this run"
       exit 0
     fi
     rm -f "$RECLAIM_FILE"
   else
-    log_status "WARNING" "another backup is already in progress ΓÇö skipping this run"
+    log_status "WARNING" "another backup is already in progress — skipping this run"
     exit 0
   fi
 fi
 # The run that creates the pid file owns the lock, whatever mkdir reported.
 if ! claim_file "$LOCK_PID"; then
-  log_status "WARNING" "another backup is already in progress ΓÇö skipping this run"
+  log_status "WARNING" "another backup is already in progress — skipping this run"
   exit 0
 fi
 SNAPSHOT_DIR=""
@@ -296,7 +296,7 @@ if [ -n "$REPOS" ]; then
       log_status "WARNING" "configured repo path not found, skipping commit summary: $repo"
       continue
     fi
-    # `%H %s` gives full hash + subject ΓÇö single git call serves both
+    # `%H %s` gives full hash + subject — single git call serves both
     # display (truncated to short hash on output) and dedup fingerprint.
     REPO_LOG=$(git -C "$repo" log --since="midnight" --format='%H %s' --branches 2>/dev/null || true)
     if [ -n "$REPO_LOG" ]; then
@@ -323,7 +323,7 @@ if [ -n "$REPOS" ]; then
     fi
     case "$APPEND_RESULT" in
       appended) echo "[stop-backup] appended commit summary in $COMMIT_LOG" ;;
-      unchanged) echo "[stop-backup] commit summary unchanged ΓÇö skipping" ;;
+      unchanged) echo "[stop-backup] commit summary unchanged — skipping" ;;
       *) log_status "WARNING" "commit summary append failed: $COMMIT_LOG" ;;
     esac
   fi
@@ -584,7 +584,7 @@ if [ -n "$RETENTION_DAYS" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Content dedup ΓÇö skip publishing an archive identical to the last published one.
+# Content dedup — skip publishing an archive identical to the last published one.
 #
 # The manifest already binds every archived member's path, mode, type, and
 # sha256, so its own hash is an exact fingerprint of what the zip would contain.
@@ -597,10 +597,10 @@ fi
 #
 # `logs/.backup-status` is excluded for the same reason. This hook appends to it
 # on every run, so leaving it in would make the fingerprint differ every time
-# and dedup would never fire. It is excluded from the *fingerprint* only ΓÇö the
+# and dedup would never fire. It is excluded from the *fingerprint* only — the
 # manifest that binds the published archive still covers it.
 #
-# Requires a surviving archive ΓÇö after a long idle period retention can expire
+# Requires a surviving archive — after a long idle period retention can expire
 # every copy, and "unchanged since the last one" must not mean "no backup".
 # ---------------------------------------------------------------------------
 content_fingerprint() {
@@ -676,11 +676,11 @@ if command -v 7z &>/dev/null; then
 elif command -v zip &>/dev/null; then
   (cd "$SNAPSHOT_WORKSPACE" && zip -qry "$LOCAL_ZIP_PATH" . -x "tmp/*") || rc=$?
 else
-  log_status "ERROR" "neither 7z nor zip found ΓÇö install one for backups"
+  log_status "ERROR" "neither 7z nor zip found — install one for backups"
   exit 1
 fi
 if [ "$rc" -ne 0 ]; then
-  log_status "ERROR" "archive tool failed (exit $rc) ΓÇö backup not created"
+  log_status "ERROR" "archive tool failed (exit $rc) — backup not created"
   exit 1
 fi
 CURRENT_MANIFEST_SHA=$(manifest_sha "$SOURCE_MANIFEST") || CURRENT_MANIFEST_SHA=""
@@ -823,7 +823,7 @@ fi
 
 if [ -n "$RETENTION_DAYS" ]; then
   if [ -z "$RETENTION_CUTOFF" ]; then
-    log_status "WARNING" "neither GNU nor BSD date supports computing cutoff ΓÇö age retention skipped"
+    log_status "WARNING" "neither GNU nor BSD date supports computing cutoff — age retention skipped"
   else
     RETAINED=()
     for backup in ${BACKUPS[@]+"${BACKUPS[@]}"}; do

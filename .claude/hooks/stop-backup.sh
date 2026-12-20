@@ -18,8 +18,8 @@ if [ -z "${NASE_ROOT:-}" ] && command -v nase_root >/dev/null 2>&1; then
 fi
 
 # SessionEnd cancels its hooks after at most 60s, whatever their `timeout` says,
-# and a large workspace takes longer. Without Python the backup still runs in
-# the foreground.
+# and a large workspace takes longer. Without Python the detach is skipped and
+# the run continues in the foreground.
 if [ "${1:-}" = "--detach" ]; then
   detach_python=$(command -v python3 2>/dev/null || command -v python 2>/dev/null || true)
   if [ -n "$detach_python" ] \
