@@ -35,6 +35,8 @@ import sys
 import time
 from datetime import UTC, datetime
 
+from hook_paths import windows_msys_path
+
 HOOK_LABEL = "jira-write-guard"  # messages keep the historical hook name
 
 SINGLE_TOKEN_TTL_SECONDS = 300
@@ -88,20 +90,6 @@ S = {
     "LOG": "",
     "TS": "",
 }
-
-
-def windows_msys_path(path):
-    if os.name != "nt" or not os.environ.get("MSYSTEM") or not path.startswith("/"):
-        return path
-    cygpath = shutil.which("cygpath")
-    if not cygpath:
-        return path
-    proc = subprocess.run(
-        [cygpath, "-w", "--", path],
-        check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-    )
-    out = proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
-    return out or path
 
 
 def jq_number(value):

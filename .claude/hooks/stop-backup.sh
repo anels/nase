@@ -30,6 +30,12 @@ fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "[stop-backup] ERROR: python3 is required; backup skipped" >&2
+  # The Python body owns .backup-status; without it the skip would be invisible.
+  if [ -n "${NASE_ROOT:-}" ] && [ ! -e "$NASE_ROOT/.nase-restore/transaction.json" ] \
+    && mkdir -p "$NASE_ROOT/workspace/logs" 2>/dev/null; then
+    printf '%s [ERROR] python3 is required; backup skipped\n' "$(date +%Y-%m-%dT%H:%M:%S)" \
+      >>"$NASE_ROOT/workspace/logs/.backup-status" 2>/dev/null || true
+  fi
   exit 0
 fi
 if [ ! -r "$HOOK_DIR/stop-backup.py" ]; then
