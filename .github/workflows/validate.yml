@@ -69,7 +69,7 @@ jobs:
           # The gate skips silently when ruff is off PATH, so CI would stay green
           # with the lint never run. Prove the install landed somewhere callable.
           ruff --version
-          pipx install vermin==1.9.2
+          pipx install vermin==1.9.3
           vermin --version
           # Pinned for the same reason as ruff: the apt package floats with the runner
           # image, so a new shellcheck release could change which warnings fail the gate.
