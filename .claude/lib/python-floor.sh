@@ -4,7 +4,8 @@
 # These constants are the source of truth. README.md and
 # .claude/rules/workspace-maintenance.md carry the same number in prose, and
 # .ruff.toml's target-version is a static copy (ruff cannot read a shell file).
-# CI and tests/check-all.sh source this file instead of repeating the number.
+# CI and tests/check-all.sh source this file for the interpreter probe.
+# tests/hooks/test-python-floor.sh checks every copy named above against these constants.
 # The probe below stays ancient syntax on purpose: it runs on the interpreter
 # it is judging, before anything newer is imported.
 
