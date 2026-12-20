@@ -65,7 +65,7 @@ jobs:
           # Pinned so a new ruff release cannot turn a green PR red on its own.
           # tests/check-all.sh skips this gate locally when ruff is absent, so CI
           # is the only place it is guaranteed to run.
-          pipx install ruff==0.17.5
+          pipx install ruff==0.17.8
           # The gate skips silently when ruff is off PATH, so CI would stay green
           # with the lint never run. Prove the install landed somewhere callable.
           ruff --version

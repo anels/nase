@@ -117,7 +117,7 @@ SHELLCHECK_SKIP='SKIP: shellcheck is not installed locally (CI pins shellcheck-p
 ACTIONLINT_BIN=$(command -v actionlint 2>/dev/null || true)
 ACTIONLINT_SKIP='SKIP: actionlint is not installed locally; GitHub Actions still runs this gate.'
 RUFF_BIN=$(command -v ruff 2>/dev/null || true)
-RUFF_SKIP='SKIP: ruff is not installed locally (pipx install ruff==0.17.5, the version CI pins); GitHub Actions still runs this gate.'
+RUFF_SKIP='SKIP: ruff is not installed locally (pipx install ruff==0.17.8, the version CI pins); GitHub Actions still runs this gate.'
 VERMIN_BIN=$(command -v vermin 2>/dev/null || true)
 VERMIN_SKIP='SKIP: vermin is not installed locally (pipx install vermin==1.9.2, the version CI pins); GitHub Actions still runs this gate.'
 PYTEST_BIN=$(command -v pytest 2>/dev/null || true)
