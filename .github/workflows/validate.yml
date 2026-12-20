@@ -77,7 +77,7 @@ jobs:
           shellcheck --version
           # Pinned for the same reason as ruff: the pytest gate skips locally when
           # pytest is absent, so CI is where it is guaranteed to run.
-          pipx install pytest==9.2.0
+          pipx install --python "$(command -v python3)" pytest==9.2.0
           pytest --version
 
       - name: Verify runtime prerequisites
@@ -141,6 +141,11 @@ jobs:
         shell: bash
 
     steps:
+      # The runner's default autocrlf=true checks files out with CRLF, which adds a byte per
+      # line and pushes the command size budget over its limit. Set it before checkout.
+      - name: Check out with LF line endings
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # check-local-sensitive-artifacts.sh and several skill tests require ripgrep.
@@ -155,6 +160,7 @@ jobs:
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
           python3 --version
+          # One source for the floor: .claude/lib/python-floor.sh.
           . .claude/lib/python-floor.sh
           nase_python_floor_check ci || exit 1
           command -v jq >/dev/null || { echo "::error::jq is not on PATH"; exit 1; }
