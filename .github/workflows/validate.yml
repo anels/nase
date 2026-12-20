@@ -41,6 +41,10 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/gitleaks" detect --no-git --redact --no-banner --config .gitleaks.toml
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: Install tools
         run: |
           sudo apt-get update
@@ -73,7 +77,7 @@ jobs:
           shellcheck --version
           # Pinned for the same reason as ruff: the pytest gate skips locally when
           # pytest is absent, so CI is where it is guaranteed to run.
-          pipx install pytest==9.2.0
+          pipx install --python "$(command -v python3)" pytest==9.2.0
           pytest --version
 
       - name: Verify runtime prerequisites
@@ -143,10 +147,15 @@ jobs:
       - name: Install ripgrep
         run: choco install ripgrep --yes --no-progress
 
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
       - name: Verify runtime prerequisites
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
           python3 --version
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 14))' || { echo "::error::python3 is older than 3.14"; exit 1; }
           command -v jq >/dev/null || { echo "::error::jq is not on PATH"; exit 1; }
           command -v git >/dev/null || { echo "::error::git is not on PATH"; exit 1; }
           command -v rg >/dev/null || { echo "::error::rg is not on PATH"; exit 1; }
