@@ -36,4 +36,13 @@ if [ ! -r "$HOOK_DIR/stop-backup.py" ]; then
   echo "[stop-backup] ERROR: stop-backup.py is missing; backup skipped" >&2
   exit 0
 fi
+# The Python body spawns helper scripts through bash. On Windows, CreateProcess
+# finds System32\bash.exe (the WSL launcher) before Git Bash, so hand it the
+# interpreter this shim is already running under.
+if command -v cygpath >/dev/null 2>&1; then
+  NASE_BASH=$(cygpath -w "$BASH" 2>/dev/null || printf '%s' "$BASH")
+else
+  NASE_BASH=$BASH
+fi
+export NASE_BASH
 exec python3 "$HOOK_DIR/stop-backup.py"

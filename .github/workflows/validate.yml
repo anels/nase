@@ -141,11 +141,6 @@ jobs:
         shell: bash
 
     steps:
-      # The runner's default autocrlf=true checks files out with CRLF, which adds a byte per
-      # line and pushes the command size budget over its limit. Set it before checkout.
-      - name: Check out with LF line endings
-        run: git config --global core.autocrlf false
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # check-local-sensitive-artifacts.sh and several skill tests require ripgrep.

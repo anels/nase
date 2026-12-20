@@ -123,10 +123,20 @@ def resolve_tool(name: str) -> str | None:
     return None
 
 
+def bash_bin() -> str:
+    """The bash that runs this hook, not whatever CreateProcess finds first.
+
+    On Windows, System32\\\\bash.exe is the WSL launcher, and spawning it from
+    Python prints "WSL has no installed distributions". The .sh shim exports
+    NASE_BASH with its own interpreter.
+    """
+    return os.environ.get("NASE_BASH") or resolve_tool("bash") or "bash"
+
+
 def tool_argv(tool: str, *args: str) -> list[str]:
     """argv that runs `tool`; a Windows script stub goes through bash, which owns it."""
     if os.name == "nt" and Path(tool).suffix.lower() not in (".exe", ".cmd", ".bat", ".com"):
-        return ["bash", tool, *args]
+        return [bash_bin(), tool, *args]
     return [tool, *args]
 
 
@@ -487,7 +497,7 @@ def main() -> int:
         if not repo_log.strip():
             continue
         scan = subprocess.run(
-            ["bash", str(sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True, encoding="utf-8", errors="replace"
+            [bash_bin(), str(sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True, encoding="utf-8", errors="replace"
         )
         if scan.returncode != 0:
             backup.log_status("WARNING", "skipped a commit summary containing a credential-like value")
@@ -582,7 +592,7 @@ def main() -> int:
 
     env = dict(os.environ, NASE_SENSITIVE_SCAN_ROOT=str(backup.root))
     scan = subprocess.run(
-        ["bash", str(sensitive_scan), "--workspace", "--advisory"],
+        [bash_bin(), str(sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
         env=env,
@@ -640,7 +650,7 @@ def main() -> int:
 
     env = dict(os.environ, NASE_SENSITIVE_SCAN_ROOT=str(snapshot_dir))
     scan = subprocess.run(
-        ["bash", str(sensitive_scan), "--workspace", "--advisory"],
+        [bash_bin(), str(sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
         env=env,
@@ -652,7 +662,7 @@ def main() -> int:
     note_advisory(scan.stdout + scan.stderr)
 
     if subprocess.run(
-        ["bash", str(sensitive_scan), "--manifest", str(snapshot_workspace), str(source_manifest)], check=False
+        [bash_bin(), str(sensitive_scan), "--manifest", str(snapshot_workspace), str(source_manifest)], check=False
     ).returncode != 0:
         backup.log_status("ERROR", "private workspace snapshot manifest could not be created")
         return 1
@@ -830,7 +840,7 @@ def main() -> int:
         backup.log_status("ERROR", "private workspace snapshot changed during archive creation")
         return 1
     scan = subprocess.run(
-        ["bash", str(sensitive_scan), "--archive", str(local_zip), str(source_manifest), "--advisory"],
+        [bash_bin(), str(sensitive_scan), "--archive", str(local_zip), str(source_manifest), "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
     )
