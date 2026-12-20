@@ -29,7 +29,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import NoReturn
 
@@ -102,8 +102,8 @@ def resolve(root: Path) -> dict[str, object]:
     except ValueError:
         return {"role": "worker", "reason": "bad-timestamp"}
     if decided.tzinfo is None:
-        decided = decided.replace(tzinfo=timezone.utc)
-    age_days = (datetime.now(timezone.utc) - decided).days
+        decided = decided.replace(tzinfo=UTC)
+    age_days = (datetime.now(UTC) - decided).days
     if age_days > MAX_AGE_DAYS:
         return {"role": "worker", "reason": "receipt-stale"}
 
@@ -127,7 +127,7 @@ def record(root: Path, worker: int, lookup: int, cases: int) -> dict[str, object
         _die(f"cannot read the §13 directive in {DIRECTIVE_REL}")
     receipt = {
         "schema_version": SCHEMA_VERSION,
-        "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "decided_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "directive_sha256": current,
         "cases": cases,
         "worker_correct": worker,

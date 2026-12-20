@@ -8,7 +8,7 @@ import pathlib
 import re
 import sys
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -42,7 +42,7 @@ IDLE_DAYS = 60
 
 def parse_now(value: str | None) -> datetime:
     if not value:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
     parsed = parse_ts(value)
     if parsed is None:
         raise SystemExit(f"invalid --now value: {value}")

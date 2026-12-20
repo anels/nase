@@ -9,7 +9,7 @@ import pathlib
 import re
 import sys
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -103,9 +103,9 @@ def date_cutoff(days: int) -> date:
 
 def datetime_cutoff(days: int) -> datetime:
     try:
-        return datetime.now(timezone.utc) - timedelta(days=max(days, 0))
+        return datetime.now(UTC) - timedelta(days=max(days, 0))
     except OverflowError:
-        return datetime.min.replace(tzinfo=timezone.utc)
+        return datetime.min.replace(tzinfo=UTC)
 
 
 def scan_daily_logs(root: pathlib.Path, days: int) -> list[dict[str, Any]]:
@@ -412,7 +412,7 @@ def scan_tmp(root: pathlib.Path) -> tuple[list[dict[str, Any]], dict[str, int]]:
     if not tmp.is_dir():
         return [], empty
 
-    cutoff = datetime.now(timezone.utc) - timedelta(days=TMP_STALE_DAYS)
+    cutoff = datetime.now(UTC) - timedelta(days=TMP_STALE_DAYS)
     files = 0
     total_bytes = 0
     stale: list[tuple[str, int]] = []
@@ -425,7 +425,7 @@ def scan_tmp(root: pathlib.Path) -> tuple[list[dict[str, Any]], dict[str, int]]:
             continue
         files += 1
         total_bytes += stat.st_size
-        if datetime.fromtimestamp(stat.st_mtime, timezone.utc) < cutoff:
+        if datetime.fromtimestamp(stat.st_mtime, UTC) < cutoff:
             stale.append((path.name, stat.st_size))
 
     # Age alone does not make a scratch file disposable. Effort docs, journals,
@@ -522,17 +522,17 @@ def stale_active_skill_files(root: pathlib.Path) -> int:
     tmp = root / "workspace" / "tmp"
     if not tmp.is_dir():
         return 0
-    cutoff = datetime.now(timezone.utc) - timedelta(days=7)
+    cutoff = datetime.now(UTC) - timedelta(days=7)
     count = 0
     for path in tmp.glob("kb-active-skill-*.json"):
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
             ts = parse_ts(str(payload.get("ts", "")))
             if ts is None:
-                ts = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+                ts = datetime.fromtimestamp(path.stat().st_mtime, UTC)
         except Exception:
             try:
-                ts = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+                ts = datetime.fromtimestamp(path.stat().st_mtime, UTC)
             except OSError:
                 continue
         if ts < cutoff:

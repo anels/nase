@@ -23,7 +23,7 @@ program name built by a substitution. Those come back as `dynamic` so a caller c
 closed. Unparseable input sets `unparseable` and still returns what was read before the
 failure, because a shell runs the commands that precede a syntax error.
 
-Stdlib only, Python 3.10+.
+Stdlib only, Python 3.14+.
 """
 
 from __future__ import annotations

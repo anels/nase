@@ -74,7 +74,7 @@ Then run `nase` from any terminal to open Claude Code in the workspace.
 - **[GitHub CLI (`gh`)](https://cli.github.com/)** - required for PR metadata, diffs, reviews, and PR creation workflows
 - **7z or zip** - required for backups; 7z/7zz is also required to inspect and restore legacy `.7z` backups
 - **jq** - required by hooks that parse Claude Code lifecycle JSON (`block-dangerous-git.sh`, external-write guards, `track-skill.sh`, telemetry hooks)
-- **python3 (3.10+)** - required by date-range helpers, transactional workspace restore, and tech-digest archival
+- **python3 (3.14+)** - required by date-range helpers, transactional workspace restore, and tech-digest archival
 
 #### Recommended agent CLI tools
 

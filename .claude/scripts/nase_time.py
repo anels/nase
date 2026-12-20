@@ -15,7 +15,7 @@ pick the wrong one by accident.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 
 def parse_ts(value: str) -> datetime | None:
@@ -31,8 +31,8 @@ def parse_ts(value: str) -> datetime | None:
             value = value[:-1] + "+00:00"
         parsed = datetime.fromisoformat(value)
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        return parsed.astimezone(timezone.utc)
+            parsed = parsed.replace(tzinfo=UTC)
+        return parsed.astimezone(UTC)
     except (ValueError, OverflowError):
         return None
 
@@ -51,7 +51,7 @@ def local_now() -> datetime:
     """Local wall-clock time, timezone-aware.
 
     For comparing against a calendar date read by `calendar_day`. Use
-    `datetime.now(timezone.utc)` instead when the other side is an instant.
+    `datetime.now(UTC)` instead when the other side is an instant.
     """
     return datetime.now().astimezone()
 
@@ -62,7 +62,7 @@ def calendar_day(raw: str) -> datetime:
     except (OSError, OverflowError):
         # Windows has no local offset before 1970 or past about the year 3000, so borrow
         # the one the same month and day carry in a year it does cover.
-        day = datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        day = datetime.strptime(raw, "%Y-%m-%d").replace(tzinfo=UTC)
         covered = datetime(2000, day.month, day.day).astimezone()
         return day.replace(tzinfo=covered.tzinfo)
 
@@ -74,7 +74,7 @@ def utc_now_iso(*, microseconds: bool = True) -> str:
     Write-action manifests drop it with `microseconds=False` so the stamp is stable to
     the second.
     """
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not microseconds:
         now = now.replace(microsecond=0)
     return now.isoformat().replace("+00:00", "Z")
