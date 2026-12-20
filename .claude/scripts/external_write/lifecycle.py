@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -59,7 +59,7 @@ def cmd_prepare(args: argparse.Namespace) -> int:
     os.chmod(action_dir, 0o700)
     path = (
         action_dir
-        / f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex}.json"
+        / f"{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}-{uuid.uuid4().hex}.json"
     )
     manifest = {"version": MANIFEST_VERSION, "created_at": utc_now_iso(microseconds=False), "action": action}
     manifest["action_sha256"] = sha256(action)
@@ -103,9 +103,9 @@ def token_is_expired(path: Path, now: float | None = None) -> bool:
     except (OSError, ValueError, AttributeError, ActionError):
         return True
     current = (
-        datetime.now(timezone.utc)
+        datetime.now(UTC)
         if now is None
-        else datetime.fromtimestamp(now, timezone.utc)
+        else datetime.fromtimestamp(now, UTC)
     )
     delta = (current - created).total_seconds()
     # A future-dated token never passes verify_token, so the cleanup path must
@@ -200,7 +200,7 @@ def verify_token(token: dict[str, Any], manifest: dict[str, Any]) -> None:
     ttl = token.get("ttl_seconds")
     if not isinstance(ttl, int) or ttl <= 0 or ttl > TOKEN_TTL_SECONDS:
         raise ActionError("external-write token TTL is invalid")
-    age = (datetime.now(timezone.utc) - created_at).total_seconds()
+    age = (datetime.now(UTC) - created_at).total_seconds()
     if age < 0 or age > ttl:
         raise ActionError("external-write token is stale or from the future")
 

@@ -11,7 +11,7 @@
 # Code workspace kit, not an installable Python package; a `pyproject.toml` would
 # invite tooling to treat it as one.
 
-target-version = "py310"
+target-version = "py314"
 
 extend-exclude = ["__pycache__", "workspace", "evals/*/fixtures"]
 

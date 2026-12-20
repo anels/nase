@@ -52,7 +52,7 @@ import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -176,13 +176,13 @@ def staleness(worktree: Path, head: str, max_age_days: int) -> str | None:
         if stamp.returncode != 0:
             return None
         commit_at = datetime.fromisoformat(stamp.stdout.strip())
-        dir_at = datetime.fromtimestamp(worktree.stat().st_mtime, tz=timezone.utc)
+        dir_at = datetime.fromtimestamp(worktree.stat().st_mtime, tz=UTC)
     except (RuntimeError, OSError, ValueError):
         return None
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    cutoff = datetime.now(UTC) - timedelta(days=max_age_days)
     if commit_at >= cutoff or dir_at >= cutoff:
         return None
-    idle = (datetime.now(timezone.utc) - max(commit_at, dir_at)).days
+    idle = (datetime.now(UTC) - max(commit_at, dir_at)).days
     return f"stale, idle {max(idle, 0)}+ days"
 
 
@@ -278,7 +278,7 @@ def scan(args: argparse.Namespace) -> int:
     freed_mb = sum(int(i.get("size_kb", 0)) for i in items) // 1024
     actionable = sum(counts[k] for k in ACTIONABLE)
     report = {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "root": str(root),
         "max_age_days": args.max_age_days,
         "counts": counts,

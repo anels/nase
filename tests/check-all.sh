@@ -451,7 +451,7 @@ Modes:
 
 Major gate groups:
   syntax: bash hooks/scripts, Python helpers, settings JSON
-  lint: ruff over Python, vermin for the 3.10 floor, shellcheck over every shell file, actionlint - each when installed
+  lint: ruff over Python, vermin for the 3.14 floor, shellcheck over every shell file, actionlint - each when installed
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
   docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
@@ -482,12 +482,12 @@ run_bash_syntax() {
 
 run_python_syntax() {
   section "python syntax"
-  local py_files=(.claude/scripts/*.py .claude/scripts/external_write/*.py)
+  local py_files=(.claude/scripts/*.py .claude/scripts/external_write/*.py .claude/hooks/*.py)
   local f
   for f in workspace/skills/scripts/*.py; do
     [[ -f "$f" ]] && py_files+=("$f")
   done
-  run_gate "compile .claude/scripts/*.py .claude/scripts/external_write/*.py workspace/skills/scripts/*.py" \
+  run_gate "compile .claude/scripts/*.py .claude/scripts/external_write/*.py .claude/hooks/*.py workspace/skills/scripts/*.py" \
     env PYTHONDONTWRITEBYTECODE=1 python3 -m py_compile "${py_files[@]}"
 }
 
@@ -518,15 +518,18 @@ run_python_floor() {
     printf '%s\n' "$VERMIN_SKIP"
     return 0
   fi
-  # CLAUDE.md documents python3 3.10+. ruff's `target-version` cannot see a stdlib API
-  # that is missing on 3.10 (`hashlib.file_digest`, `datetime.UTC`), so a 3.11-only call
-  # would pass every other gate here and fail on the first 3.10 machine.
+  # python3 3.14+ is documented in .claude/rules/workspace-maintenance.md (Runtime
+  # Dependencies) and README.md. ruff's `target-version` cannot see a stdlib API that is
+  # missing on 3.14 (one added in a later release), so such a call would pass every other
+  # gate here and fail on the first 3.14 machine.
   # workspace/skills/scripts is skill surface like .claude/scripts (see run_ruff), so it
   # is held to the same floor whenever the local-only directory exists.
-  local vermin_paths=(.claude/scripts tests/lib)
+  # .claude/hooks holds shipped runtime Python too (block-dangerous-git.py,
+  # jira-write-guard.py), so a too-new API there is caught before it reaches a user.
+  local vermin_paths=(.claude/scripts .claude/hooks tests/lib)
   [[ -d workspace/skills/scripts ]] && vermin_paths+=(workspace/skills/scripts)
-  run_gate "vermin --target=3.10- over shipped Python" \
-    "$VERMIN_BIN" --target=3.10- --violations --no-tips "${vermin_paths[@]}"
+  run_gate "vermin --target=3.14- over shipped Python" \
+    "$VERMIN_BIN" --target=3.14- --violations --no-tips "${vermin_paths[@]}"
 }
 
 run_json() {

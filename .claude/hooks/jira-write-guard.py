@@ -33,7 +33,7 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 HOOK_LABEL = "jira-write-guard"  # messages keep the historical hook name
 
@@ -183,7 +183,7 @@ def block_format(reason, consume_flag="0"):
 
 def block(reason, consume_flag="1"):
     tool = S["TOOL"]
-    now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     sys.stderr.write(
         f"BLOCKED by {HOOK_LABEL}: {reason}.\n"
         "\n"
@@ -665,7 +665,7 @@ def main():
     except OSError:
         block_without_log("could not create Jira mutation audit directory")
 
-    S["TS"] = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
+    S["TS"] = datetime.now(UTC).astimezone().strftime("%Y-%m-%dT%H:%M:%S%z")
 
     if not shutil.which("python3"):
         block_without_log("python3 is required to serialize Jira token consumption")
