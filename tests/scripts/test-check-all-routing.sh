@@ -31,7 +31,6 @@ run_skill_bash_blocks() { record skill-bash-blocks; }
 run_skill_overlap() { record skill-overlap; }
 run_shared_doc_bash_blocks() { record doc-bash-blocks; }
 run_kb_domain_map_contract() { record kb-domain-map; }
-run_effort_pointer_integrity() { record effort-pointers; }
 run_evals() { record evals; }
 
 route() {
@@ -134,12 +133,18 @@ tier_gates() {
 # check-local-sensitive-artifacts.sh scans git-ignored local debug artifacts under
 # workspace/, which does not exist in CI or a fresh checkout, so it is full-tier only.
 FAST_EXEMPT=" check-local-sensitive-artifacts.sh "
+# These read live workspace/ data, which CI does not have. /nase:validate (or a
+# hand run) owns them, so the repo gate schedules them in neither tier.
+GATE_EXEMPT=" check-effort-pointer-integrity.sh check-workspace-data.sh "
 
 for tier in fast full; do
   gates=$(tier_gates "$tier")
   for gate_file in "$ROOT"/tests/check-*.sh; do
     gate=$(basename "$gate_file")
     [[ "$gate" == "check-all.sh" ]] && continue
+    if [[ "$GATE_EXEMPT" == *" $gate "* ]]; then
+      continue
+    fi
     if [[ "$tier" == fast && "$FAST_EXEMPT" == *" $gate "* ]]; then
       continue
     fi

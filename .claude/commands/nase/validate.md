@@ -90,6 +90,7 @@ Go through these and run the ones that apply:
 - Review comments that claim a gap or a risk. Reproduce or refute each.
 - Factual statements in the PR description (versions, "export unchanged", "only caller").
 - Supported runtimes and platforms the repo declares but you did not run.
+- Live workspace data, when the change touches its contracts: `bash tests/check-workspace-data.sh`. The repo gate validates tracked content only.
 
 ## 7. Blast radius
 

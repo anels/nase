@@ -273,61 +273,6 @@ else
   fail "$ONBOARD must point a domain-map edit at repo-resolution.md -> Scope notes"
 fi
 
-# End-to-end: every Projects entry in the live map sits under exactly one group.
-# The live map is an index plus shards; assemble it through the shared reader so
-# this check sees the same rows every other consumer sees.
-MAP=workspace/kb/.domain-map.md
-if [ -f "$MAP" ]; then
-  cat > "$tmpdir/assemble.py" <<'PY'
-import sys
-from pathlib import Path
-
-from nase_domain_map import read_domain_map_text
-
-sys.stdout.write(read_domain_map_text(Path(sys.argv[1])))
-PY
-  assembled="$tmpdir/domain-map-assembled.md"
-  PYTHONIOENCODING=utf-8 PYTHONPATH=.claude/scripts python3 "$tmpdir/assemble.py" "$MAP" > "$assembled"
-  ungrouped=$(awk '
-    /^## Projects/ { in_projects = 1; group = ""; next }
-    /^## / { in_projects = 0 }
-    !in_projects { next }
-    /^### / { group = $0; next }
-    /^- [A-Za-z0-9._-]+ / {
-      if (group == "") print $2
-    }
-  ' "$assembled")
-  if [ -z "$ungrouped" ]; then
-    pass "every Projects entry in the live map sits under a group heading"
-  else
-    fail "ungrouped Projects entries in $MAP: $(printf '%s' "$ungrouped" | tr '\n' ' ')"
-  fi
-
-  # Report the key and the note's length, not the note: an over-long note is
-  # usually pasted findings, and echoing it into CI output reprints whatever it
-  # picked up.
-  oversized=$(PYTHONPATH=.claude/scripts python3 - "$assembled" <<'PY'
-import sys
-from pathlib import Path
-
-from nase_domain_map import ROW_RE, strip_comments
-
-for line in strip_comments(Path(sys.argv[1]).read_text(encoding="utf-8")).splitlines():
-    match = ROW_RE.match(line)
-    cut = line.find(" (", match.end()) if match else -1
-    if cut > 0 and line.endswith(")") and len(line) - cut - 3 > 80:
-        print(f"{match.group(1)}({len(line) - cut - 3})", end=" ")
-PY
-)
-  if [ -z "$oversized" ]; then
-    pass "every live scope note is within the 80-character cap"
-  else
-    fail "scope notes over 80 chars in $MAP: $oversized"
-  fi
-else
-  printf 'SKIP  live domain map not present (%s)\n' "$MAP"
-fi
-
 if [ "$failures" -eq 0 ]; then
   printf '\nAll KB domain-map contract assertions passed.\n'
   exit 0

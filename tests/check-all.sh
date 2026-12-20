@@ -744,11 +744,6 @@ run_kb_domain_map_contract() {
   run_gate "check-kb-domain-map-contract.sh" bash tests/check-kb-domain-map-contract.sh
 }
 
-run_effort_pointer_integrity() {
-  section "effort pointer integrity"
-  run_gate "check-effort-pointer-integrity.sh" bash tests/check-effort-pointer-integrity.sh
-}
-
 run_skill_doctrine() {
   section "skill doctrine"
   if [[ -z "$PYTEST_BIN" ]]; then
@@ -875,9 +870,6 @@ run_changed_extras() {
   if grep -qE '^(\.claude/docs/(repo-resolution|kb-staleness)\.md|\.claude/commands/nase/onboard\.md|\.claude/scripts/(kb-domain-resolve\.sh|kb-hygiene-scan\.py)|tests/check-kb-domain-map-contract\.sh)$' <<< "$changed"; then
     run_kb_domain_map_contract
   fi
-  if grep -qE '^(\.claude/scripts/check-effort-pointer-integrity\.py|tests/check-effort-pointer-integrity\.sh|\.claude/docs/effort-(lifecycle|model|drift|transitions)\.md|\.claude/commands/nase/kb-review\.md)$' <<< "$changed"; then
-    run_effort_pointer_integrity
-  fi
   if grep -qE '^(\.claude/commands/nase/[^/]+\.md|\.claude/docs/[^/]+\.md|tests/check-subagent-dispatch\.sh)$' <<< "$changed"; then
     run_subagent_dispatch
   fi
@@ -908,7 +900,6 @@ run_fast() {
   run_shared_doc_refs
   run_review_gate_optionality
   run_kb_domain_map_contract
-  run_effort_pointer_integrity
   run_skill_doctrine
   run_subagent_dispatch
   run_skill_overlap
@@ -935,7 +926,6 @@ run_full() {
   run_shared_doc_refs
   run_review_gate_optionality
   run_kb_domain_map_contract
-  run_effort_pointer_integrity
   run_skill_doctrine
   run_subagent_dispatch
   run_skill_overlap

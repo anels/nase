@@ -39,6 +39,7 @@ Run from repo root:  python3 .claude/scripts/check-effort-pointer-integrity.py
 Exit 0 = both directions reconcile (or workspace absent), exit 1 = at least one drift.
 """
 
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -71,7 +72,14 @@ def read_status(path: Path) -> str:
 
 
 def main() -> int:
-    root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root",
+        default=str(Path(__file__).resolve().parents[2]),
+        help="workspace root (default: this script's repository)",
+    )
+    args = parser.parse_args()
+    root = Path(args.root)
     todo = root / "workspace/tasks/todo.md"
     efforts = root / "workspace/efforts"
 

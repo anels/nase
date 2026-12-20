@@ -16,4 +16,5 @@ cd "$ROOT"
 
 # The gate body is a separate Python file: bash 3.2 (macOS) mis-scans a heredoc body
 # inside command substitution, so this script never wraps one.
-exec python3 .claude/scripts/check-effort-pointer-integrity.py "$@"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+exec python3 "$SCRIPT_DIR/../.claude/scripts/check-effort-pointer-integrity.py" "$@"
