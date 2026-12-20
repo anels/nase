@@ -38,6 +38,13 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT" || exit 1
 
+# Judge the interpreter before any gate runs on it. The probe is ancient
+# syntax, so an older python3 still produces one clear line instead of an
+# ImportError traceback from a gate.
+# shellcheck source=../.claude/lib/python-floor.sh
+. "$ROOT/.claude/lib/python-floor.sh"
+nase_python_floor_check check-all || exit 2
+
 MODE="${1:---full}"
 case "$MODE" in
   --full|--fast|--changed|--evals|--links|--online-links|--list) ;;

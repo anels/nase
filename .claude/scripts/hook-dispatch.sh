@@ -76,6 +76,21 @@ if [ -e "$ROOT/.nase-restore/transaction.json" ]; then
   esac
 fi
 
+# The interpreter floor, checked here because every hook except a few pure-bash
+# ones needs python3. A guard fails closed; anything else is skipped, matching
+# the root-missing policy above.
+# shellcheck source=../lib/python-floor.sh
+{ [ -r "${BASH_SOURCE[0]%/*}/../lib/python-floor.sh" ] \
+  && . "${BASH_SOURCE[0]%/*}/../lib/python-floor.sh"; } 2>/dev/null || true
+if command -v nase_python_floor_check >/dev/null 2>&1; then
+  if ! nase_python_floor_check "$HOOK_NAME"; then
+    if is_guard_hook "$HOOK_NAME"; then
+      exit 2
+    fi
+    exit 0
+  fi
+fi
+
 is_observe_hook() {
   if is_guard_hook "$HOOK_NAME"; then
     return 1
