@@ -756,12 +756,14 @@ fi
 setup_root="$TMP_ROOT/setup-failure"
 mkdir -p "$setup_root/workspace"
 printf '{}\n' > "$setup_root/workspace/.jira-write-token"
-chmod 500 "$setup_root/workspace"
+# A regular file where the audit directory must be makes makedirs fail on every
+# platform; chmod 500 on the parent is a no-op on Windows.
+: > "$setup_root/workspace/logs"
 set +e
 setup_output=$(printf '%s' "$jira_transition" | NASE_ROOT="$setup_root" bash .claude/hooks/jira-write-guard.sh 2>&1)
 setup_rc=$?
 set -e
-chmod 700 "$setup_root/workspace"
+rm -f "$setup_root/workspace/logs"
 if [ "$setup_rc" -eq 2 ] && [[ "$setup_output" == *"could not create Jira mutation audit directory"* ]]; then
   report 1 "jira setup failure returns blocking status" "rc=$setup_rc"
 else

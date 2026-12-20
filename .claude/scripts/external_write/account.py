@@ -368,6 +368,8 @@ def launch_argv(argv: list[str]) -> list[str]:
         ]
     named = program.lower().endswith(WINDOWS_EXECUTABLE_SUFFIXES)
     # Windows' default PATHEXT order, so an `.exe` beats a `.cmd` in the same directory.
+    # A bare name never gets the empty suffix: an extensionless file on PATH is not a
+    # launchable image, and choosing it turns a real gh.exe/gh.cmd into an OSError.
     suffixes = ("",) if named else (".com", ".exe", ".bat", ".cmd")
     for base in bases:
         for suffix in suffixes:

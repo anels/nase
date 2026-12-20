@@ -14,10 +14,11 @@ Reads tool_input JSON from stdin, exits 2 to block (stderr reaches Claude).
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from typing import ClassVar
+
+from hook_paths import windows_msys_path
 
 HOOK_LABEL = "block-dangerous-git.sh"  # messages keep the historical hook name
 
@@ -544,25 +545,6 @@ def scan_git_config_args():
         return
     value = S.NORM_ARGS[idx + 1]
     scan_git_config_value(key + "=" + value)
-
-
-# Under Git Bash on Windows, bash hands POSIX-style paths (`/tmp/repo`,
-# `/d/a/repo`) to native programs through the MSYS mount table, but a
-# subprocess spawned from Python does not, so `git -C /tmp/repo` would look in
-# the wrong place and read no branch. Convert such paths with cygpath, which
-# Git for Windows always provides, before handing them to git.
-def windows_msys_path(path):
-    if os.name != "nt" or not os.environ.get("MSYSTEM") or not path.startswith("/"):
-        return path
-    cygpath = shutil.which("cygpath")
-    if not cygpath:
-        return path
-    proc = subprocess.run(
-        [cygpath, "-w", "--", path],
-        check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-    )
-    out = proc.stdout.decode("utf-8", "replace").strip() if proc.returncode == 0 else ""
-    return out or path
 
 
 # Name the branch HEAD points at in directory `directory` ("" means the hook's

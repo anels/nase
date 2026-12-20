@@ -81,6 +81,26 @@ lock_present=no
 [ -d "$target/.backup-lock" ] && lock_present=yes
 assert_output_contains "reclaimed lock is released at exit" "$lock_present" "no"
 
+# The reclaim mutex has been a directory in older hooks: removal handles both.
+repo="$fixture/reclaim-dir-repo"
+target="$fixture/reclaim-dir-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+mkdir -p "$target/.backup-lock" "$target/.backup-lock.reclaim"
+dead_pid > "$target/.backup-lock/pid"
+touch -t 200001010000 "$target/.backup-lock.reclaim"
+(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh >/dev/null 2>&1)
+mutex_present=no
+[ -e "$target/.backup-lock.reclaim" ] && mutex_present=yes
+assert_output_contains "an abandoned reclaim mutex directory is removed" "$mutex_present" "no"
+mkdir -p "$target/.backup-lock.reclaim"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+mutex_present=no
+[ -e "$target/.backup-lock.reclaim" ] && mutex_present=yes
+assert_output_contains "a fresh reclaim mutex directory holds the reclaim off" "$mutex_present" "yes"
+assert_output_contains "a fresh reclaim mutex is reported as in progress" "$out" "another backup is already in progress"
+rm -rf "$target/.backup-lock" "$target/.backup-lock.reclaim"
+
 # The cleanup must not delete a lock another live run has taken over.
 repo="$fixture/lock-owned-repo"
 target="$fixture/lock-owned-backups"
