@@ -455,6 +455,7 @@ Major gate groups:
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
   docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
+  line-endings: every tracked text file is LF in the index and .gitattributes pins it
   regressions: hook tests and script tests
   links: lychee markdown link check (part of --full when lychee is installed)
 EOF
@@ -545,6 +546,11 @@ run_json() {
     f=.claude/settings.local.json
     [ ! -f "$f" ] || python3 -m json.tool "$f" >/dev/null
   '
+}
+
+run_line_endings() {
+  section "line endings"
+  run_gate "check-line-endings.sh" bash tests/check-line-endings.sh
 }
 
 # Shared by the full gate and the `--changed` gate so the flags and the SKIP line cannot drift.
@@ -856,6 +862,9 @@ run_changed_extras() {
   if grep -qE '^\.claude/docs/[^/]+\.md$' <<< "$changed"; then
     run_shared_doc_bash_blocks
   fi
+  if grep -qE '^(\.gitattributes|tests/check-line-endings\.sh|tests/scripts/test-check-line-endings\.sh)$' <<< "$changed"; then
+    run_line_endings
+  fi
   if grep -qE '^(\.claude/docs/(repo-resolution|kb-staleness)\.md|\.claude/commands/nase/onboard\.md|\.claude/scripts/(kb-domain-resolve\.sh|kb-hygiene-scan\.py)|tests/check-kb-domain-map-contract\.sh)$' <<< "$changed"; then
     run_kb_domain_map_contract
   fi
@@ -884,6 +893,7 @@ run_fast() {
   run_ruff
   run_python_floor
   run_json
+  run_line_endings
   run_actionlint
   run_hook_wiring
   run_command_catalog
@@ -904,6 +914,7 @@ run_full() {
   run_ruff
   run_python_floor
   run_json
+  run_line_endings
   run_shellcheck_scripts
   run_actionlint
   run_hook_wiring
