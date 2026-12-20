@@ -63,6 +63,7 @@ make_repo() {
   mkdir -p "$repo/.claude/hooks" "$repo/tests" "$repo/workspace" "$fixture/tmpdir"
   git -C "$repo" init -q
   cp "$ROOT/.claude/hooks/stop-backup.sh" "$repo/.claude/hooks/"
+  cp "$ROOT/.claude/hooks/stop-backup.py" "$repo/.claude/hooks/"
   stage_hook_lib "$repo"
   stage_scripts "$repo/.claude/scripts" verify-bundle.py restore-workspace.py nase_config.py
   cp "$SCAN" "$repo/tests/"
