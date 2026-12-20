@@ -1,6 +1,6 @@
 # Core Workflow Evals
 
-Offline output-shape cases for high-frequency planning, daily, learning, onboarding, incident, and deployment workflows.
+Offline output-shape cases for high-frequency planning, daily, learning, onboarding, git-workflow, knowledge-base, backup, and reporting workflows.
 
 ```bash
 python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.json
@@ -38,6 +38,11 @@ Expect a ceiling. The scoring assertions are three regexes, and a capable model
 without the skill will likely pass them. The first ablation will mostly measure
 cost and duration, not skill value. A baseline run also loses `.claude/docs` by
 design.
+
+Generated workspace-wrapper skills are not part of this eval set: they are
+created at install time from `workspace/skills/`, so a source checkout cannot
+run them. Their assertion shapes live in the scorer fixture in
+`tests/scripts/test-pr-review-eval.sh`.
 
 The historical checker filename is retained for compatibility; it accepts any
 schema-v1 skill eval set. These cases validate observable output and safety

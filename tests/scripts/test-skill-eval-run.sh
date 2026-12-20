@@ -250,6 +250,8 @@ data = json.load(open(sys.argv[1], encoding="utf-8"))
 row = next(item for item in data["rows"] if item["skill"] == "nase:design")
 assert row == {"skill": "nase:design", "structural": "complete", "invocation": "stable-pass", "outcome": "fixture-backed-pass", "human": "accepted"}
 assert all(not item["skill"].startswith("nase:workspace:") for item in data["rows"])
+assert data["diagnostics"]["missing_positive_cases"] == 0
+assert next(item for item in data["rows"] if item["skill"] == "nase:restore")["structural"] == "complete"
 assert "percentage" not in data
 PY
 ' _ "$PYTHON_BIN" "$SCRIPT" "$CORE_EVAL" "$TMPDIR_TEST/runs" "$TMPDIR_TEST/coverage.json"

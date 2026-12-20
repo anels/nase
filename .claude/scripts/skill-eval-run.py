@@ -1084,11 +1084,18 @@ def coverage(args: argparse.Namespace) -> int:
         for skill in skills:
             routing_cases = routing_by_skill[skill]
             expectations = {case["expect"] for case in routing_cases}
-            structural = (
-                "complete" if expectations == EVAL.ROUTING_EXPECTATIONS else "missing"
+            # pr-review-eval rejects an invoke case for a manual-only command,
+            # so a manual-only skill is complete with only a near-miss case.
+            required = (
+                {"not_invoke"}
+                if EVAL.is_manual_only(skill)
+                else EVAL.ROUTING_EXPECTATIONS
             )
-            missing_positive += "invoke" not in expectations
-            missing_near_miss += "not_invoke" not in expectations
+            structural = "complete" if expectations == required else "missing"
+            missing_positive += "invoke" in required and "invoke" not in expectations
+            missing_near_miss += (
+                "not_invoke" in required and "not_invoke" not in expectations
+            )
             invocation_states: list[str] = []
             for case in routing_cases:
                 binding = current_binding(eval_path, case, "routing")

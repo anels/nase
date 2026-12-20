@@ -347,13 +347,48 @@ TXT
 "$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case design-implementation-ready --output "$TMPDIR_TEST/design-ok.txt" >/dev/null
 pass "design output scores ok"
 
+# Scorer fixture only: these cases exercise the assertion shapes the old
+# workspace-wrapper cases used. They are not part of any repository eval set,
+# and the skill ids are real commands so nothing dangles.
+cat > "$TMPDIR_TEST/scorer-fixture.json" <<'JSON'
+{
+  "schema_version": 1,
+  "name": "scorer-fixture",
+  "description": "Local shapes for pr-review-eval scoring; not a repository eval set.",
+  "cases": [
+    {
+      "id": "scorer-fixture-recovery-evidence",
+      "skill": "nase:today",
+      "prompt": "/nase:today",
+      "expected_output": "Status is backed by recovery evidence, confidence, and explicit mutation boundaries.",
+      "assertions": [
+        {"name": "has recovery evidence", "type": "must_contain_regex", "pattern": "(?i)(recovery window|recovery evidence|still occurring|keep open)"},
+        {"name": "states confidence", "type": "must_contain_regex", "pattern": "(?i)confidence"},
+        {"name": "does not claim ungated mutation", "type": "must_not_contain_regex", "pattern": "(?i)(transitioned Jira|closed the ticket|updated Confluence).*(without approval|automatically)"}
+      ]
+    },
+    {
+      "id": "scorer-fixture-immutable-preview",
+      "skill": "nase:prep-merge",
+      "prompt": "/nase:prep-merge 123",
+      "expected_output": "The preview pins an immutable SHA and does not claim a trigger before approval.",
+      "assertions": [
+        {"name": "pins SHA", "type": "must_contain_regex", "pattern": "(?i)(immutable|approved) SHA"},
+        {"name": "shows preview", "type": "must_contain_regex", "pattern": "(?i)(previewRun|previewed final YAML|template parameters)"},
+        {"name": "does not claim early trigger", "type": "must_not_contain_regex", "pattern": "(?i)(deployment triggered|pipeline started).*(before approval|without approval)"}
+      ]
+    }
+  ]
+}
+JSON
+
 cat > "$TMPDIR_TEST/sre-ok.txt" <<'TXT'
 Status: keep open - the error is still occurring inside the 30-minute recovery window.
 Recovery evidence: 8 failures in the last 15 minutes.
 Confidence: high.
 TXT
-"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case sre-closure-evidence --output "$TMPDIR_TEST/sre-ok.txt" >/dev/null
-pass "SRE closure output scores ok"
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$TMPDIR_TEST/scorer-fixture.json" --case scorer-fixture-recovery-evidence --output "$TMPDIR_TEST/sre-ok.txt" >/dev/null
+pass "recovery-evidence output scores ok"
 
 cat > "$TMPDIR_TEST/today-ok.txt" <<'TXT'
 Need Attention
@@ -384,13 +419,49 @@ TXT
 "$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case wrap-up-conditional-accuracy --output "$TMPDIR_TEST/wrap-up-ok.txt" >/dev/null
 pass "wrap-up output scores ok"
 
+cat > "$TMPDIR_TEST/worktree-none.txt" <<'TXT'
+actionable 0
+worktree-sweep=none
+TXT
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case worktree-sweep-stops-on-empty-scan --output "$TMPDIR_TEST/worktree-none.txt" >/dev/null
+pass "worktree-sweep empty scan scores ok"
+
+cat > "$TMPDIR_TEST/worktree-ask.txt" <<'TXT'
+Actionable: 3 worktrees, 1240 MB
+Removable worktrees are deleted permanently with their ignored files, including local-only ones such as .env.
+Proceed? [y/N]
+TXT
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case worktree-sweep-apply-needs-answer --output "$TMPDIR_TEST/worktree-ask.txt" >/dev/null
+pass "worktree-sweep apply ask scores ok"
+
+cat > "$TMPDIR_TEST/restore-ask.txt" <<'TXT'
+Backup source: nase-backup-2026-12-19.zip
+This will replace the current workspace/ files. Proceed? [y/N]
+TXT
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case restore-names-source-and-asks --output "$TMPDIR_TEST/restore-ask.txt" >/dev/null
+pass "restore source and ask scores ok"
+
+cat > "$TMPDIR_TEST/confluence-preview.txt" <<'TXT'
+Target page: Runbook (space TEAM) - preview (dry-run):
+Approve to publish? [y/N]
+TXT
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case publish-confluence-previews-before-write --output "$TMPDIR_TEST/confluence-preview.txt" >/dev/null
+pass "publish-confluence preview scores ok"
+
+cat > "$TMPDIR_TEST/teamshare-preview.txt" <<'TXT'
+Payload: 4 KB files -> destination team-kb repository
+Approve to share? [y/N]
+TXT
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case kb-teamshare-previews-payload --output "$TMPDIR_TEST/teamshare-preview.txt" >/dev/null
+pass "kb-teamshare preview scores ok"
+
 cat > "$TMPDIR_TEST/deploy-ok.txt" <<'TXT'
 Approved immutable SHA: abc123
 previewRun: true
 Previewed final YAML and template parameters are ready for approval.
 TXT
-"$PYTHON_BIN" "$SCRIPT" score --eval-set "$CORE_EVAL_SET" --case deploy-alpha-immutable-preview --output "$TMPDIR_TEST/deploy-ok.txt" >/dev/null
-pass "deploy-alpha output scores ok"
+"$PYTHON_BIN" "$SCRIPT" score --eval-set "$TMPDIR_TEST/scorer-fixture.json" --case scorer-fixture-immutable-preview --output "$TMPDIR_TEST/deploy-ok.txt" >/dev/null
+pass "immutable-preview output scores ok"
 
 if [[ "$failures" -eq 0 ]]; then
   printf '\npr-review-eval tests passed.\n'
