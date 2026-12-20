@@ -113,7 +113,7 @@ TEST_JOBS=$((10#$TEST_JOBS))
 (( TEST_JOBS < 1 )) && TEST_JOBS=1
 
 SHELLCHECK_BIN=$(command -v shellcheck 2>/dev/null || true)
-SHELLCHECK_SKIP='SKIP: shellcheck is not installed locally (CI pins shellcheck-py==0.11.0.1); GitHub Actions still runs this gate.'
+SHELLCHECK_SKIP='SKIP: shellcheck is not installed locally (CI pins shellcheck-py==0.12.0.1); GitHub Actions still runs this gate.'
 ACTIONLINT_BIN=$(command -v actionlint 2>/dev/null || true)
 ACTIONLINT_SKIP='SKIP: actionlint is not installed locally; GitHub Actions still runs this gate.'
 RUFF_BIN=$(command -v ruff 2>/dev/null || true)

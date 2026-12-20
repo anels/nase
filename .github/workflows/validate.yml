@@ -73,8 +73,9 @@ jobs:
           vermin --version
           # Pinned for the same reason as ruff: the apt package floats with the runner
           # image, so a new shellcheck release could change which warnings fail the gate.
-          # The PyPI package 0.11.0.1 bundles the 0.11.0 binary.
-          pipx install shellcheck-py==0.11.0.1
+          # The PyPI package bundles the matching shellcheck binary; the version line
+          # printed below shows which one.
+          pipx install shellcheck-py==0.12.0.1
           shellcheck --version
           # Pinned for the same reason as ruff: the pytest gate skips locally when
           # pytest is absent, so CI is where it is guaranteed to run.
