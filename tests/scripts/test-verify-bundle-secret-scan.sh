@@ -604,6 +604,19 @@ class SecretScanTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIsNone(module.secret_kind(path.read_bytes()))
 
+    def test_self_contained_credential_lines(self):
+        field = b"pass" + b"word"
+        for line, expected in (
+            (b"-----BEGIN " + b"PRIVATE KEY-----", False),
+            (field + b' = "line-canary-4831" \\', False),
+            (field + b' = "line-canary-4831', False),
+            (field + b": login.secret,", True),
+            (b"sec" + b'ret: "pw-123"', True),
+        ):
+            with self.subTest(line=line):
+                self.assertIsNotNone(nase_secrets.secret_kind(line))
+                self.assertIs(nase_secrets.credential_line_is_self_contained(line), expected)
+
 
 class CandidateAllowlistTest(unittest.TestCase):
     """The allowlist reaches the candidate scan, and only the lines it names."""
@@ -716,7 +729,7 @@ class ContextAllowlistTest(unittest.TestCase):
 
 
 class DiffOmissionGapTest(unittest.TestCase):
-    """An acknowledged line unblocks the build; the diff it suppresses stays a gap."""
+    """An acknowledged line unblocks the build and is embedded only as a redaction marker."""
 
     def build_bundle(self, allowlist_line: bytes | None) -> tuple[int, dict, str]:
         directory = tempfile.mkdtemp()
@@ -764,23 +777,23 @@ class DiffOmissionGapTest(unittest.TestCase):
         returncode, _, _ = self.build_bundle(None)
         self.assertNotEqual(returncode, 0)
 
-    def test_acknowledged_candidate_line_leaves_a_candidate_gap(self):
+    def test_acknowledged_candidate_line_is_embedded_redacted(self):
         sanctioned = b"DEFAULT_" + b"PASSWORD" + b' = "legacy-canary-4831"'
         returncode, metadata, text = self.build_bundle(sanctioned)
         self.assertEqual(returncode, 0)
-        self.assertIn("## Full Diff Omitted", text)
-        self.assertIn(
-            {
-                "path": "cfg.py",
-                "reason": "credential_like_diff_omitted",
-                "tree": "CANDIDATE",
-            },
-            metadata["evidence_gaps"],
-        )
+        self.assertNotIn("## Full Diff Omitted", text)
+        self.assertEqual(metadata["evidence_gaps"], [])
+        self.assertIn(" import os", text)
+        self.assertIn(f"+<redacted-line:{hashlib.sha256(sanctioned).hexdigest()[:12]}>", text)
+        self.assertNotIn("legacy-canary-4831", text)
 
 
-class AcknowledgedRemovalTest(unittest.TestCase):
-    """A fully acknowledged deletion loses its gap, and nothing else does."""
+class AcknowledgedLineTest(unittest.TestCase):
+    """A path whose every credential-shaped line is acknowledged and self-contained loses its gap.
+
+    A deletion is listed without a diff; any other change embeds its diff with each
+    acknowledged line replaced by a marker.
+    """
 
     MODES = {"full": (), "sample": ("--max-full-diff-lines", "0")}
     FIELD = b"PASS" + b"WORD"
@@ -852,6 +865,18 @@ class AcknowledgedRemovalTest(unittest.TestCase):
 
     def gap(self, path: str = "fixture.sh", tree: str = "BASE") -> dict:
         return {"path": path, "reason": "credential_like_diff_omitted", "tree": tree}
+
+    def marker(self, line: bytes) -> str:
+        return f"<redacted-line:{hashlib.sha256(line).hexdigest()[:12]}>"
+
+    def assert_embedded(self, acknowledged: list[tuple[bytes, str]], *expected: str) -> None:
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                _, metadata, text = self.build(acknowledged, mode)
+                self.assertEqual(metadata["evidence_gaps"], [])
+                self.assertNotIn("## Full Diff Omitted", text)
+                for fragment in expected:
+                    self.assertIn(fragment, text)
 
     def assert_gap_stays(
         self, acknowledged: list[tuple[bytes, str]] | None, expected: dict | None = None
@@ -938,38 +963,85 @@ class AcknowledgedRemovalTest(unittest.TestCase):
         (self.repo / "fixture.sh").unlink()
         self.assert_gap_stays([(self.INDENTED, "fixture.sh")])
 
-    def test_modified_path_keeps_its_gap(self):
+    def test_added_path_with_an_acknowledged_line_embeds_its_redacted_diff(self):
+        self.base_with_fixture(b"x")
+        self.write("added.sh", b"visible-added-line", self.INDENTED)
+        self.assert_embedded(
+            [(self.INDENTED, "added.sh")], "+visible-added-line", "+" + self.marker(self.INDENTED)
+        )
+
+    def test_modified_path_with_acknowledged_lines_embeds_its_redacted_diff(self):
+        for base, candidate, expected in (
+            ((b"x", self.INDENTED), (b"x",), "-" + self.marker(self.INDENTED)),
+            ((self.INDENTED, b"old"), (self.INDENTED, b"new"), " " + self.marker(self.INDENTED)),
+        ):
+            with self.subTest(base=base):
+                self.base_with_fixture(*base)
+                self.write("fixture.sh", *candidate)
+                self.assert_embedded([(self.INDENTED, "fixture.sh")], expected)
+
+    def test_line_acknowledged_for_another_path_keeps_its_gap(self):
         self.base_with_fixture(b"x", self.INDENTED)
+        self.write("fixture.sh", b"x")
+        self.assert_gap_stays([(self.INDENTED, "other.txt")])
+
+    def test_line_that_is_not_self_contained_keeps_its_gap(self):
+        continued = self.INDENTED + b" \\"
+        pem_header = b"-----BEGIN " + b"PRIVATE KEY-----"
+        for lines, acknowledged in (
+            ((continued, b'    "continued-canary-5521"'), continued),
+            ((pem_header, b"key-body-canary-5521"), pem_header),
+        ):
+            with self.subTest(acknowledged=acknowledged):
+                self.base_with_fixture(b"x")
+                self.write("added.sh", *lines)
+                self.assert_gap_stays(
+                    [(acknowledged, "added.sh")], self.gap("added.sh", "CANDIDATE")
+                )
+
+    def test_modified_hit_spanning_lines_keeps_the_gap(self):
+        # Each removed line passes on its own; only the blanked base blob shows the hit.
+        self.base_with_fixture(b"    Authorization:", b"    Bearer " + b"modified_canary_55c1", self.INDENTED)
         self.write("fixture.sh", b"x")
         self.assert_gap_stays([(self.INDENTED, "fixture.sh")])
 
-    def test_added_path_keeps_its_gap_beside_a_removal(self):
+    def test_spanning_hit_beside_a_clean_diff_keeps_its_gap(self):
+        # The two base lines hit only together, so the per-path diff scan misses them;
+        # the blob check must still keep the diff out.
+        self.base_with_fixture(self.INDENTED)
+        self.write(
+            "config.sh", b"    Authorization:", b"    Bearer " + b"modified_canary_55c1", b"old"
+        )
+        self.commit()
+        (self.repo / "fixture.sh").unlink()
+        self.write("config.sh", b"new")
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                _, metadata, text = self.build([(self.INDENTED, "fixture.sh")], mode)
+                self.assertIn(self.gap("config.sh", "BASE"), metadata["evidence_gaps"])
+                self.assertIn(self.SECTION, text)
+
+    def test_added_path_beside_a_removal_embeds_its_redacted_diff(self):
         self.base_with_fixture(self.INDENTED)
         (self.repo / "fixture.sh").unlink()
         self.write("added.sh", self.BEARER)
         acknowledged = [(self.INDENTED, "fixture.sh"), (self.BEARER, "added.sh")]
-        added_gap = self.gap("added.sh", "CANDIDATE")
-        _, metadata, text = self.build(acknowledged, "full")
-        self.assertNotIn(self.SECTION, text)
-        self.assertCountEqual(metadata["evidence_gaps"], [self.gap(), added_gap])
-        _, metadata, text = self.build(acknowledged, "sample")
-        self.assertIn(self.SECTION, text)
-        self.assertEqual(metadata["evidence_gaps"], [added_gap])
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                _, metadata, text = self.build(acknowledged, mode)
+                self.assertIn(self.SECTION, text)
+                self.assertEqual(metadata["evidence_gaps"], [])
+                self.assertIn("+" + self.marker(self.BEARER), text)
 
-    def test_renamed_path_keeps_its_gap(self):
+    def test_renamed_path_embeds_its_redacted_diff(self):
         filler = [b"filler %d" % number for number in range(30)]
         self.base_with_fixture(*filler, self.INDENTED)
         (self.repo / "fixture.sh").unlink()
         self.write("renamed.sh", *filler, b"replacement")
         self.git("config", "diff.renames", "false")
-        for mode in self.MODES:
-            with self.subTest(mode=mode):
-                _, metadata, text = self.build([(self.INDENTED, "fixture.sh")], mode)
-                self.assertNotIn(self.SECTION, text)
-                self.assertIn(
-                    "credential_like_diff_omitted",
-                    [item["reason"] for item in metadata["evidence_gaps"]],
-                )
+        self.assert_embedded(
+            [(self.INDENTED, "fixture.sh")], "+replacement", "-" + self.marker(self.INDENTED)
+        )
 
     def test_file_replaced_by_a_directory_keeps_its_gap(self):
         self.base_with_fixture(self.INDENTED)
@@ -1024,7 +1096,7 @@ class AcknowledgedRemovalTest(unittest.TestCase):
                     {"credential_like_path_redacted", "credential_like_diff_omitted"},
                 )
 
-    def test_unsafe_unchanged_line_elsewhere_withholds_the_whole_full_diff(self):
+    def test_unsafe_unchanged_line_elsewhere_switches_to_per_path_diffs(self):
         self.base_with_fixture(self.INDENTED)
         filler = [b"filler %d" % number for number in range(30)]
         self.write("config.sh", self.UNINDENTED, *filler, b"old")
@@ -1033,6 +1105,12 @@ class AcknowledgedRemovalTest(unittest.TestCase):
         self.write("config.sh", self.UNINDENTED, *filler, b"new")
         acknowledged = [(self.INDENTED, "fixture.sh"), (self.UNINDENTED, "config.sh")]
         _, metadata, text = self.build(acknowledged, "full")
+        self.assertIn("## Large Diff Sample", text)
+        self.assertIn(self.SECTION, text)
+        self.assertIn("-old\n+new", text)
+        self.assertEqual(metadata["evidence_gaps"], [])
+        # Too many paths for the per-path layout keeps the whole full diff withheld.
+        _, metadata, text = self.build(acknowledged, "full", "--max-files", "1")
         self.assertIn("## Full Diff Omitted", text)
         self.assertNotIn(self.SECTION, text)
         self.assertIn(self.gap(), metadata["evidence_gaps"])

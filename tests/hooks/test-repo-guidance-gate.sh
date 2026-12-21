@@ -90,7 +90,7 @@ payload s5 Edit file_path "$ALPHA/a.py" |
   NASE_HOOK_OBSERVE=repo-guidance-gate.sh bash "$WS/.claude/scripts/hook-dispatch.sh" repo-guidance-gate.sh \
     >"$SCRATCH/out" 2>"$SCRATCH/err"
 status=$?
-if [[ $status == 0 && $(wc -l <"$LOG") == 1 ]] && jq -e '.hook == "repo-guidance-gate.sh" and .session_id == "s5"' "$LOG" >/dev/null; then
+if [[ $status == 0 && $(wc -l <"$LOG" | tr -d ' ') == 1 ]] && jq -e '.hook == "repo-guidance-gate.sh" and .session_id == "s5"' "$LOG" >/dev/null; then
   pass "observe mode logs one line and lets the edit through"
 else
   fail "observe mode logs one line and lets the edit through: exit $status, $(cat "$SCRATCH/err")"

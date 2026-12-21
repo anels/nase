@@ -344,7 +344,7 @@ starts no "NASE_REPO_GUIDANCE=0" "$(payload p Bash command 'ls ../x')"
 unset NASE_REPO_GUIDANCE
 
 notice 'not json /x'
-if [[ $status == 0 && ! -s "$SCRATCH/out" && $(wc -l <"$SCRATCH/err") == 1 ]]; then
+if [[ $status == 0 && ! -s "$SCRATCH/out" && $(wc -l <"$SCRATCH/err" | tr -d ' ') == 1 ]]; then
   pass "an unreadable payload fails open with one line"
 else
   fail "an unreadable payload fails open with one line: exit $status, $(cat "$SCRATCH/err")"

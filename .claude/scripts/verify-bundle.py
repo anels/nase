@@ -25,6 +25,7 @@ from nase_secrets import (
     ALLOWLIST_BUDGET_EXHAUSTED,
     ALLOWLIST_MAX_SKIPS,
     SCAN_CHUNK,
+    credential_line_is_self_contained,
     parse_secret_scan_allowlist,
     scan_source_for_secret,
     scan_stream_for_secret,
@@ -502,6 +503,50 @@ def blob_has_secret(repo: Path, tree_oid: str, path: str) -> bool:
     )
 
 
+def acknowledged_line_count(
+    content: str, path: str, allowlist: set[tuple[str, str]]
+) -> int | None:
+    """Count the credential-shaped lines of a blob, or `None` unless every one may be redacted.
+
+    Each line is judged on its own, so no acknowledgement answers for another line, and a
+    line whose value runs onto the next lines does not qualify. The whole blob is then
+    rescanned with the acknowledged lines blanked, which catches a hit that shows only
+    across the remaining lines.
+    """
+    lines = content.split("\n")
+    acknowledged = 0
+    for index, line in enumerate(lines):
+        encoded = line.rstrip("\r").encode("utf-8")
+        if not secret_kind(encoded):
+            continue
+        if (sha256_bytes(encoded), path) not in allowlist:
+            return None
+        if not credential_line_is_self_contained(encoded):
+            return None
+        lines[index] = ""
+        acknowledged += 1
+    if acknowledged > ALLOWLIST_MAX_SKIPS:
+        return None
+    if secret_kind("\n".join(lines).encode("utf-8")):
+        return None
+    return acknowledged
+
+
+def acknowledged_blob(
+    repo: Path, entry: dict[str, str] | None, path: str, allowlist: set[tuple[str, str]]
+) -> dict[str, Any] | None:
+    """Project a regular UTF-8 blob whose credential-shaped lines may all be redacted."""
+    if entry is None or entry["mode"] not in ("100644", "100755"):
+        return None
+    projection = project_blob(repo, entry)
+    if projection["encoding"] != "utf-8" or projection["truncated"]:
+        return None
+    count = acknowledged_line_count(projection["content"], path, allowlist)
+    if count is None:
+        return None
+    return {**projection, "acknowledged_line_count": count}
+
+
 def acknowledged_removal(
     repo: Path,
     base_oid: str,
@@ -511,42 +556,91 @@ def acknowledged_removal(
 ) -> dict[str, Any] | None:
     """Describe a deleted file whose every credential-shaped base line is acknowledged.
 
-    `None` leaves the path to the ordinary omitted-diff handling. Each line is judged on
-    its own, so no acknowledgement answers for another line. The whole blob is then
-    rescanned with the acknowledged lines blanked, which catches a hit that shows only
-    across the remaining lines.
+    `None` leaves the path to the ordinary omitted-diff handling.
     """
     if secret_kind(path.encode("utf-8", "surrogateescape")):
         return None
     if tree_entry(repo, tree_oid, path) is not None:
         return None
     entry = tree_entry(repo, base_oid, path)
-    if entry is None or entry["mode"] not in ("100644", "100755"):
-        return None
-    projection = project_blob(repo, entry)
-    if projection["encoding"] != "utf-8" or projection["truncated"]:
-        return None
-    lines = projection["content"].split("\n")
-    acknowledged = 0
-    for index, line in enumerate(lines):
-        encoded = line.rstrip("\r").encode("utf-8")
-        if not secret_kind(encoded):
-            continue
-        if (sha256_bytes(encoded), path) not in allowlist:
-            return None
-        lines[index] = ""
-        acknowledged += 1
-    if not 0 < acknowledged <= ALLOWLIST_MAX_SKIPS:
-        return None
-    if secret_kind("\n".join(lines).encode("utf-8")):
+    blob = acknowledged_blob(repo, entry, path, allowlist)
+    if entry is None or not blob or not blob["acknowledged_line_count"]:
         return None
     return {
         "path": path,
         "base_mode": entry["mode"],
         "base_blob_oid": entry["oid"],
-        "byte_count": projection["byte_count"],
-        "acknowledged_line_count": acknowledged,
+        "byte_count": blob["byte_count"],
+        "acknowledged_line_count": blob["acknowledged_line_count"],
     }
+
+
+def acknowledged_diff(
+    repo: Path,
+    base_oid: str,
+    tree_oid: str,
+    source_path: str,
+    destination_path: str,
+    allowlist: set[tuple[str, str]],
+    diff: bytes,
+) -> str | None:
+    """Rewrite one path's diff with each acknowledged line replaced by a redaction marker.
+
+    `None` keeps the diff omitted. Both sides must pass the blob check, which catches a hit
+    spread over lines that each pass alone, and the rewritten text must scan clean.
+    """
+    paths = (source_path, destination_path)
+    if any(secret_kind(path.encode("utf-8", "surrogateescape")) for path in paths):
+        return None
+    acknowledged = 0
+    for oid, path in zip((base_oid, tree_oid), paths, strict=True):
+        entry = tree_entry(repo, oid, path)
+        if entry is None:
+            continue
+        blob = acknowledged_blob(repo, entry, path, allowlist)
+        if blob is None:
+            return None
+        acknowledged += blob["acknowledged_line_count"]
+    if not acknowledged:
+        return None
+    try:
+        diff_text = diff.decode("utf-8", "strict")
+    except UnicodeDecodeError:
+        return None
+    text = redact_acknowledged_diff_lines(diff_text, source_path, destination_path, allowlist)
+    return None if text is None or secret_kind(text.encode("utf-8")) else text
+
+
+def redact_acknowledged_diff_lines(
+    diff_text: str, source_path: str, destination_path: str, allowlist: set[tuple[str, str]]
+) -> str | None:
+    """Replace each credential-shaped hunk line acknowledged for its side; `None` on any other hit.
+
+    A removed line belongs to the source path, an added line to the destination, and an
+    unchanged line to either. A hit in a header line is never redacted.
+    """
+    owners = {"-": (source_path,), "+": (destination_path,), " ": (source_path, destination_path)}
+    rewritten: list[str] = []
+    in_hunk = False
+    for line in diff_text.split("\n"):
+        if line.startswith("diff --git "):
+            in_hunk = False
+        elif line.startswith("@@"):
+            in_hunk = True
+        elif in_hunk and line[:1] in owners:
+            payload = line[1:].rstrip("\r").encode("utf-8")
+            if not secret_kind(payload):
+                rewritten.append(line)
+                continue
+            digest = sha256_bytes(payload)
+            if not any((digest, path) in allowlist for path in owners[line[0]]):
+                return None
+            rewritten.append(f"{line[0]}<redacted-line:{digest[:12]}>")
+            continue
+        if secret_kind(line.encode("utf-8")):
+            return None
+        rewritten.append(line)
+    return "\n".join(rewritten)
 
 
 def acknowledged_removals(
@@ -594,12 +688,11 @@ def diff_omission_gaps(
 ) -> list[dict[str, str]]:
     """Declare an omitted diff on whichever side carries the credential-like bytes.
 
-    The scan ignores the `--secret-scan-allowlist`. An acknowledgement lets the bundle
-    build; it does not restore the diff, so the missing evidence still has to reach the
-    reducer. The one exception, a fully acknowledged deletion, is decided by
-    `acknowledged_removals` before this is called. When no blob explains the omission,
-    every path is declared on the candidate side rather than leaving a diff-less bundle
-    with no gap.
+    The scan ignores the `--secret-scan-allowlist`. A path whose acknowledged lines can be
+    redacted never reaches this: `acknowledged_removals` and `acknowledged_diff` decide
+    that first, so every path here is one whose diff the reviewer cannot see. When no
+    blob explains the omission, every path is declared on the candidate side rather than
+    leaving a diff-less bundle with no gap.
     """
     gaps: list[dict[str, str]] = []
     for path in paths:
@@ -755,6 +848,7 @@ def limited_diff(
     source_path: str,
     destination_path: str,
     excluded: tuple[str, ...] = (),
+    allowlist: set[tuple[str, str]] | None = None,
 ) -> tuple[str, bool]:
     pathspecs = [f":(literal){source_path}"]
     if destination_path != source_path:
@@ -790,8 +884,22 @@ def limited_diff(
         stderr = stderr_sink.read()
     if not truncated and returncode:
         raise SystemExit(stderr.decode("utf-8", "replace").strip() or "git diff failed")
-    if secret_kind(data):
-        return "(diff omitted because it contains credential-like bytes)", True
+    hit = secret_kind(data) is not None
+    if not hit and allowlist and not truncated:
+        # A hit split across lines can pass the diff scan; only the blobs show it.
+        hit = any(
+            blob_has_secret(repo, oid, path)
+            for oid, path in ((base_oid, source_path), (tree_oid, destination_path))
+        )
+    if hit:
+        redacted = None
+        if allowlist and not truncated:
+            redacted = acknowledged_diff(
+                repo, base_oid, tree_oid, source_path, destination_path, allowlist, data
+            )
+        if redacted is None:
+            return "(diff omitted because it contains credential-like bytes)", True
+        return redacted, False
     try:
         if truncated:
             # The cut can land inside a multibyte character; hold back the
@@ -983,6 +1091,8 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
     )
     removals, other_paths = acknowledged_removals(repo, base_oid, tree_oid, data["allowlist"])
     excluded = tuple(f":(exclude,literal){path}" for path in removals)
+    sample_candidates = [candidate for candidate in per_file if not candidate["binary"]]
+    per_path = True
     if not binary_files and total <= args.max_full_diff_lines and changed_blob_bytes <= FULL_DIFF_BYTE_LIMIT:
         full_diff = git(
             repo,
@@ -1001,7 +1111,22 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
             for path in other_paths
             for oid in (base_oid, tree_oid)
         )
-        if secret_kind(full_diff) or unsafe_remainder:
+        if not (secret_kind(full_diff) or unsafe_remainder):
+            per_path = False
+            lines.extend(
+                [
+                    "## Full Diff",
+                    "",
+                    "```diff",
+                    full_diff.decode("utf-8", "strict").rstrip(),
+                    "```",
+                    "",
+                ]
+            )
+        elif not data["allowlist"] or len(sample_candidates) > args.max_files:
+            # Per-path diffs can carry acknowledged lines as markers. Without an allowlist
+            # there is nothing to redact, and past --max-files that layout would stop.
+            per_path = False
             removals = {}
             metadata["evidence_gaps"].extend(
                 diff_omission_gaps(repo, base_oid, tree_oid, data["paths"])
@@ -1014,23 +1139,7 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
                     "",
                 ]
             )
-        else:
-            lines.extend(
-                [
-                    "## Full Diff",
-                    "",
-                    "```diff",
-                    full_diff.decode("utf-8", "strict").rstrip(),
-                    "```",
-                    "",
-                ]
-            )
-    else:
-        sample_candidates = [
-            candidate
-            for candidate in per_file
-            if not candidate["binary"]
-        ]
+    if per_path:
         if len(sample_candidates) > args.max_files:
             raise SystemExit(
                 f"large diff has {len(sample_candidates)} text paths; "
@@ -1040,7 +1149,7 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
             [
                 "## Large Diff Sample",
                 "",
-                "Full diff omitted because it exceeds the inline threshold.",
+                "Per-path diffs: the full diff exceeds the inline threshold or holds acknowledged credential-shaped lines.",
                 "",
             ]
         )
@@ -1049,7 +1158,13 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
                 projection, credential_omitted = "(removal diff withheld; see Acknowledged Removals)", False
             else:
                 projection, credential_omitted = limited_diff(
-                    repo, base_oid, tree_oid, item["source_path"], item["path"], excluded
+                    repo,
+                    base_oid,
+                    tree_oid,
+                    item["source_path"],
+                    item["path"],
+                    excluded,
+                    data["allowlist"],
                 )
                 if projection.endswith(DIFF_TRUNCATED_MARK):
                     metadata["evidence_gaps"].append(
