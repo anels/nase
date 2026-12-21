@@ -5,6 +5,7 @@ owner pid dies between the first read and the reclaim decision, which a black
 box run cannot stage deterministically.
 """
 import importlib.util
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -13,6 +14,7 @@ SPEC = importlib.util.spec_from_file_location(
 )
 stop_backup = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
+sys.modules["stop_backup"] = stop_backup  # @dataclass looks its module up here
 SPEC.loader.exec_module(stop_backup)
 
 
