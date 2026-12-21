@@ -234,7 +234,7 @@ def validate_inventory(value: Any) -> list[dict[str, str]]:
     return result
 
 
-def parse_bundle(path: Path) -> tuple[dict[str, Any], str]:
+def parse_bundle(path: Path) -> tuple[dict[str, Any], str]:  # noqa: C901 - one branch per bundle metadata rule
     try:
         if path.stat().st_size > INPUT_LIMIT:
             raise InvalidResultError("bundle exceeds the 512 KiB limit")
@@ -726,7 +726,7 @@ def validate_requirement_exception(
     }
 
 
-def validate_combined(value: Any, inventory: list[dict[str, str]]) -> dict[str, Any]:
+def validate_combined(value: Any, inventory: list[dict[str, str]]) -> dict[str, Any]:  # noqa: C901 - one branch per field of the combined review
     """One review covering both code quality and spec conformance.
 
     Two shape choices carry most of the token saving. Axis and lens prose is

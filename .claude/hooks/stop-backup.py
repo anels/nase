@@ -410,7 +410,7 @@ class Backup:
         return result.stdout.split("\t", 1)[0].strip()
 
 
-def main() -> int:
+def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR splits it
     for stream in (sys.stdout, sys.stderr):
         with contextlib.suppress(AttributeError, OSError):
             stream.reconfigure(encoding="utf-8", errors="replace")

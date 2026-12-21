@@ -335,7 +335,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
     print(json.dumps(output, indent=2, sort_keys=True))
 
 
-def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:
+def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:  # noqa: C901 - one branch per move precondition and recovery step
     root = root_path(args.root)
     source = validate_target(root, args.target)
     destination = validate_target(root, args.destination)

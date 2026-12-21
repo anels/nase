@@ -1735,7 +1735,7 @@ class _Parser:
         for word in cmd.herestrings:
             self.scan.lits.append(word.text)
 
-    def _after_head(
+    def _after_head(  # noqa: C901 - one branch per shell command head the scanner knows
         self,
         cmd: _Cmd,
         inv: Invocation,
