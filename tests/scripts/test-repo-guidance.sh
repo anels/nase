@@ -112,7 +112,7 @@ expect "--paths-from reads NUL-separated names" $'guidance AGENTS.md\nguidance d
 printf '/etc/x\0../y\0docs/a.md\0' >"$SCRATCH/paths"
 expect "--paths-from skips a name outside the repo" $'guidance AGENTS.md\nguidance docs/AGENTS.md' \
   odd --paths-from - <"$SCRATCH/paths"
-if [[ $(wc -l <"$SCRATCH/err") == 2 ]]; then pass "and reports it"; else fail "and reports it: $(cat "$SCRATCH/err")"; fi
+if [[ $(wc -l <"$SCRATCH/err" | tr -d ' ') == 2 ]]; then pass "and reports it"; else fail "and reports it: $(cat "$SCRATCH/err")"; fi
 printf './C:x.md\0docs/a.md\0' >"$SCRATCH/paths"
 expect "--paths-from survives a drive-like name" $'guidance AGENTS.md\nguidance docs/AGENTS.md' \
   odd --paths-from - <"$SCRATCH/paths"

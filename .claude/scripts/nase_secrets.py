@@ -503,6 +503,21 @@ def secret_kind(data: bytes) -> str | None:
     return match[0] if match else None
 
 
+def credential_line_is_self_contained(line: bytes) -> bool:
+    """Whether a credential-shaped line carries its whole value, so redacting it hides it all.
+
+    A private-key header, an escaped-newline continuation, or a quoted value cut off at the
+    line end leaves part of the value on the following lines.
+    """
+    if secret_kind(line) == "private-key" or line.rstrip().endswith(b"\\"):
+        return False
+    for match in CREDENTIAL_ASSIGNMENT_RE.finditer(line):
+        parsed = parsed_assignment(line, match)
+        if parsed is not None and parsed[1] in FAIL_CLOSED_VALUES:
+            return False
+    return True
+
+
 # Reviewed-exception support, shared by every caller that scans a whole workspace or a
 # whole backup archive. Keeping the parser and the resume loop here is deliberate: the
 # defect this mechanism was written for was three scan paths disagreeing about scope, and a

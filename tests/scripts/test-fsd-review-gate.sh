@@ -114,6 +114,7 @@ class ReviewGateTests(unittest.TestCase):
                 "--inventory-file",
                 str(self.inventory),
                 "--candidate-tree-only",
+                *extra_args,
             ).stdout
         )["candidate_tree_oid"]
         self.write_json(
@@ -986,6 +987,28 @@ class ReviewGateTests(unittest.TestCase):
                 # Every other changed file keeps its diff.
                 self.assertIn("+    return 2", bundle)
                 self.assertIn("+    assert value() == 2", bundle)
+                self.assertEqual(self.reduce("combined", 1, self.combined())["action"], "PROCEED")
+
+    def test_added_file_with_an_acknowledged_fake_line_reaches_proceed(self) -> None:
+        fake = "SERVICE_" + "PASS" + 'WORD = "added_canary_fake_17a2"'
+        for extra_args in ((), ("--max-full-diff-lines", "0")):
+            with self.subTest(extra_args=extra_args):
+                self.tearDown()
+                self.setUp()
+                (self.repo / "fake_config.py").write_text(
+                    f"# test fixture\n{fake}\n", encoding="utf-8", newline="\n"
+                )
+                allowlist = self.artifacts / "allowlist.txt"
+                allowlist.write_text(
+                    f"{hashlib.sha256(fake.encode()).hexdigest()}  fake_config.py  # fake\n",
+                    encoding="utf-8",
+                )
+                self.refresh_bundle(*extra_args, "--secret-scan-allowlist", str(allowlist))
+                bundle = self.bundle.read_text(encoding="utf-8")
+                self.assertNotIn("added_canary", bundle)
+                self.assertIn("+# test fixture", bundle)
+                self.assertIn("+<redacted-line:", bundle)
+                self.assertEqual(self.metadata["evidence_gaps"], [])
                 self.assertEqual(self.reduce("combined", 1, self.combined())["action"], "PROCEED")
 
     def test_partly_or_never_acknowledged_deletion_blocks_proceed(self) -> None:
