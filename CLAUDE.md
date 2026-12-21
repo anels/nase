@@ -31,7 +31,7 @@ Before repo work run `/nase:onboard <path-or-url>`, then resolve the repo KB via
 
 ### Git & Code Workflow
 
-Before coding check branch/status: clean default branch → worktree from `origin/{default-branch}`, absolute paths; non-default or dirty → ask. Commit sequence: `/nase:simplify` → commit → `/nase:improve-commit-message` → `git push`. The `Stop` hook claim check is a gate: a "tests pass / build clean" claim needs a passing verification run behind it, and no file may change after the last passing run. For this repo before push: `bash tests/check-all.sh`.
+Before coding check branch/status: clean default branch → worktree from `origin/{default-branch}`, absolute paths; non-default or dirty → ask. Commit sequence: `/nase:simplify` → commit → `/nase:improve-commit-message` → `git push`. A "tests pass / build clean" claim needs a passing verification run behind it, and no file may change after the last passing run. The `Stop` hook claim check only warns; it never blocks. For this repo before push: `bash tests/check-all.sh`.
 
 ### Logging & External Services
 
@@ -43,7 +43,7 @@ Before an ad hoc `Agent()` spawn, read `.claude/docs/model-routing.md`. Delegate
 
 ### Bash / Path Rules
 
-Bash resets `cwd` between calls; use `git -C /absolute/path <cmd>`; this workspace is not the product repo. After pushed worktree work, `.claude/scripts/worktree-cleanup.py` with the exact remote ref and full pushed HEAD; retain the claimed clean quarantine plus dirty, locked, unverifiable, or primary worktrees. A `gh`/`az`/`kubectl`/`terraform` read may run inside `$(...)` only with literal words: never build the noun or verb from a variable, never `eval`; `gh api -f/-F` needs explicit `-X GET` for reads, or it becomes a POST.
+Never rely on `cwd` between Bash calls: a `cd` may carry over in the main session, and never does in a subagent; use `git -C /absolute/path <cmd>`; this workspace is not the product repo. After pushed worktree work, `.claude/scripts/worktree-cleanup.py` with the exact remote ref and full pushed HEAD; retain the claimed clean quarantine plus dirty, locked, unverifiable, or primary worktrees. A `gh`/`az`/`kubectl`/`terraform` read may run inside `$(...)` only with literal words: never build the noun or verb from a variable, never `eval`; `gh api -f/-F` needs explicit `-X GET` for reads, or it becomes a POST.
 
 Rules for changing this repo's own commands, hooks, docs, scripts, and tests live in `.claude/rules/workspace-maintenance.md` and load when you touch those files.
 

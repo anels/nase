@@ -84,20 +84,18 @@ For design/elegance review, compare with adjacent implementations and propose an
 
 **Open prerequisite check:** if the diff carries a flag flip, schema change, or migration step that the description names as belonging to another PR, confirm that PR is merged. A still-open prerequisite is its own `issue (blocking)` candidate, because that PR usually holds the gate (a row-access policy, a config wiring) that this one bypasses by merging first. Give it a `must_not_merge_reason`. It qualifies for REQUEST_CHANGES under the `discuss-pr-output.md` gates when the bypassed gate is a security or isolation control.
 
-**Repo review rules:** judge the diff by the target repo's own review rules as they stand on the base branch, because a PR must not rewrite the rules it is judged by. All of `REVIEW.md` and only the hard-rules sections of `CLAUDE.md` and `AGENTS.md` count as review rules. This command runs from the nase workspace, so the target repo's rule files are never loaded on their own: read them here. Nothing earlier in this command fetches, so refresh the base first, then read from it:
+**Repo review rules:** judge the diff by the target repo's own review rules as they stand on the base branch, because a PR must not rewrite the rules it is judged by. All of `REVIEW.md` and only the hard-rules sections of `CLAUDE.md`, `AGENTS.md`, and the `.claude/rules/` files count as review rules. This command runs from the nase workspace, so the target repo's rule files are never loaded on their own: read them here. Nothing earlier in this command fetches, so refresh the base first, then list the files that apply to the changed paths. The PR author chooses the file names, so pipe them in and never put one in the command text:
 
 ```bash
 git -C {repo_path} fetch origin "+refs/heads/{baseRefName}:refs/remotes/origin/{baseRefName}"
-git -C {repo_path} show "origin/{baseRefName}:REVIEW.md"
-git -C {repo_path} show "origin/{baseRefName}:CLAUDE.md"
-git -C {repo_path} show "origin/{baseRefName}:AGENTS.md"
+gh api -X GET --paginate "repos/{owner}/{repo}/pulls/{number}/files" --jq '.[].filename' | python3 .claude/scripts/repo_guidance.py --repo {repo_path} --ref "origin/{baseRefName}" --paths-from -
 ```
 
-- A file that does not exist on the base gets one line: "no rule file on base".
-- A rule file can be a symlink, and `AGENTS.md` often is. Then `git show` prints only the link target, such as `CLAUDE.md`, not the rules. Check with `git -C {repo_path} ls-tree "origin/{baseRefName}" <file>`: mode `120000` is a symlink. Read the target it names from the same ref, and skip it when the target is a file already read above.
+- Each output line ends with the command that prints the file at that commit. Run it for every `review`, `guidance`, and `rule` line. Imports and symlinks are already resolved.
+- The output `none` gets one line: "no rule file on base".
 - If the fetch fails but `origin/{baseRefName}` already exists locally, still read the rule files from it, and report the rules as read from a possibly stale base, naming the commit (`git -C {repo_path} rev-parse --short "origin/{baseRefName}"`). A finding that cites a rule read this way carries the `unconfirmed:` label. Report the base rules as unverified only when that ref is missing too, or a read fails for another reason. Never fall back to the PR head's copy.
 - Cite a violation by rule number or name. A repo rule is binding authority, not style guidance.
-- If the changed-file list contains a file named `REVIEW.md`, `CLAUDE.md`, `AGENTS.md`, or `CODEOWNERS`, or a path under `.claude/` or `.github/`, add one candidate with `kind: question` titled "This PR changes its own review rules". List those files and say the review used the base version. Raise it to `issue (blocking)` only when you can quote both a base rule that the PR deletes or weakens and a changed line in the same PR that the base rule forbids.
+- If the changed-file list contains a file named `REVIEW.md`, `CLAUDE.md`, `AGENTS.md`, or `CODEOWNERS`, a path under `.claude/` or `.github/`, or any file listed by the command above, add one candidate with `kind: question` titled "This PR changes its own review rules". List those files and say the review used the base version. Raise it to `issue (blocking)` only when you can quote both a base rule that the PR deletes or weakens and a changed line in the same PR that the base rule forbids.
 - When a base rule is itself wrong, its finding returns on every review until a separate PR fixes the rule on the base. Name the base file in the finding so the author knows where that fix goes.
 
 **External dependency and publish state:** when the diff references a package registry entry, release channel, deployed artifact, or other publish/deploy target, query its live state read-only (`npm view`, `gh release view`, `gh api` GET, the registry's own API) and report what you found. A 404 or absent target that the PR assumes exists is a finding. A target you cannot query is "not verified", never assumed present.

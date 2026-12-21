@@ -32,7 +32,7 @@ Use this for:
 3. **worktree setup**
    - Use a separate worktree when the user requested isolation, the current branch is not appropriate, or the command needs a PR branch checked out while preserving the current workspace.
    - Use repo-local conventions for branch names and remote selection.
-   - Log worktree lifecycle only through the existing hooks/scripts.
+   - Log worktree lifecycle only through `.claude/scripts/daily-log-append.py`.
 
 4. **build/lint/typecheck/test loop**
    - Discover commands from repo docs, package manifests, build files, `just --list`, and recent CI evidence before guessing.

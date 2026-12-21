@@ -33,6 +33,16 @@ Resolve a GitHub URL or repo name to a local filesystem path via `.local-paths`.
 
 ---
 
+### Repo guidance files
+
+Claude Code does not load the rules of a repo outside the workspace. The first call that touches one adds a `[repo-guidance]` notice listing its `CLAUDE.md`, `AGENTS.md`, imports, and matching `.claude/rules/`. Read those files before any decision. Without a notice, list them with:
+
+```bash
+python3 .claude/scripts/repo_guidance.py --repo {repo_path}
+```
+
+PR work reads the base-ref copies: add `--ref origin/{baseRefName}` and pipe the changed file names into `--paths-from -`. Someone else chose those names, so never put one in the command text.
+
 ## Part 2: KB File Loading
 
 Load the right KB file for a repo.

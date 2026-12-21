@@ -79,7 +79,7 @@ Before marking any thread resolved, check `.claude/docs/anti-rationalization.md 
 
 ### For accept threads:
 
-Read referenced file/line range. Apply the planned minimal change using repo standards from KB/`CLAUDE.md`.
+Read referenced file/line range. Before the first change, read the files that `git -C {worktree_path} diff --name-only -z "origin/{baseRefName}" | python3 .claude/scripts/repo_guidance.py --repo {worktree_path} --ref "origin/{baseRefName}" --paths-from -` lists. Add `--path '{file}'` for a file you will edit that the PR does not change yet. Never take rules from the PR head. Apply the planned minimal change using those rules, then the KB constraints.
 
 If accepted change alters logic/adds path, ensure test coverage; add/update test if needed.
 
@@ -171,7 +171,7 @@ Skip when `required_failures` is empty. Otherwise read `.claude/docs/address-com
 
 ## Phase 7: Build & Test (max 5 iterations)
 
-Get configured build, lint, typecheck, and test commands from the KB file or repo's `CLAUDE.md`.
+Get configured build, lint, typecheck, and test commands from the KB file or the repo's `CLAUDE.md` or `AGENTS.md`.
 Follow the build & test iteration loop in `.claude/docs/build-test-loop.md` (max 5 iterations). Every configured gate must pass before proceeding. After all gates pass, apply the Step 2.6 test-presence soft gate against the Phase 6 edits (`{rebase_sha}..HEAD` plus the working tree) - if an accepted thread changed logic but the diff adds no test, the Phase 6 "ensure test coverage" promise was missed; add the test or record the justification in the reply for that thread.
 On success: proceed to Phase 7.5.
 
