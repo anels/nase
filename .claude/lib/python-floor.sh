@@ -2,8 +2,9 @@
 # The minimum Python interpreter this workspace supports.
 #
 # These constants are the source of truth. README.md and
-# .claude/rules/workspace-maintenance.md carry the same number in prose, and
-# .ruff.toml's target-version is a static copy (ruff cannot read a shell file).
+# .claude/rules/workspace-maintenance.md carry the same number in prose,
+# .ruff.toml's target-version is a static copy (ruff cannot read a shell file),
+# and every setup-python step in .github/workflows/validate.yml pins it.
 # CI and tests/check-all.sh source this file for the interpreter probe.
 # tests/hooks/test-python-floor.sh checks every copy named above against these constants.
 # The probe below stays ancient syntax on purpose: it runs on the interpreter
