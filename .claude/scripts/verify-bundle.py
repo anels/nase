@@ -884,7 +884,14 @@ def limited_diff(
         stderr = stderr_sink.read()
     if not truncated and returncode:
         raise SystemExit(stderr.decode("utf-8", "replace").strip() or "git diff failed")
-    if secret_kind(data):
+    hit = secret_kind(data) is not None
+    if not hit and allowlist and not truncated:
+        # A hit split across lines can pass the diff scan; only the blobs show it.
+        hit = any(
+            blob_has_secret(repo, oid, path)
+            for oid, path in ((base_oid, source_path), (tree_oid, destination_path))
+        )
+    if hit:
         redacted = None
         if allowlist and not truncated:
             redacted = acknowledged_diff(

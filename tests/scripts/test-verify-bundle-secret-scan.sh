@@ -1005,6 +1005,22 @@ class AcknowledgedLineTest(unittest.TestCase):
         self.write("fixture.sh", b"x")
         self.assert_gap_stays([(self.INDENTED, "fixture.sh")])
 
+    def test_spanning_hit_beside_a_clean_diff_keeps_its_gap(self):
+        # The two base lines hit only together, so the per-path diff scan misses them;
+        # the blob check must still keep the diff out.
+        self.base_with_fixture(self.INDENTED)
+        self.write(
+            "config.sh", b"    Authorization:", b"    Bearer " + b"modified_canary_55c1", b"old"
+        )
+        self.commit()
+        (self.repo / "fixture.sh").unlink()
+        self.write("config.sh", b"new")
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                _, metadata, text = self.build([(self.INDENTED, "fixture.sh")], mode)
+                self.assertIn(self.gap("config.sh", "BASE"), metadata["evidence_gaps"])
+                self.assertIn(self.SECTION, text)
+
     def test_added_path_beside_a_removal_embeds_its_redacted_diff(self):
         self.base_with_fixture(self.INDENTED)
         (self.repo / "fixture.sh").unlink()

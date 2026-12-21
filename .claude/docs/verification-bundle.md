@@ -94,6 +94,8 @@ A per-path diff that holds credential-like bytes is embedded, with each acknowle
 - Every such line is self-contained. A private-key header, a line ending in `\`, and a quoted value left open at the line end are not, because part of the value sits on the following lines.
 - Each side, with those lines blanked, scans clean. So does the rewritten diff. A hit in a file or hunk header is never redacted, so it keeps the diff out.
 
+The blob checks run even when the diff text itself scans clean: a hit split across lines is invisible to the diff scan, so a clean diff alone never proves the path safe.
+
 In the full-diff layout, a credential-like hit switches the bundle to per-path diffs when an allowlist was passed and the text paths fit within `--max-files`. Without an allowlist, or with more text paths than that, the whole diff is omitted as before.
 
 ### Acknowledged deletion
