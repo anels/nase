@@ -339,7 +339,7 @@ GUARDS=(jira-write-guard atlassian-generic-write-guard confluence-size-guard
   external-cli-write-guard slack-send-guard block-dangerous-git)
 LIFECYCLE=(track-kb-read track-skill track-skill-prompt track-subagent track-tool-failure
   track-session-failure pre-compact-archive session-start stop-todos stop-backup
-  worktree-log prose-lint-guard pre-edit-write-fact-force)
+  prose-lint-guard pre-edit-write-fact-force)
 
 stage_hook() { # stage_hook <name> <lib-mode: missing|return1|syntax>
   local name="$1" mode="$2" dir

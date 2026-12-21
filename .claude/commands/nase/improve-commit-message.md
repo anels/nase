@@ -16,7 +16,7 @@ Use `conversation:` for chat and prompts; use `output:` for the rewritten commit
 ## Flags
 
 - `--auto-accept` - skip the confirmation prompt. Step 6 owns the conditions under which it actually applies and the three approval branches it cannot bypass.
-- `--repo <abs-path>` - the checkout holding the commit to inspect and amend. Bash resets `cwd` between calls, so a caller working in a worktree must pass this; without it the skill reads whatever directory it happens to land in and can amend the wrong repository's HEAD.
+- `--repo <abs-path>` - the checkout holding the commit to inspect and amend. `cwd` is not reliable between Bash calls, so a caller working in a worktree must pass this; without it the skill reads whatever directory it happens to land in and can amend the wrong repository's HEAD.
 
 ## Steps
 
@@ -30,7 +30,7 @@ One call captures the HEAD message, parent count, publish state, and every commi
 python3 .claude/scripts/git-commit-context.py [--repo /abs/path/to/repo]
 ```
 
-Pass `--repo` through from the skill's own `--repo` flag. It defaults to the current directory, which is only correct for a caller that has not moved: Bash resets `cwd` between calls, so an unqualified run inside a worktree-based flow inspects the wrong checkout.
+Pass `--repo` through from the skill's own `--repo` flag. It defaults to the current directory, which is only correct for a caller that has not moved: `cwd` is not reliable between Bash calls, so an unqualified run inside a worktree-based flow inspects the wrong checkout.
 
 Read `branch` and `is_protected` alongside `push_state`. `is_protected` is true for `main`, `master`, `develop`, `release`, and `release/*`, compared case-insensitively, and also when the ref is ambiguous enough that `rev-parse` cannot name it - a ref that cannot be resolved cannot be cleared as safe. It is false on a detached HEAD, because no branch ref moves when a detached HEAD is amended, and `branch` is then `null`. `push_state` cannot answer any of this: an unpushed commit on `main` is exactly the case where "not on a remote yet" and "safe to rewrite unattended" disagree.
 

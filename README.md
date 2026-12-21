@@ -331,7 +331,6 @@ Hooks run on Claude Code lifecycle events.
 | `PostToolUse:Read\|Grep\|Glob\|Bash\|PowerShell` | Logs KB reads to `workspace/stats/kb-usage.jsonl` |
 | `PreToolUse:Edit\|Write\|MultiEdit` | Fact-forces the first source-file edit per session |
 | `PostToolUse:Edit\|Write` | Lints edited files and blocks on a finding: `shellcheck` for `.sh`, `ruff` for `.py` |
-| Worktree removal | Logs lifecycle |
 | `PreCompact` | Rotates old lessons/efforts and emits a checkpoint reminder before compression |
 | `WorktreeCreate` | Intentionally unwired: Claude Code expects that hook to create and print the worktree path |
 

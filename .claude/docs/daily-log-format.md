@@ -48,7 +48,7 @@ Renames only - i.e. tags where the form differs from the command name. Every oth
 - One line per entry. No multi-line blocks.
 - Include repo name or PR number when relevant: `fsd: {repo-name} — add watchdog function ({pr_number})`
 - Append immediately when the action completes - do not batch entries.
-- Deterministic hooks use the same shape, e.g. `- 10:42 | worktree: removed \`/tmp/foo\``.
+- Script-written entries use the same shape, e.g. `- 10:42 | worktree: removed \`/tmp/foo\``.
 - Files such as `workspace/logs/{YYYY-MM-DD}-sre-tracker.md` use a separate tracker schema and are excluded from daily-log quality checks.
 
 ## Self-logging rule (mandatory for tracked skills)

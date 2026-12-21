@@ -14,6 +14,9 @@ paths:
   - ".claude/roles.yaml"
   - ".githooks/**"
   - "evals/**"
+  - "CLAUDE.md"
+  - "README.md"
+  - ".gitleaks.toml"
 ---
 
 # Workspace Maintenance

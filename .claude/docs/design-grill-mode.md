@@ -130,7 +130,7 @@ Work the decision tree in **rounds**, not one question at a time. The **frontier
 
 For every branch on the current frontier, classify how it can be resolved:
 - **codebase-answerable** - can be answered by reading the repo (file structure, existing patterns, current behavior)
-- **config-answerable** - answered by KB / CLAUDE.md / Confluence runbooks
+- **config-answerable** - answered by KB / repo guidance files / Confluence runbooks
 - **user-answerable** - only the user / stakeholder can decide
 
 ### 4b. Resolve facts before asking (codebase + config branches) - parallel, non-blocking
@@ -138,7 +138,7 @@ For every branch on the current frontier, classify how it can be resolved:
 Finding *facts* is the agent's job, never the user's. Dispatch codebase/config lookups for the frontier **in parallel** (one read-only `lookup` sub-agent per independent branch, or batched Grep/Read/Glob in `repo_path`), and **don't block the round on them**: a running exploration is an unsettled prerequisite, so only the branches *downstream* of that exploration wait - ask the rest of the frontier now.
 
 - codebase-answerable → resolve via Grep / Read / Glob in `repo_path`; record the evidence-backed decision in `grill_resolutions` with file/line evidence. Never ask the user to confirm what the codebase answers.
-- config-answerable → read the relevant KB / CLAUDE.md / Confluence runbook; record with the source reference. Never ask the user to confirm documented constraints.
+- config-answerable → read the relevant KB / repo guidance file / Confluence runbook; record with the source reference. Never ask the user to confirm documented constraints.
 
 Only fall through to 4c for branches that are genuinely user-answerable, or where evidence lookup revealed a real fork with 2+ valid paths and no clear local precedent.
 

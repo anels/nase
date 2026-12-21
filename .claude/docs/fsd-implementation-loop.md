@@ -33,7 +33,7 @@ Scan `$ARGUMENTS` for library names, API references, SDK mentions, framework-spe
 
 ## Phase 3.6: Implementation Preflight (all execution modes)
 
-Read repo `CLAUDE.md` and relevant KB architecture before coding.
+Before coding, read the files in the `[repo-guidance]` notice (without a notice, the files that `python3 .claude/scripts/repo_guidance.py --repo {work_root}` lists) and relevant KB architecture.
 
 **Classify task type and pick your principle ordering** per `.claude/docs/design-principles.md` (canonical framework + the 4 dynamic orderings):
 
@@ -114,7 +114,7 @@ For each behavior, do one full Red→Green cycle before starting the next:
 
 ## Phase 5: Initial Build & Test Loop (shared max 5 iterations)
 
-Get configured build, lint, typecheck, and test commands from KB or `CLAUDE.md`. Follow `.claude/docs/build-test-loop.md`; every configured gate must pass, and missing gates need documented absence. The exit condition is the **Engineering Excellence Bar** above: green build/lint/test and zero flakes, including pre-existing or upstream failures and flakes the run surfaces. Attribute with the default-branch check, then fix. The five-iteration budget is cumulative for the whole FSD run. QA rounds and Phase 6 restarts never reset it.
+Get configured build, lint, typecheck, and test commands from KB, `CLAUDE.md`, or `AGENTS.md`. Follow `.claude/docs/build-test-loop.md`; every configured gate must pass, and missing gates need documented absence. The exit condition is the **Engineering Excellence Bar** above: green build/lint/test and zero flakes, including pre-existing or upstream failures and flakes the run surfaces. Attribute with the default-branch check, then fix. The five-iteration budget is cumulative for the whole FSD run. QA rounds and Phase 6 restarts never reset it.
 
 After all gates pass, apply the Step 2.6 test-presence soft gate against the merge-base diff. Skip it when `tdd_mode = true` because the RED gate already covers it.
 

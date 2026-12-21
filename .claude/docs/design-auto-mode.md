@@ -40,7 +40,7 @@ Run this sequence before giving up on any question:
 
 1. **Codebase** - execute Grep/Glob/Read in `repo_path`. Look for: existing patterns, similar features, constants, schema definitions, interface signatures, test expectations, recent commits touching the relevant area.
 2. **KB** - use `repo-resolution.md` Part 2 to retrieve the decisions, constraints and ownership relevant to the proposed change.
-3. **CLAUDE.md** - read the repo's coding standards for relevant constraints.
+3. **Repo guidance files** - read the files in the `[repo-guidance]` notice (without a notice, the files that `python3 .claude/scripts/repo_guidance.py --repo {repo_path}` lists) for relevant constraints.
 4. **Jira** - execute `searchJiraIssuesUsingJql` for related tickets using keyword fragments from the question. Read comments on the top 2-3 hits.
 5. **Effort docs** - execute `grep -r` across `workspace/efforts/*.md` for related design decisions.
 6. **External docs** - when the question is about an external library/SDK/API/platform behavior, run the source ladder in `.claude/docs/design-research.md → Part A`: official docs (`context7`/`ms-learn` MCP or `WebSearch`+`WebFetch`), dependency source/changelog at the pinned version, then issue trackers. Cite the URL/source; apply the comprehension gate.

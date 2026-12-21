@@ -72,7 +72,7 @@ if [ -e "$ROOT/.nase-restore/transaction.json" ]; then
       echo "[session-start] WARNING: an interrupted workspace restore is pending and workspace hooks are paused. Finish it first: python3 .claude/scripts/restore-workspace.py recover --root ."
       exit 0
       ;;
-    stop-backup.sh|stop-todos.sh|track-*.sh|worktree-log.sh|pre-compact-*.sh) exit 0 ;;
+    stop-backup.sh|stop-todos.sh|track-*.sh|pre-compact-*.sh) exit 0 ;;
   esac
 fi
 
@@ -114,6 +114,8 @@ json_escape() {
 log_would_block() {
   local payload=$1 ts line=""
   local log="$ROOT/workspace/stats/hook-observe.jsonl"
+  # A pending restore must not find a new workspace/, so this log waits like the hooks above.
+  [ ! -e "$ROOT/.nase-restore/transaction.json" ] || return 0
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if command -v jq >/dev/null 2>&1; then
     line=$(printf '%s' "$payload" | jq -c --arg ts "$ts" --arg hook "$HOOK_NAME" \

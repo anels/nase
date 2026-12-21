@@ -9,8 +9,7 @@ checks both directions and the documented surface:
 - every registered hook is named in `docs/architecture.md`,
 - the critical wirings below are still present,
 - each PreToolUse guard still selects the tool names it guards, and the guard
-  body still recognizes them,
-- `worktree-log.sh` is never wired to `WorktreeCreate`.
+  body still recognizes them.
 
 `validate-workspace.sh` and `tests/check-all.sh` both call `--check`, so the
 wiring policy lives here once instead of in two hand-kept lists.
@@ -39,7 +38,6 @@ REQUIRED_WIRINGS = (
     ("Stop", "stop-todos.sh", None),
     ("StopFailure", "track-session-failure.sh", None),
     ("PreCompact", "pre-compact-archive.sh", None),
-    ("WorktreeRemove", "worktree-log.sh", None),
     ("UserPromptSubmit", "track-skill-prompt.sh", None),
     ("UserPromptExpansion", "track-skill-prompt.sh", "nase:"),
     ("UserPromptSubmit", "style-edit-detect.sh", None),
@@ -180,9 +178,6 @@ def check(root: Path, settings: dict, architecture: str, architecture_name: str)
                 problems.append(f"{hook}: matcher no longer selects {tool_name}")
             if tool_name not in body:
                 problems.append(f"{hook}: body no longer recognizes {tool_name}")
-
-    if any(event == "WorktreeCreate" and name == "worktree-log.sh" for event, _, name in rows):
-        problems.append("worktree-log.sh must not be wired to WorktreeCreate")
 
     return problems
 
