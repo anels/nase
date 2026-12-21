@@ -190,7 +190,7 @@ def confluence_attach_files(
     return found
 
 
-def payload_files(root: Path, argv: list[str], system: str) -> list[dict[str, Any]]:
+def payload_files(root: Path, argv: list[str], system: str) -> list[dict[str, Any]]:  # noqa: C901 - one branch per way a CLI names a file it reads
     """Bind every file the CLI will read into the approved action.
 
     Two passes feed one list. The flag tables name the files a command is known to

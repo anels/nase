@@ -21,6 +21,7 @@ select = [
   "ARG",  # unused arguments
   "B",    # bugbear: the real-bug rules py_compile cannot see
   "C4",   # comprehensions
+  "C901", # mccabe complexity: a branch-heavy function is the first thing that stops being reviewable
   "DTZ",  # naive datetimes - this repo compares local dates against UTC timestamps
   "E4",
   "E7",
@@ -73,3 +74,8 @@ ignore = [
   # EXE002 covers the reverse mistake.
   "EXE001",
 ]
+
+[lint.mccabe]
+# A ratchet. Every function above this line carries a per-site
+# `# noqa: C901 - reason`; lower the number only after that list shrinks.
+max-complexity = 30

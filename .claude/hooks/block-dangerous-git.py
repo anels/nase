@@ -684,7 +684,7 @@ PROTECTED_MSG = "push to protected branch (main/master/develop) per CLAUDE.md"
 RELEASE_MSG = "push to release/* branch (use cherry-pick PR flow instead)"
 
 
-def apply_policy():
+def apply_policy():  # noqa: C901 - one branch per git subcommand policy rule
     subcmd = S.NORM_ARGS[0] if S.NORM_ARGS else ""
 
     dyn0 = S.NORM_DYN[0] if S.NORM_DYN else 0

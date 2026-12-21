@@ -70,7 +70,7 @@ GITHUB_ITEM_URL_RE = re.compile(
 )
 
 
-def github_target_owner(
+def github_target_owner(  # noqa: C901 - one branch per way gh names the target owner
     argv: list[str],
     explicit_owner: str | None = None,
 ) -> str:

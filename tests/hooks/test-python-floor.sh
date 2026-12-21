@@ -85,6 +85,66 @@ set -e
 [[ "$rc" == 2 ]] && pass "check-all exits 2 below the floor" || fail "check-all exits 2 below the floor (rc=$rc)"
 assert_contains "check-all names the floor" "$TMPROOT/gate.err" "check-all: python3 >= 3.14 is required"
 
+# --- 7. every copy of the floor agrees ---
+# floor_copy_drift ROOT prints one line per copy under ROOT that disagrees with the
+# constants sourced from python-floor.sh, and returns 1 when it printed any.
+floor="${NASE_PYTHON_MIN_MAJOR}.${NASE_PYTHON_MIN_MINOR}"
+tag="py${NASE_PYTHON_MIN_MAJOR}${NASE_PYTHON_MIN_MINOR}"
+floor_copy_drift() {
+  local root=$1 bad=0 setups pinned
+  grep -qx "target-version = \"$tag\"" "$root/.ruff.toml" \
+    || { printf '.ruff.toml: target-version is not "%s"\n' "$tag"; bad=1; }
+  grep -qF "python3 ($floor+)" "$root/README.md" \
+    || { printf 'README.md: no "python3 (%s+)"\n' "$floor"; bad=1; }
+  grep -qF "\`python3\` $floor+" "$root/.claude/rules/workspace-maintenance.md" \
+    || { printf '.claude/rules/workspace-maintenance.md: no "`python3` %s+"\n' "$floor"; bad=1; }
+  setups=$(grep -c 'uses: actions/setup-python@' "$root/.github/workflows/validate.yml" || true)
+  pinned=$(grep -c "^ *python-version: \"$floor\"\$" "$root/.github/workflows/validate.yml" || true)
+  { [[ "$setups" -ge 1 ]] && [[ "$setups" == "$pinned" ]]; } \
+    || { printf '.github/workflows/validate.yml: %s of %s setup-python steps pin "%s"\n' "$pinned" "$setups" "$floor"; bad=1; }
+  return "$bad"
+}
+
+set +e
+floor_copy_drift "$ROOT" >"$TMPROOT/drift-real.out" 2>&1
+rc=$?
+set -e
+[[ "$rc" == 0 && ! -s "$TMPROOT/drift-real.out" ]] && pass "every copy of the floor agrees" \
+  || fail "every copy of the floor agrees (rc=$rc: $(cat "$TMPROOT/drift-real.out"))"
+
+# Each mutation breaks one copy of a temp tree; the function must name that file and no other.
+drift_files=(.ruff.toml README.md .claude/rules/workspace-maintenance.md .github/workflows/validate.yml)
+
+# assert_drift NAME FILE FROM TO EXPECTED-TEXT NOT-EXPECTED-TEXT
+# Copies the four files, replaces the first FROM with TO in FILE, and checks the report.
+assert_drift() {
+  local name=$1 file=$2 from=$3 to=$4 want=$5 unwanted=$6 rel content
+  rm -rf "$TMPROOT/drift"
+  for rel in "${drift_files[@]}"; do
+    mkdir -p "$TMPROOT/drift/$(dirname "$rel")"
+    cp "$ROOT/$rel" "$TMPROOT/drift/$rel"
+  done
+  content=$(<"$TMPROOT/drift/$file")
+  [[ "$content" == *"$from"* ]] || { fail "$name (fixture lacks '$from')"; return; }
+  printf '%s\n' "${content/"$from"/"$to"}" >"$TMPROOT/drift/$file"
+  set +e
+  floor_copy_drift "$TMPROOT/drift" >"$TMPROOT/drift.out" 2>&1
+  rc=$?
+  set -e
+  [[ "$rc" == 1 ]] && pass "$name returns 1" || fail "$name returns 1 (rc=$rc)"
+  assert_contains "$name is named" "$TMPROOT/drift.out" "$want"
+  if grep -Fq -- "$unwanted" "$TMPROOT/drift.out"; then
+    fail "$name is reported once ($(cat "$TMPROOT/drift.out"))"
+  else
+    pass "$name is reported once"
+  fi
+}
+
+assert_drift "ruff target-version drift" .ruff.toml "\"$tag\"" '"py0"' ".ruff.toml" "README.md"
+assert_drift "workflow setup-python drift" .github/workflows/validate.yml "python-version: \"$floor\"" 'python-version: "0.0"' "1 of 2 setup-python" ".ruff.toml"
+assert_drift "README floor drift" README.md "python3 ($floor+)" 'python3 (0.0+)' "README.md" ".ruff.toml"
+assert_drift "workspace-maintenance floor drift" .claude/rules/workspace-maintenance.md "$floor+" '0.0+' "workspace-maintenance.md" ".ruff.toml"
+
 if (( failures > 0 )); then
   printf '\n%d python-floor assertion(s) failed.\n' "$failures" >&2
   exit 1

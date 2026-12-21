@@ -18,6 +18,7 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,16 +65,17 @@ jobs:
           # Pinned so a new ruff release cannot turn a green PR red on its own.
           # tests/check-all.sh skips this gate locally when ruff is absent, so CI
           # is the only place it is guaranteed to run.
-          pipx install ruff==0.17.5
+          pipx install ruff==0.17.8
           # The gate skips silently when ruff is off PATH, so CI would stay green
           # with the lint never run. Prove the install landed somewhere callable.
           ruff --version
-          pipx install vermin==1.9.2
+          pipx install vermin==1.9.3
           vermin --version
           # Pinned for the same reason as ruff: the apt package floats with the runner
           # image, so a new shellcheck release could change which warnings fail the gate.
-          # The PyPI package 0.11.0.1 bundles the 0.11.0 binary.
-          pipx install shellcheck-py==0.11.0.1
+          # The PyPI package bundles the matching shellcheck binary; the version line
+          # printed below shows which one.
+          pipx install shellcheck-py==0.12.0.1
           shellcheck --version
           # Pinned for the same reason as ruff: the pytest gate skips locally when
           # pytest is absent, so CI is where it is guaranteed to run.
@@ -114,7 +116,7 @@ jobs:
           # Pin lychee binary so flag compatibility (notably --include-fragments)
           # is reproducible across runs. Action prepends `lychee-` to this value
           # when constructing the release URL - provide bare `vX.Y.Z`.
-          lycheeVersion: v0.15.1
+          lycheeVersion: v0.24.2
           # tests/fixtures is excluded because fixtures are deliberately malformed
           # inputs, not documentation: confluence-publish/digest.md carries a broken
           # image reference on purpose, since that is what proves `plan` warns that
