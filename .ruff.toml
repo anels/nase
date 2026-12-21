@@ -76,6 +76,7 @@ ignore = [
 ]
 
 [lint.mccabe]
-# A ratchet. Every function above this line carries a per-site
-# `# noqa: C901 - reason`; lower the number only after that list shrinks.
+# A ratchet. A function that already scored above max-complexity carries a
+# per-site `# noqa: C901 - reason`. A new function above it is split, not
+# silenced. Lower the number only after that list shrinks.
 max-complexity = 30

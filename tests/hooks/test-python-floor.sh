@@ -112,38 +112,52 @@ set -e
 [[ "$rc" == 0 && ! -s "$TMPROOT/drift-real.out" ]] && pass "every copy of the floor agrees" \
   || fail "every copy of the floor agrees (rc=$rc: $(cat "$TMPROOT/drift-real.out"))"
 
-# Each mutation breaks one copy of a temp tree; the function must name that file and no other.
+# Each mutation breaks one copy of a temp tree; the function must report exactly that one copy.
 drift_files=(.ruff.toml README.md .claude/rules/workspace-maintenance.md .github/workflows/validate.yml)
 
-# assert_drift NAME FILE FROM TO EXPECTED-TEXT NOT-EXPECTED-TEXT
-# Copies the four files, replaces the first FROM with TO in FILE, and checks the report.
-assert_drift() {
-  local name=$1 file=$2 from=$3 to=$4 want=$5 unwanted=$6 rel content
+# stage_drift_tree: copies the four files into a fresh temp tree.
+stage_drift_tree() {
+  local rel
   rm -rf "$TMPROOT/drift"
   for rel in "${drift_files[@]}"; do
     mkdir -p "$TMPROOT/drift/$(dirname "$rel")"
     cp "$ROOT/$rel" "$TMPROOT/drift/$rel"
   done
-  content=$(<"$TMPROOT/drift/$file")
-  [[ "$content" == *"$from"* ]] || { fail "$name (fixture lacks '$from')"; return; }
-  printf '%s\n' "${content/"$from"/"$to"}" >"$TMPROOT/drift/$file"
+}
+
+# report_drift NAME EXPECTED-TEXT: the helper must return 1 with exactly one line that holds EXPECTED-TEXT.
+report_drift() {
+  local name=$1 want=$2
   set +e
   floor_copy_drift "$TMPROOT/drift" >"$TMPROOT/drift.out" 2>&1
   rc=$?
   set -e
   [[ "$rc" == 1 ]] && pass "$name returns 1" || fail "$name returns 1 (rc=$rc)"
   assert_contains "$name is named" "$TMPROOT/drift.out" "$want"
-  if grep -Fq -- "$unwanted" "$TMPROOT/drift.out"; then
-    fail "$name is reported once ($(cat "$TMPROOT/drift.out"))"
-  else
-    pass "$name is reported once"
-  fi
+  [[ "$(wc -l <"$TMPROOT/drift.out" | tr -d ' ')" == 1 ]] && pass "$name is reported once" \
+    || fail "$name is reported once ($(cat "$TMPROOT/drift.out"))"
 }
 
-assert_drift "ruff target-version drift" .ruff.toml "\"$tag\"" '"py0"' ".ruff.toml" "README.md"
-assert_drift "workflow setup-python drift" .github/workflows/validate.yml "python-version: \"$floor\"" 'python-version: "0.0"' "1 of 2 setup-python" ".ruff.toml"
-assert_drift "README floor drift" README.md "python3 ($floor+)" 'python3 (0.0+)' "README.md" ".ruff.toml"
-assert_drift "workspace-maintenance floor drift" .claude/rules/workspace-maintenance.md "$floor+" '0.0+' "workspace-maintenance.md" ".ruff.toml"
+# assert_drift NAME FILE FROM TO EXPECTED-TEXT
+# Replaces the first FROM with TO in FILE of a staged tree, then checks the report.
+assert_drift() {
+  local name=$1 file=$2 from=$3 to=$4 want=$5 content
+  stage_drift_tree
+  content=$(<"$TMPROOT/drift/$file")
+  [[ "$content" == *"$from"* ]] || { fail "$name (fixture lacks '$from')"; return; }
+  printf '%s\n' "${content/"$from"/"$to"}" >"$TMPROOT/drift/$file"
+  report_drift "$name" "$want"
+}
+
+assert_drift "ruff target-version drift" .ruff.toml "\"$tag\"" '"py0"' ".ruff.toml"
+assert_drift "workflow setup-python drift" .github/workflows/validate.yml "python-version: \"$floor\"" 'python-version: "0.0"' "setup-python steps pin"
+assert_drift "README floor drift" README.md "python3 ($floor+)" 'python3 (0.0+)' "README.md"
+assert_drift "workspace-maintenance floor drift" .claude/rules/workspace-maintenance.md "$floor+" '0.0+' "workspace-maintenance.md"
+
+# A workflow with no setup-python step at all must count as drift, not as a pass.
+stage_drift_tree
+: >"$TMPROOT/drift/.github/workflows/validate.yml"
+report_drift "workflow with no setup-python step" "0 of 0 setup-python"
 
 if (( failures > 0 )); then
   printf '\n%d python-floor assertion(s) failed.\n' "$failures" >&2
