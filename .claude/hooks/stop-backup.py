@@ -9,6 +9,7 @@ run holds the lock), 1 for a failed backup.
 """
 from __future__ import annotations
 
+import atexit
 import contextlib
 import datetime
 import hashlib
@@ -22,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
 
 HOOK_LABEL = "stop-backup"
@@ -410,15 +412,39 @@ class Backup:
         return result.stdout.split("\t", 1)[0].strip()
 
 
-def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR splits it
-    for stream in (sys.stdout, sys.stderr):
-        with contextlib.suppress(AttributeError, OSError):
-            stream.reconfigure(encoding="utf-8", errors="replace")
-    backup = Backup()
-    import atexit
+@dataclass
+class Run:
+    backup: Backup
+    local_paths: Path
+    source: Path
+    target: Path
+    sensitive_scan: Path
+    advisory_warned: bool = False
+    snapshot_workspace: Path = field(init=False)
+    source_manifest: Path = field(init=False)
+    post_archive_manifest: Path = field(init=False)
+    snapshot_dir: Path = field(init=False)
+    source_manifest_sha: str = field(init=False)
+    retention: str = field(init=False)
+    retention_count: int | None = field(init=False)
+    retention_days: int | None = field(init=False)
+    retention_cutoff: str | None = field(init=False)
+    state_file: Path = field(init=False)
+    content_fingerprint: str = field(init=False)
+    zip_name: str = field(init=False)
+    zip_path: Path = field(init=False)
+    local_zip: Path = field(init=False)
 
-    atexit.register(backup.cleanup)
+    def note_advisory(self, output: str) -> None:
+        if "WARN: credential-like" in output and not self.advisory_warned:
+            self.advisory_warned = True
+            self.backup.log_status(
+                "WARNING",
+                "credential-like values in workspace were backed up; list them with: bash tests/check-local-sensitive-artifacts.sh --workspace --advisory",
+            )
 
+
+def _prepare(backup: Backup) -> Run | int:
     local_paths = backup.root / ".local-paths"
     if not local_paths.is_file():
         return 0
@@ -463,11 +489,21 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         return 1
 
     backup.acquire_lock(target)
+    return Run(
+        backup=backup,
+        local_paths=local_paths,
+        source=source,
+        target=target,
+        sensitive_scan=sensitive_scan,
+    )
 
+
+def _commit_summary(run: Run) -> None:
+    backup = run.backup
     # --- commit summary ---------------------------------------------------
     commit_date = datetime.datetime.now().astimezone().date().strftime("%Y-%m-%d")
     commit_log = backup.root / f"workspace/logs/{commit_date}.md"
-    repos = backup.local_repo_paths(local_paths)
+    repos = backup.local_repo_paths(run.local_paths)
     commits = ""
     commit_hashes = ""
     for repo in repos:
@@ -497,7 +533,7 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         if not repo_log.strip():
             continue
         scan = subprocess.run(
-            [bash_bin(), str(sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True, encoding="utf-8", errors="replace"
+            [bash_bin(), str(run.sensitive_scan), "--stdin"], check=False, input=repo_log, capture_output=True, text=True, encoding="utf-8", errors="replace"
         )
         if scan.returncode != 0:
             backup.log_status("WARNING", "skipped a commit summary containing a credential-like value")
@@ -531,6 +567,9 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         else:
             backup.log_status("WARNING", f"commit summary append failed: {commit_log}")
 
+
+def _throttle(run: Run) -> int | None:
+    backup = run.backup
     # --- throttle ---------------------------------------------------------
     min_interval = 30
     if (backup.root / "workspace/config.md").is_file():
@@ -566,7 +605,7 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
                 f"nase_config.py failed (exit {rc}), so backup_min_interval_minutes was not read - using default 30",
             )
     if min_interval > 0:
-        archives = sorted(target.glob("nase-backup-*.zip"))
+        archives = sorted(run.target.glob("nase-backup-*.zip"))
         if archives:
             newest = archives[-1]
             if newest.is_file() and not newest.is_symlink():
@@ -577,22 +616,14 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
                         f"last archive is {age}s old - throttled (backup_min_interval_minutes: {min_interval})",
                     )
                     return 0
+    return None
 
-    # --- security preflight -------------------------------------------------
-    advisory_warned = False
 
-    def note_advisory(output: str) -> None:
-        nonlocal advisory_warned
-        if "WARN: credential-like" in output and not advisory_warned:
-            advisory_warned = True
-            backup.log_status(
-                "WARNING",
-                "credential-like values in workspace were backed up; list them with: bash tests/check-local-sensitive-artifacts.sh --workspace --advisory",
-            )
-
+def _preflight(run: Run) -> int | None:
+    backup = run.backup
     env = dict(os.environ, NASE_SENSITIVE_SCAN_ROOT=str(backup.root))
     scan = subprocess.run(
-        [bash_bin(), str(sensitive_scan), "--workspace", "--advisory"],
+        [bash_bin(), str(run.sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
         env=env,
@@ -601,8 +632,12 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         sys.stderr.write(scan.stdout + scan.stderr)
         backup.log_status("ERROR", "workspace security preflight failed; backup not created")
         return 1
-    note_advisory(scan.stdout + scan.stderr)
+    run.note_advisory(scan.stdout + scan.stderr)
+    return None
 
+
+def _snapshot(run: Run) -> int | None:
+    backup = run.backup
     # --- snapshot -----------------------------------------------------------
     tmpdir = native_path(os.environ.get("TMPDIR", "/tmp"))  # noqa: S108 - mirrors the shell's ${TMPDIR:-/tmp}  # mirrors the shell's ${TMPDIR:-/tmp}
     for stale in tmpdir.glob("nase-backup.*"):
@@ -615,24 +650,24 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
             continue
         shutil.rmtree(stale, ignore_errors=True)
     try:
-        snapshot_dir = Path(tempfile.mkdtemp(prefix="nase-backup.", dir=tmpdir))
+        run.snapshot_dir = Path(tempfile.mkdtemp(prefix="nase-backup.", dir=tmpdir))
     except OSError:
         backup.log_status("ERROR", "cannot create local backup snapshot directory")
         return 1
-    backup.snapshot_dir = snapshot_dir
-    snapshot_workspace = snapshot_dir / "workspace"
-    source_manifest = snapshot_dir / "source-manifest.json"
-    post_archive_manifest = snapshot_dir / "post-archive-manifest.json"
-    snapshot_workspace.mkdir()
+    backup.snapshot_dir = run.snapshot_dir
+    run.snapshot_workspace = run.snapshot_dir / "workspace"
+    run.source_manifest = run.snapshot_dir / "source-manifest.json"
+    run.post_archive_manifest = run.snapshot_dir / "post-archive-manifest.json"
+    run.snapshot_workspace.mkdir()
 
     entries_seen = 0
     copy_failed = False
-    for entry in source.iterdir():
+    for entry in run.source.iterdir():
         if entry.name == "tmp":
             continue
         entries_seen += 1
         try:
-            destination = snapshot_workspace / entry.name
+            destination = run.snapshot_workspace / entry.name
             if entry.is_symlink():
                 os.symlink(os.readlink(entry), destination)
             elif entry.is_dir():
@@ -648,9 +683,9 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         backup.log_status("ERROR", "workspace snapshot is empty; refusing to publish an empty archive")
         return 1
 
-    env = dict(os.environ, NASE_SENSITIVE_SCAN_ROOT=str(snapshot_dir))
+    env = dict(os.environ, NASE_SENSITIVE_SCAN_ROOT=str(run.snapshot_dir))
     scan = subprocess.run(
-        [bash_bin(), str(sensitive_scan), "--workspace", "--advisory"],
+        [bash_bin(), str(run.sensitive_scan), "--workspace", "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
         env=env,
@@ -659,28 +694,32 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         sys.stderr.write(scan.stdout + scan.stderr)
         backup.log_status("ERROR", "private workspace snapshot failed security validation")
         return 1
-    note_advisory(scan.stdout + scan.stderr)
+    run.note_advisory(scan.stdout + scan.stderr)
 
     if subprocess.run(
-        [bash_bin(), str(sensitive_scan), "--manifest", str(snapshot_workspace), str(source_manifest)], check=False
+        [bash_bin(), str(run.sensitive_scan), "--manifest", str(run.snapshot_workspace), str(run.source_manifest)], check=False
     ).returncode != 0:
         backup.log_status("ERROR", "private workspace snapshot manifest could not be created")
         return 1
     try:
-        source_manifest_sha = Backup.manifest_sha(source_manifest)
+        run.source_manifest_sha = Backup.manifest_sha(run.source_manifest)
     except OSError:
         backup.log_status("ERROR", "private workspace snapshot manifest could not be bound")
         return 1
+    return None
 
+
+def _retention_config(run: Run) -> None:
+    backup = run.backup
     # --- retention config ---------------------------------------------------
-    retention = "count:100"
+    run.retention = "count:100"
     retention_skip = ""
     if (backup.root / "workspace/config.md").is_file():
         rc, value = backup.config_get("backup_retention")
         value = value.replace(" ", "")
         if rc == 0:
             if value:
-                retention = value
+                run.retention = value
         elif rc == 4:
             retention_skip = "backup_retention is ambiguous in workspace/config.md (conflicting values, a repeated heading, or an unclosed comment or code fence)"
         elif rc == 5:
@@ -691,11 +730,11 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
             retention_skip = f"nase_config.py failed (exit {rc}), so backup_retention was not read"
     if retention_skip:
         backup.log_status("WARNING", f"{retention_skip} - retention cleanup skipped for this run")
-        retention = ""
-    retention_count = None
-    retention_days = None
+        run.retention = ""
+    run.retention_count = None
+    run.retention_days = None
     invalid_clause = ""
-    for clause in retention.split(","):
+    for clause in run.retention.split(","):
         if not clause:
             continue
         clause_type, _, clause_value = clause.partition(":")
@@ -703,37 +742,40 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
             invalid_clause = clause
             continue
         if clause_type == "count":
-            retention_count = int(clause_value)
+            run.retention_count = int(clause_value)
         elif clause_type == "days":
-            retention_days = int(clause_value)
+            run.retention_days = int(clause_value)
         else:
             invalid_clause = clause
     if invalid_clause:
         backup.log_status("WARNING", f"invalid retention clause '{invalid_clause}' - ignored")
-    if not retention_skip and retention_count is None and retention_days is None:
+    if not retention_skip and run.retention_count is None and run.retention_days is None:
         backup.log_status(
-            "WARNING", f"no usable retention clause in '{retention}' - retention cleanup skipped for this run"
+            "WARNING", f"no usable retention clause in '{run.retention}' - retention cleanup skipped for this run"
         )
-    retention_cutoff = None
-    if retention_days:
-        retention_cutoff = (
-            datetime.datetime.now().astimezone().date() - datetime.timedelta(days=retention_days)
+    run.retention_cutoff = None
+    if run.retention_days:
+        run.retention_cutoff = (
+            datetime.datetime.now().astimezone().date() - datetime.timedelta(days=run.retention_days)
         ).strftime("%Y%m%d")
 
+
+def _dedup(run: Run) -> int | None:
+    backup = run.backup
     # --- dedup --------------------------------------------------------------
-    state_file = backup.root / ".nase-backup-state"
+    run.state_file = backup.root / ".nase-backup-state"
     try:
-        content_fingerprint = Backup.content_fingerprint(source_manifest)
+        run.content_fingerprint = Backup.content_fingerprint(run.source_manifest)
     except (OSError, json.JSONDecodeError):
         backup.log_status(
             "ERROR", "private workspace snapshot content fingerprint could not be computed"
         )
         return 1
     last_fingerprint = last_archive = last_archive_sha = ""
-    if state_file.is_file():
+    if run.state_file.is_file():
         seen: set[str] = set()
         try:
-            state_text = state_file.read_text(encoding="utf-8", errors="replace")
+            state_text = run.state_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             state_text = ""
         for line in state_text.splitlines():
@@ -754,34 +796,38 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
     if (
         ARCHIVE_NAME_RE.match(last_archive)
         and SHA256_RE.match(last_archive_sha)
-        and (target / last_archive).is_file()
-        and not (target / last_archive).is_symlink()
+        and (run.target / last_archive).is_file()
+        and not (run.target / last_archive).is_symlink()
     ):
         try:
-            survives = Backup.manifest_sha(target / last_archive) == last_archive_sha
+            survives = Backup.manifest_sha(run.target / last_archive) == last_archive_sha
         except OSError:
             survives = False
-        if survives and retention_days:
+        if survives and run.retention_days:
             archive_date = last_archive[12:20]
-            if not retention_cutoff or not archive_date or int(archive_date) < int(retention_cutoff):
+            if not run.retention_cutoff or not archive_date or int(archive_date) < int(run.retention_cutoff):
                 survives = False
-    if last_fingerprint and last_fingerprint == content_fingerprint and survives:
+    if last_fingerprint and last_fingerprint == run.content_fingerprint and survives:
         backup.log_status("OK", f"workspace unchanged since last archive - skipped ({last_archive} retained)")
         return 0
+    return None
 
+
+def _archive(run: Run) -> int | None:
+    backup = run.backup
     # --- archive name -------------------------------------------------------
-    zip_name = ""
-    zip_path = target / "unset.zip"
+    run.zip_name = ""
+    run.zip_path = run.target / "unset.zip"
     for attempt in range(3):
-        zip_name = f"nase-backup-{datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S')}.zip"
-        zip_path = target / zip_name
-        if not zip_path.exists() and not zip_path.is_symlink():
+        run.zip_name = f"nase-backup-{datetime.datetime.now().astimezone().strftime('%Y%m%d-%H%M%S')}.zip"
+        run.zip_path = run.target / run.zip_name
+        if not run.zip_path.exists() and not run.zip_path.is_symlink():
             break
         if attempt == 2:
             backup.log_status("ERROR", "could not allocate a collision-free backup name")
             return 1
         time.sleep(1)
-    local_zip = snapshot_dir / zip_name
+    run.local_zip = run.snapshot_dir / run.zip_name
 
     # --- archive ------------------------------------------------------------
     seven_zip = resolve_tool("7z")
@@ -796,18 +842,18 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
                 "-snl",
                 "-bso0",
                 "-bsp0",
-                str(local_zip),
+                str(run.local_zip),
                 ".",
                 "-x!tmp",
             ),
             check=False,
-            cwd=snapshot_workspace,
+            cwd=run.snapshot_workspace,
         ).returncode
     elif zip_tool:
         rc = subprocess.run(
-            tool_argv(zip_tool, "-qry", str(local_zip), ".", "-x", "tmp/*"),
+            tool_argv(zip_tool, "-qry", str(run.local_zip), ".", "-x", "tmp/*"),
             check=False,
-            cwd=snapshot_workspace,
+            cwd=run.snapshot_workspace,
         ).returncode
     else:
         backup.log_status("ERROR", "neither 7z nor zip found - install one for backups")
@@ -816,10 +862,10 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         backup.log_status("ERROR", f"archive tool failed (exit {rc}) - backup not created")
         return 1
     try:
-        current_manifest_sha = Backup.manifest_sha(source_manifest)
+        current_manifest_sha = Backup.manifest_sha(run.source_manifest)
     except OSError:
         current_manifest_sha = ""
-    if current_manifest_sha != source_manifest_sha:
+    if current_manifest_sha != run.source_manifest_sha:
         backup.log_status(
             "ERROR", "private workspace snapshot authority changed during archive creation"
         )
@@ -828,19 +874,19 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         subprocess.run(
             [
                 bash_bin(),
-                str(sensitive_scan),
+                str(run.sensitive_scan),
                 "--manifest",
-                str(snapshot_workspace),
-                str(post_archive_manifest),
+                str(run.snapshot_workspace),
+                str(run.post_archive_manifest),
             ], check=False
         ).returncode
         != 0
-        or source_manifest.read_bytes() != post_archive_manifest.read_bytes()
+        or run.source_manifest.read_bytes() != run.post_archive_manifest.read_bytes()
     ):
         backup.log_status("ERROR", "private workspace snapshot changed during archive creation")
         return 1
     scan = subprocess.run(
-        [bash_bin(), str(sensitive_scan), "--archive", str(local_zip), str(source_manifest), "--advisory"],
+        [bash_bin(), str(run.sensitive_scan), "--archive", str(run.local_zip), str(run.source_manifest), "--advisory"],
         check=False, capture_output=True,
         text=True, encoding="utf-8", errors="replace",
     )
@@ -850,20 +896,24 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
             "ERROR", "local backup snapshot failed security validation; backup not published"
         )
         return 1
-    note_advisory(scan.stdout + scan.stderr)
+    run.note_advisory(scan.stdout + scan.stderr)
 
-    for partial in target.glob(".nase-backup-*.partial"):
+    for partial in run.target.glob(".nase-backup-*.partial"):
         try:
             if partial.is_file() and time.time() - partial.stat().st_mtime > 60 * 60:
                 partial.unlink()
         except OSError:
             pass
+    return None
 
+
+def _publish(run: Run) -> int | None:
+    backup = run.backup
     # --- publish ------------------------------------------------------------
     try:
-        partial_path = target / f".nase-backup-{secrets.token_hex(6)}.partial"
+        partial_path = run.target / f".nase-backup-{secrets.token_hex(6)}.partial"
         source_fd = os.open(
-            local_zip,
+            run.local_zip,
             os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
         )
         partial_fd = None
@@ -881,9 +931,9 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
                 os.fsync(dst.fileno())
             os.close(partial_fd)
             partial_fd = None
-            if os.path.lexists(zip_path):
-                raise FileExistsError(zip_path)
-            os.rename(partial_path, zip_path)
+            if os.path.lexists(run.zip_path):
+                raise FileExistsError(run.zip_path)
+            os.rename(partial_path, run.zip_path)
         except Exception:
             with contextlib.suppress(OSError):
                 partial_path.unlink()
@@ -893,7 +943,7 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
             if partial_fd is not None:
                 os.close(partial_fd)
         try:
-            dir_fd = os.open(target, os.O_RDONLY)
+            dir_fd = os.open(run.target, os.O_RDONLY)
             try:
                 os.fsync(dir_fd)
             finally:
@@ -904,22 +954,22 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         backup.log_status("ERROR", "validated backup snapshot could not be published")
         return 1
 
-    backup.log_status("OK", f"created {zip_name} ({Backup.human_size(zip_path)})")
+    backup.log_status("OK", f"created {run.zip_name} ({Backup.human_size(run.zip_path)})")
 
     try:
-        published_sha = Backup.manifest_sha(zip_path)
+        published_sha = Backup.manifest_sha(run.zip_path)
     except OSError:
         published_sha = ""
     if published_sha:
         try:
-            tmp_state = state_file.with_suffix(".tmp")
+            tmp_state = run.state_file.with_suffix(".tmp")
             tmp_state.write_text(
-                f"last-content-fingerprint={content_fingerprint}\n"
-                f"last-archive={zip_name}\n"
+                f"last-content-fingerprint={run.content_fingerprint}\n"
+                f"last-archive={run.zip_name}\n"
                 f"last-archive-sha256={published_sha}\n",
                 encoding="utf-8",
             )
-            os.replace(tmp_state, state_file)
+            os.replace(tmp_state, run.state_file)
         except OSError:
             backup.log_status(
                 "WARNING", "could not record backup fingerprint - next run will re-archive"
@@ -928,18 +978,22 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         backup.log_status(
             "WARNING", "could not verify published backup fingerprint - next run will re-archive"
         )
+    return None
 
+
+def _retention(run: Run) -> int | None:
+    backup = run.backup
     # --- retention ------------------------------------------------------------
     backups = []
-    for candidate in sorted(target.glob("nase-backup-*.zip")):
+    for candidate in sorted(run.target.glob("nase-backup-*.zip")):
         if not candidate.exists() and not candidate.is_symlink():
             continue
         if not ARCHIVE_NAME_RE.match(candidate.name):
             continue
         backups.append(candidate)
     deleted = 0
-    if (retention_count or retention_days) and backups:
-        new_bytes = zip_path.stat().st_size
+    if (run.retention_count or run.retention_days) and backups:
+        new_bytes = run.zip_path.stat().st_size
         largest = 0
         for candidate in backups:
             try:
@@ -949,28 +1003,58 @@ def main() -> int:  # noqa: C901 - one branch per backup phase; the follow-up PR
         if new_bytes * 2 < largest:
             backup.log_status(
                 "WARNING",
-                f"{zip_name} is {new_bytes} bytes, under half of the largest kept archive ({largest} bytes) - retention cleanup skipped; check workspace/ for lost files, then move the larger archives out of {target} to resume cleanup",
+                f"{run.zip_name} is {new_bytes} bytes, under half of the largest kept archive ({largest} bytes) - retention cleanup skipped; check workspace/ for lost files, then move the larger archives out of {run.target} to resume cleanup",
             )
             return 0
-    if retention_days:
+    if run.retention_days:
         kept = []
         for candidate in backups:
             date_part = candidate.name[12:20]
-            if date_part and int(date_part) < int(retention_cutoff) and candidate.name != zip_name:
+            if date_part and int(date_part) < int(run.retention_cutoff) and candidate.name != run.zip_name:
                 candidate.unlink(missing_ok=True)
                 deleted += 1
             else:
                 kept.append(candidate)
         backups = kept
-    if retention_count is not None and len(backups) > retention_count:
-        to_delete = len(backups) - retention_count
+    if run.retention_count is not None and len(backups) > run.retention_count:
+        to_delete = len(backups) - run.retention_count
         for candidate in backups[:to_delete]:
-            if candidate.name == zip_name:
+            if candidate.name == run.zip_name:
                 continue
             candidate.unlink(missing_ok=True)
             deleted += 1
     if deleted:
-        backup.log_status("OK", f"retention cleanup: removed {deleted} old backup(s) (policy: {retention})")
+        backup.log_status("OK", f"retention cleanup: removed {deleted} old backup(s) (policy: {run.retention})")
+    return None
+
+
+PHASES = (
+    _commit_summary,
+    _throttle,
+    _preflight,
+    _snapshot,
+    _retention_config,
+    _dedup,
+    _archive,
+    _publish,
+    _retention,
+)
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, OSError):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    backup = Backup()
+    atexit.register(backup.cleanup)
+
+    run = _prepare(backup)
+    if isinstance(run, int):
+        return run
+    for phase in PHASES:
+        code = phase(run)
+        if code is not None:
+            return code
     return 0
 
 
