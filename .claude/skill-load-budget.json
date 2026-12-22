@@ -1,0 +1,146 @@
+{
+  "schema": "nase.skill-load-budget.v1",
+  "headroom": 1.1,
+  "skills": {
+    "address-comments": {
+      "baseline": 87696,
+      "ceiling": 96500
+    },
+    "ambition": {
+      "baseline": 30585,
+      "ceiling": 34000
+    },
+    "brainstorm": {
+      "baseline": 46524,
+      "ceiling": 51500
+    },
+    "design": {
+      "baseline": 172071,
+      "ceiling": 189500
+    },
+    "discuss-pr": {
+      "baseline": 83641,
+      "ceiling": 92500
+    },
+    "doctor": {
+      "baseline": 22016,
+      "ceiling": 24500
+    },
+    "effort-rollup": {
+      "baseline": 25414,
+      "ceiling": 28000
+    },
+    "efforts": {
+      "baseline": 27174,
+      "ceiling": 30000
+    },
+    "estimate-eta": {
+      "baseline": 35940,
+      "ceiling": 40000
+    },
+    "extract-skills": {
+      "baseline": 26899,
+      "ceiling": 30000
+    },
+    "fsd": {
+      "baseline": 148526,
+      "ceiling": 163500
+    },
+    "help": {
+      "baseline": 2020,
+      "ceiling": 2500
+    },
+    "improve-commit-message": {
+      "baseline": 11816,
+      "ceiling": 13000
+    },
+    "init": {
+      "baseline": 25105,
+      "ceiling": 28000
+    },
+    "kb-review": {
+      "baseline": 56463,
+      "ceiling": 62500
+    },
+    "kb-teamshare": {
+      "baseline": 36931,
+      "ceiling": 41000
+    },
+    "kb-update": {
+      "baseline": 50427,
+      "ceiling": 55500
+    },
+    "learn": {
+      "baseline": 75140,
+      "ceiling": 83000
+    },
+    "onboard": {
+      "baseline": 98095,
+      "ceiling": 108000
+    },
+    "prep-merge": {
+      "baseline": 80537,
+      "ceiling": 89000
+    },
+    "publish-confluence": {
+      "baseline": 89994,
+      "ceiling": 99000
+    },
+    "recap": {
+      "baseline": 21872,
+      "ceiling": 24500
+    },
+    "reflect": {
+      "baseline": 44964,
+      "ceiling": 49500
+    },
+    "request-review": {
+      "baseline": 77440,
+      "ceiling": 85500
+    },
+    "restore": {
+      "baseline": 8464,
+      "ceiling": 9500
+    },
+    "simplify": {
+      "baseline": 32564,
+      "ceiling": 36000
+    },
+    "skill-audit": {
+      "baseline": 25856,
+      "ceiling": 28500
+    },
+    "stats": {
+      "baseline": 37930,
+      "ceiling": 42000
+    },
+    "tech-debt-audit": {
+      "baseline": 49438,
+      "ceiling": 54500
+    },
+    "tech-digest": {
+      "baseline": 64432,
+      "ceiling": 71000
+    },
+    "terminology": {
+      "baseline": 44889,
+      "ceiling": 49500
+    },
+    "today": {
+      "baseline": 60598,
+      "ceiling": 67000
+    },
+    "validate": {
+      "baseline": 74326,
+      "ceiling": 82000
+    },
+    "worktree-sweep": {
+      "baseline": 10169,
+      "ceiling": 11500
+    },
+    "wrap-up": {
+      "baseline": 51281,
+      "ceiling": 56500
+    }
+  }
+}

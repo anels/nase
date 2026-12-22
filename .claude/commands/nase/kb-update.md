@@ -52,7 +52,7 @@ Follows `.claude/docs/workspace-write-guard.md` for target KB files, `.domain-ma
    - **No-op/status fact:** for unchanged HEAD, commit counts, scan status, or routine hygiene, write nothing.
    - **Unknown or follow-up:** omit it from the KB or route actionable work to `workspace/tasks/` or `workspace/efforts/`. Never write placeholders such as `FILL_IN`, `TBD`, or `TO_BE_FILLED`.
    - Classify it yourself against the four labels above. KB content about a repo stays local.
-   - Apply `.claude/docs/kb-template.md -> Verification triad`. V2 and V3 are admission gates. If either fails, keep the evidence in the originating log, recap, report, or effort instead of the active KB.
+   - Apply `.claude/docs/kb-template.md → Writing Conventions` (its Verification triad). V2 and V3 are admission gates. If either fails, keep the evidence in the originating log, recap, report, or effort instead of the active KB.
 
 4. Read only the sections you change: `kb-section.py get {target} "<heading>"`. Write the new section text under `workspace/tmp/`, then build the proposed file with `kb-section.py replace|append-under {target} "<heading>" --content-file {section} --out {proposed}`. Neither touches `{target}`; step 9 still stages and diffs the full file. A file under 300 lines may be read whole.
 

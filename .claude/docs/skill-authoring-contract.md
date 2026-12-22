@@ -227,12 +227,13 @@ Hard budgets:
 - every top-level core or workspace entrypoint: at most 250 lines and 12,000 bytes
 - each description: at most 240 characters; the combined native + workspace catalog: at most 9,000 characters
 - shared references: at most 500 lines; references over 100 lines include `## Contents`
+- each core command's load: its entrypoint plus the `.claude/docs` files it names, where a doc named only as `` `.claude/docs/x.md → Heading` `` counts only that section, stays under its ceiling in `.claude/skill-load-budget.json`. Name the section when a step needs only part of a doc. After an intended growth, run `python3 .claude/scripts/skill-load-budget.py write-baseline` and review the diff
 
 Descriptions state capability plus concrete trigger/exclusion language. Do not summarize the workflow there; workflow summaries can override the more precise body and permanently consume routing context. Omit `when_to_use` when it only repeats `description`.
 
 Keep execution-critical references one level from the entrypoint where practical. Avoid self-references and missing paths. Preserve safety, completion, and behavior gates when moving detail; context reduction is not permission to weaken results.
 
-CI checks: `tests/scripts/test-command-skill-size-budget.sh` and `tests/check-shared-doc-refs.sh`.
+CI checks: `tests/scripts/test-command-skill-size-budget.sh`, `tests/scripts/test-skill-load-budget.sh` and `tests/check-shared-doc-refs.sh`.
 
 ## Review-enforced doctrine rules
 
