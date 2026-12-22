@@ -31,6 +31,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import nase_git
 from nase_script import utf8_stdio
 
 DEFAULT_MAX_SYMBOLS = 20
@@ -350,14 +351,7 @@ def extract_symbols(
 
 
 def git(repo: Path, *args: str, timeout: int) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        errors="replace",
-        timeout=timeout,
-        check=False,
-    )
+    return nase_git.run(*args, repo=repo, text=True, timeout=timeout)
 
 
 def load_repos(local_paths: Path) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
@@ -448,7 +442,7 @@ def scan_repo(
             ":(exclude)*.snap",
         ]
         result = git(path, *args, timeout=timeout)
-    except subprocess.TimeoutExpired:
+    except nase_git.GitTimeout:
         info["skipped"] = f"git timed out after {timeout}s"
         return info, []
     except OSError as exc:
