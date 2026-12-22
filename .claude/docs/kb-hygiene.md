@@ -6,7 +6,7 @@ Used by `/nase:onboard` before reading or updating a project KB. The goal is to 
 
 - Classification
 - Safe Auto-Fix Scope
-- Admission Scan
+- Admission Scan (prove a cleanup kept every gotcha)
 - Historical Notes
 - Curation (four outcomes, never curated, budget and recovery, write budget and size review, reorganization, do not write it back)
 - Required Preflight
@@ -53,6 +53,10 @@ These fixes apply to facts inside admitted entries. A code-readable inventory se
 | `advisory` | `dated_token_in_living` | A date, backticked SHA, or run ID outside a dated heading. Keep it when it is the evidence date and PR that `/nase:kb-update` asks for; drop it when it narrates history. |
 
 The scan is report-only: it exits 0 whatever it finds. `--workspace-scan` skips a file mapped `[retired:]`, because `.claude/docs/repo-resolution.md → Retired entries` keeps it as a historical record and its repo can no longer regenerate a deleted inventory. `--kb-file` scans whatever file it names.
+
+### Prove a cleanup kept every gotcha
+
+A cleanup that deletes sections starts with `python3 .claude/scripts/kb-entry-snapshot.py snapshot --root . --out <file>`, written outside `workspace/kb/`. It records every line under a constraint, gotcha, or boundary heading, and every gotcha-worded line anywhere else, because an inventory section often hides one. After the cleanup, `kb-entry-snapshot.py diff --root . --before <file>` looks for each entry anywhere in the KB, so a moved or reformatted entry still counts. It exits 1 while an entry is gone. An entry removed on purpose goes in an `--accept-lost` file as `<id> <reason>`, one per line, and the reasons go in the review report.
 
 ## Historical Notes
 
