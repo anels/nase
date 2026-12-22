@@ -3,7 +3,7 @@
   "bashOutputMaxChars": 8000,
   "autoCompactWindow": 300000,
   "env": {
-    "NASE_HOOK_OBSERVE": "repo-guidance-gate.sh"
+    "NASE_HOOK_OBSERVE": "repo-guidance-gate.sh,kb-direct-write-guard.sh"
   },
   "worktree": {
     "baseRef": "fresh"
@@ -231,6 +231,16 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}/.claude/scripts/hook-dispatch.sh\" repo-guidance-gate.sh",
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || echo .)}/.claude/scripts/hook-dispatch.sh\" kb-direct-write-guard.sh",
+            "timeout": 15
           }
         ]
       }
