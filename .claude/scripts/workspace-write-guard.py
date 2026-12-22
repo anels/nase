@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import functools
 import json
 import os
 import re
@@ -12,12 +13,14 @@ import shutil
 import stat
 import sys
 import time
+from collections import Counter
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nase_fs import fsync_dir, sha256_file
-from nase_script import utf8_stdio
+from nase_script import load_script, utf8_stdio
 from workspace_lock import LockError, held
 
 ALLOWED_DIRS = (
@@ -84,6 +87,78 @@ def lexical_under_root(root: Path, value: str, label: str) -> Path:
     if not lexical.is_relative_to(root):
         die(f"{label} is outside workspace root: {value}")
     return lexical
+
+
+ADMISSION_EXIT = 6
+KB_DIR = "workspace/kb/"
+
+
+@functools.cache
+def admission_scanner() -> Any:
+    return load_script(
+        "kb_hygiene_scan",
+        Path(__file__).resolve().parent / "kb-hygiene-scan.py",
+        GuardError,
+    )
+
+
+def kb_admission_target(root: Path, target: Path) -> str | None:
+    """The target's repo-relative path when admission rules apply to it, else None."""
+    rel = relpath(target, root)
+    if not rel.startswith(KB_DIR) or not admission_scanner().is_kb_content_path(
+        rel[len(KB_DIR) :]
+    ):
+        return None
+    return rel
+
+
+def read_text(path: Path | None) -> str:
+    if path is None or not path.is_file():
+        return ""
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def require_admission(
+    root: Path, target: Path, proposed: Path, current: Path | None
+) -> None:
+    """Refuse a KB write that adds a block-class admission finding.
+
+    Only findings the current file does not already carry count, so an edit beside a
+    legacy violation still lands while any new one is refused. An unclosed comment is
+    never grandfathered: the scan cannot see past it, so it would admit anything below.
+    """
+    rel = kb_admission_target(root, target)
+    if rel is None:
+        return
+    scan = admission_scanner()
+
+    def blocks(text: str) -> list[dict[str, object]]:
+        return [
+            row for row in scan.admission_issues(text, rel) if row["action"] == "block"
+        ]
+
+    existing = Counter(
+        (row["category"], row["text"].strip())
+        for row in blocks(read_text(current))
+        if row["category"] != "unclosed_comment"
+    )
+    added = []
+    for row in blocks(read_text(proposed)):
+        key = (row["category"], row["text"].strip())
+        if existing[key]:
+            existing[key] -= 1
+        else:
+            added.append(row)
+    if added:
+        findings = "\n".join(
+            f"  {rel}:{row['line']} {row['category']}: {row['message']}"
+            for row in added
+        )
+        die(
+            "KB admission refused (kb-template.md -> Writing Conventions):\n"
+            f"{findings}\nFix the content and stage it again.",
+            code=ADMISSION_EXIT,
+        )
 
 
 def validate_target(root: Path, value: str) -> Path:
@@ -157,6 +232,7 @@ def cmd_stage(args: argparse.Namespace) -> None:
     if not content.is_file():
         die(f"content file does not exist: {relpath(content, root)}")
 
+    require_admission(root, target, content, target)
     staged = staged_path(root, target, args.skill)
     shutil.copyfile(content, staged)
     staged_sha256 = sha256_file(staged)
@@ -228,6 +304,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
     root = root_path(args.root)
     target = validate_target(root, args.target)
     staged = validate_staged(root, args.staged)
+    kb_admission_target(root, target)  # load the scanner before the target is claimed
     nonce = f"{os.getpid()}-{time.time_ns()}"
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp_target = target.parent / f".{target.name}.tmp-{nonce}"
@@ -285,6 +362,8 @@ def cmd_apply(args: argparse.Namespace) -> None:
                     f"staged file preserved at {relpath(staged, root)}",
                     code=3,
                 )
+
+            require_admission(root, target, tmp_target, backup if claimed else None)
 
             try:
                 tmp_stat = tmp_target.stat()
@@ -359,6 +438,9 @@ def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:  # n
             code=4,
         )
 
+    require_admission(
+        root, destination, staged, source if kb_admission_target(root, source) else None
+    )
     destination.parent.mkdir(parents=True, exist_ok=True)
     nonce = f"{os.getpid()}-{time.time_ns()}"
     tmp_destination = destination.parent / f".{destination.name}.tmp-{nonce}"

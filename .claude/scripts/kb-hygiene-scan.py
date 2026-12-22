@@ -155,6 +155,7 @@ HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
 DATED_HEADING_RE = re.compile(r"^###\s+(20[0-9]{2}-[0-9]{2}-[0-9]{2})\s+[—-]\s+(.+?)\s*$")
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+PROJECT_KB_RE = re.compile(r"(?:^|/)workspace/kb/projects/")
 WORKSPACE_REF_PREFIXES = (
     "workspace/",
     "memory/",
@@ -354,16 +355,23 @@ def workspace_issue(category: str, message: str, path: pathlib.Path, **extra: An
     return data
 
 
+def is_kb_content_path(path_in_kb: str) -> bool:
+    """True for a KB entry file: Markdown that is not the domain map or a reserved subtree."""
+    parts = path_in_kb.split("/")
+    return (
+        path_in_kb.endswith(".md")
+        and parts[-1] != ".domain-map.md"
+        and ".domain-map.d" not in parts[:-1]
+        and not is_reserved_kb_path(path_in_kb)
+    )
+
+
 def kb_markdown_files(root: pathlib.Path) -> list[pathlib.Path]:
     kb_root = root / "workspace" / "kb"
     if not kb_root.is_dir():
         return []
     return sorted(
-        path
-        for path in kb_root.rglob("*.md")
-        if path.name != ".domain-map.md"
-        and path.parent.name != ".domain-map.d"
-        and not is_reserved_kb_path(path.relative_to(kb_root).as_posix())
+        path for path in kb_root.rglob("*.md") if is_kb_content_path(path.relative_to(kb_root).as_posix())
     )
 
 
@@ -869,8 +877,10 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
 
     `block` rows break kb-template.md -> Writing Conventions outright. `advisory`
     rows need a reviewer, because kb-update.md asks for an evidence date and PR on
-    some entries, so a date in a living section is not wrong by itself.
+    some entries, so a date in a living section is not wrong by itself. Inventory
+    headings are banned only in project KBs, where the repo already holds that content.
     """
+    project_kb = PROJECT_KB_RE.search(rel_path) is not None
     lines = text.removeprefix("\ufeff").splitlines()
     fenced = fenced_lines(lines)
     stack: list[tuple[int, str, int]] = []
@@ -906,12 +916,12 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
             while stack and stack[-1][0] >= level:
                 stack.pop()
             stack.append((level, title, idx))
-            if level in (2, 3) and inventory_title(title) in BANNED_INVENTORY_HEADINGS:
+            if project_kb and level in (2, 3) and inventory_title(title) in BANNED_INVENTORY_HEADINGS:
                 add(idx, "banned_inventory_heading", "block", "Code-readable inventory section; it lives in the repo.")
         prose = BACKTICK_RE.sub("", line)
         if UNVERIFIED_MARKER_RE.search(prose):
             add(idx, "unverified_marker", "block", "Unverified claim; verify it or drop the whole entry.")
-        if PLACEHOLDER_RE.search(line):
+        if PLACEHOLDER_RE.search(prose):
             add(idx, "unresolved_placeholder", "block", "Placeholder remains in KB content.")
         if DATED_TOKEN_RE.search(line) and not any(heading_date(title) for _, title, _ in stack):
             add(idx, "dated_token_in_living", "advisory", "Date, SHA, or run ID in a living section; keep only evidence.")
