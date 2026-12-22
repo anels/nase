@@ -20,6 +20,10 @@ SPEC.loader.exec_module(edge_scan)
 
 def test_git_timeout_marks_the_repo_skipped(monkeypatch, tmp_path):
     def slow_git(*args, **kwargs):
+        # The scan's repository is the one passed, never the ambient checkout.
+        assert kwargs["repo"] == tmp_path
+        assert kwargs["text"] is True
+        assert kwargs["timeout"] == 3
         raise edge_scan.nase_git.GitTimeout(["git", *args], kwargs["timeout"])
 
     monkeypatch.setattr(edge_scan.nase_git, "run", slow_git)
