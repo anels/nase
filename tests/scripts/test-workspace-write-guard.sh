@@ -681,6 +681,179 @@ assert_cmd "guard doc lists recaps" \
 assert_cmd "guard doc lists stats" \
   grep -q 'workspace/stats/' "$ROOT/.claude/docs/workspace-write-guard.md"
 
+# KB admission: a write that adds a kb-template.md banned pattern is refused with exit 6.
+adm_target="$TMPROOT/workspace/kb/projects/adm.md"
+adm_rel=workspace/kb/projects/adm.md
+printf '# Adm\n\n## Critical Constraints\n- Never run the migration twice.\n' > "$adm_target"
+
+file_sha256() {
+  python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
+}
+
+adm_stage() {
+  python3 "$SCRIPT" stage --root "$TMPROOT" --target "$1" --content-file "$proposal" --skill kb-update \
+    > "$stage_json" 2> "$TMPROOT/adm.err"
+}
+
+adm_apply() {
+  python3 "$SCRIPT" apply --root "$TMPROOT" --target "$1" --staged "$2" \
+    --expected-mtime-ns "$(file_mtime_ns "$3")" \
+    --expected-sha256 "$(file_sha256 "$3")" \
+    --expected-staged-sha256 "$(file_sha256 "$2")" > "$apply_json" 2> "$TMPROOT/adm.err"
+}
+
+printf '# Adm\n\n## Critical Constraints\n- Never run the migration twice.\n\n## Key Files\n- `src/a.py`\n' > "$proposal"
+adm_stage "$adm_rel"
+adm_rc=$?
+assert_cmd "stage refuses a new banned inventory heading with exit 6" test "$adm_rc" = "6"
+assert_cmd "the refusal names the line and category" grep -q 'adm.md:6 banned_inventory_heading' "$TMPROOT/adm.err"
+assert_cmd "a refused stage writes no staged file" \
+  sh -c '! ls "$1"/workspace/tmp/staged-kb-update-workspace-kb-projects-adm.md-* >/dev/null 2>&1' _ "$TMPROOT"
+
+bypass="$TMPROOT/workspace/tmp/bypass-adm.md"
+printf '# Adm\n\n## Critical Constraints\n- Never run the migration twice. unconfirmed: from one blog post.\n' > "$bypass"
+cp "$adm_target" "$TMPROOT/adm.before"
+adm_apply "$adm_rel" "$bypass" "$adm_target"
+adm_rc=$?
+assert_cmd "apply refuses an unverified marker staged outside stage with exit 6" test "$adm_rc" = "6"
+assert_cmd "a refused apply leaves the target unchanged" cmp -s "$adm_target" "$TMPROOT/adm.before"
+assert_cmd "a refused apply keeps the staged file" test -f "$bypass"
+assert_cmd "the apply refusal names the marker" grep -q 'unverified_marker' "$TMPROOT/adm.err"
+
+legacy_target="$TMPROOT/workspace/kb/projects/legacy.md"
+legacy_rel=workspace/kb/projects/legacy.md
+printf '# Legacy\n\n## Key Files\n- `src/a.py`\n\n## Critical Constraints\n- Never run it twice.\n' > "$legacy_target"
+printf '# Legacy\n\n## Key Files\n- `src/a.py`\n\n## Critical Constraints\n- Never run it twice.\n- Never run it on Fridays.\n' > "$proposal"
+adm_stage "$legacy_rel"
+adm_rc=$?
+assert_cmd "an edit beside an existing violation stages" test "$adm_rc" = "0"
+legacy_staged=$(json_field "$stage_json" staged_abs)
+adm_apply "$legacy_rel" "$legacy_staged" "$legacy_target"
+adm_rc=$?
+assert_cmd "an edit beside an existing violation applies" test "$adm_rc" = "0"
+assert_cmd "the legacy edit landed" grep -q 'Fridays' "$legacy_target"
+
+printf '# Legacy\n\n## Key Files\n- `src/a.py`\n\n## Critical Constraints\n- Never run it twice.\n- Never run it on Fridays.\n\n## Deployment\n- ship it\n' > "$proposal"
+adm_stage "$legacy_rel"
+adm_rc=$?
+assert_cmd "a second banned heading in a legacy file is refused" test "$adm_rc" = "6"
+assert_cmd "only the new heading is reported" \
+  sh -c 'grep -q "legacy.md:10 banned_inventory_heading" "$1" && ! grep -q "legacy.md:3 " "$1"' _ "$TMPROOT/adm.err"
+
+printf '# Adm\n\n```text\nunconfirmed: inside a fence\n```\n\n## Key Gotchas\n- Never touch `{owner}/{repo}` by hand.\n' > "$proposal"
+adm_stage "$adm_rel"
+adm_rc=$?
+assert_cmd "fenced markers and brace paths are admitted" test "$adm_rc" = "0"
+
+mkdir -p "$TMPROOT/workspace/kb/projects/verification"
+printf '# E\n\n## Key Files\n- x\n' > "$proposal"
+adm_stage workspace/efforts/inventory.md
+adm_rc=$?
+assert_cmd "a non-KB target is not admission-checked" test "$adm_rc" = "0"
+adm_stage workspace/kb/projects/verification/v.md
+adm_rc=$?
+assert_cmd "a reserved KB subtree is not admission-checked" test "$adm_rc" = "0"
+
+move_kb_source="$TMPROOT/workspace/efforts/to-kb.md"
+printf '# Moved\n\n## Build & Run Commands\n- make\n' > "$move_kb_source"
+move_kb_staged="$TMPROOT/workspace/tmp/to-kb-staged.md"
+printf '# Moved\n\n## Build & Run Commands\n- make\n' > "$move_kb_staged"
+python3 "$SCRIPT" apply-move --root "$TMPROOT" \
+  --target workspace/efforts/to-kb.md \
+  --destination workspace/kb/projects/moved.md \
+  --staged "$move_kb_staged" \
+  --expected-mtime-ns "$(file_mtime_ns "$move_kb_source")" \
+  --expected-sha256 "$(file_sha256 "$move_kb_source")" \
+  --expected-staged-sha256 "$(file_sha256 "$move_kb_staged")" > /dev/null 2> "$TMPROOT/adm.err"
+adm_rc=$?
+assert_cmd "apply-move into the KB refuses a banned heading the non-KB source already had" test "$adm_rc" = "6"
+assert_cmd "a refused apply-move keeps the source" test -f "$move_kb_source"
+assert_cmd "a refused apply-move creates no destination" test ! -e "$TMPROOT/workspace/kb/projects/moved.md"
+
+assert_cmd "a refused apply-move keeps the staged file" test -f "$move_kb_staged"
+
+adm_move() {
+  python3 "$SCRIPT" apply-move --root "$TMPROOT" --target "$1" --destination "$2" --staged "$3" \
+    --expected-mtime-ns "$(file_mtime_ns "$TMPROOT/$1")" \
+    --expected-sha256 "$(file_sha256 "$TMPROOT/$1")" \
+    --expected-staged-sha256 "$(file_sha256 "$3")" > /dev/null 2> "$TMPROOT/adm.err"
+}
+
+cp "$move_kb_source" "$TMPROOT/workspace/tmp/to-kb-deep.md"
+adm_move workspace/efforts/to-kb.md workspace/kb/projects/newdir/deep/moved.md "$TMPROOT/workspace/tmp/to-kb-deep.md"
+adm_rc=$?
+assert_cmd "apply-move into a new KB folder is refused" test "$adm_rc" = "6"
+assert_cmd "a refused apply-move creates no KB folder" test ! -e "$TMPROOT/workspace/kb/projects/newdir"
+
+cp "$legacy_target" "$TMPROOT/workspace/tmp/legacy-renamed.md"
+adm_move "$legacy_rel" workspace/kb/projects/legacy-renamed.md "$TMPROOT/workspace/tmp/legacy-renamed.md"
+adm_rc=$?
+assert_cmd "a KB rename keeps the source's legacy findings" test "$adm_rc" = "0"
+assert_cmd "the KB rename landed" test -f "$TMPROOT/workspace/kb/projects/legacy-renamed.md"
+legacy_target="$TMPROOT/workspace/kb/projects/legacy-renamed.md"
+legacy_rel=workspace/kb/projects/legacy-renamed.md
+
+reserved_source="$TMPROOT/workspace/kb/projects/verification/held.md"
+printf '# Held\n\n## Key Files\n- x\n' > "$reserved_source"
+cp "$reserved_source" "$TMPROOT/workspace/tmp/held-staged.md"
+adm_move workspace/kb/projects/verification/held.md workspace/kb/projects/held.md "$TMPROOT/workspace/tmp/held-staged.md"
+adm_rc=$?
+assert_cmd "a reserved KB source grants no legacy pass" test "$adm_rc" = "6"
+assert_cmd "the reserved source stays in place" test -f "$reserved_source"
+
+{ cat "$legacy_target"; printf '\n## Key Files\n- `src/b.py`\n'; } > "$proposal"
+adm_stage "$legacy_rel"
+adm_rc=$?
+assert_cmd "a second copy of a legacy heading is refused" test "$adm_rc" = "6"
+
+printf '# Adm\n\n## Key Gotchas\n- Reads need `gh api repos/<owner>/<repo>/pulls -X GET`, or they POST.\n' > "$proposal"
+adm_stage "$adm_rel"
+adm_rc=$?
+assert_cmd "a placeholder-shaped token in a code span is admitted" test "$adm_rc" = "0"
+printf '# Adm\n\n## Key Gotchas\n- Owner is <fill in the owner name>.\n' > "$proposal"
+adm_stage "$adm_rel"
+adm_rc=$?
+assert_cmd "a placeholder in prose is refused" test "$adm_rc" = "6"
+
+printf '# Map\n\n## Key Files\n- x\n' > "$proposal"
+adm_stage workspace/kb/.domain-map.md
+adm_rc=$?
+assert_cmd "the domain map is not admission-checked" test "$adm_rc" = "0"
+
+{ cat "$legacy_target"; printf -- '- Never run it at night.\n'; } > "$proposal"
+adm_stage "$legacy_rel"
+drift_staged=$(json_field "$stage_json" staged_abs)
+drift_mtime=$(file_mtime_ns "$legacy_target")
+drift_sha=$(file_sha256 "$legacy_target")
+printf '# Legacy\n\n## Critical Constraints\n- Never run it twice.\n- Cleaned up by someone else.\n' > "$legacy_target"
+cp "$legacy_target" "$TMPROOT/legacy.concurrent"
+python3 "$SCRIPT" apply --root "$TMPROOT" --target "$legacy_rel" --staged "$drift_staged" \
+  --expected-mtime-ns "$drift_mtime" --expected-sha256 "$drift_sha" \
+  --expected-staged-sha256 "$(file_sha256 "$drift_staged")" > /dev/null 2> "$TMPROOT/adm.err"
+adm_rc=$?
+assert_cmd "drift is reported before admission" test "$adm_rc" = "3"
+assert_cmd "a drifted apply keeps the concurrent edit" cmp -s "$legacy_target" "$TMPROOT/legacy.concurrent"
+
+mkdir -p "$TMPROOT/workspace/kb/general"
+printf '# Azure\n\n## Azure Pipelines\n- A stage condition skips its dependents; set dependsOn explicitly.\n' > "$proposal"
+adm_stage workspace/kb/general/azure.md
+adm_rc=$?
+assert_cmd "an inventory-named topic heading in general/ is admitted" test "$adm_rc" = "0"
+printf '# Azure\n\n## Pipelines\n- unconfirmed: retries are 3.\n' > "$proposal"
+adm_stage workspace/kb/general/azure.md
+adm_rc=$?
+assert_cmd "a marker in general/ is still refused" test "$adm_rc" = "6"
+
+open_target="$TMPROOT/workspace/kb/projects/open.md"
+printf '# Open\n\n<!-- todo\n## Critical Constraints\n- Never run it twice.\n' > "$open_target"
+{ cat "$open_target"; printf '\n## Key Files\n- x unconfirmed: guess\n'; } > "$proposal"
+adm_stage workspace/kb/projects/open.md
+adm_rc=$?
+assert_cmd "a legacy unclosed comment does not admit what follows it" test "$adm_rc" = "6"
+
+assert_cmd "guard doc documents the admission exit code" \
+  grep -q 'exits `6`' "$ROOT/.claude/docs/workspace-write-guard.md"
+
 plat_skip_summary
 if [[ "$failures" -eq 0 ]]; then
   printf '\nworkspace-write-guard tests passed.\n'
