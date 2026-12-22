@@ -13,7 +13,6 @@ import shutil
 import stat
 import sys
 import time
-from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -121,34 +120,13 @@ def read_text(path: Path | None) -> str:
 def require_admission(
     root: Path, target: Path, proposed: Path, current: Path | None
 ) -> None:
-    """Refuse a KB write that adds a block-class admission finding.
-
-    Only findings the current file does not already carry count, so an edit beside a
-    legacy violation still lands while any new one is refused. An unclosed comment is
-    never grandfathered: the scan cannot see past it, so it would admit anything below.
-    """
+    """Refuse a KB write that adds a block-class admission finding."""
     rel = kb_admission_target(root, target)
     if rel is None:
         return
-    scan = admission_scanner()
-
-    def blocks(text: str) -> list[dict[str, object]]:
-        return [
-            row for row in scan.admission_issues(text, rel) if row["action"] == "block"
-        ]
-
-    existing = Counter(
-        (row["category"], row["text"].strip())
-        for row in blocks(read_text(current))
-        if row["category"] != "unclosed_comment"
+    added = admission_scanner().added_block_findings(
+        read_text(current), read_text(proposed), rel
     )
-    added = []
-    for row in blocks(read_text(proposed)):
-        key = (row["category"], row["text"].strip())
-        if existing[key]:
-            existing[key] -= 1
-        else:
-            added.append(row)
     if added:
         findings = "\n".join(
             f"  {rel}:{row['line']} {row['category']}: {row['message']}"

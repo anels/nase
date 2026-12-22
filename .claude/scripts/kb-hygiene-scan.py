@@ -930,6 +930,27 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
     return issues
 
 
+
+def added_block_findings(current: str, proposed: str, rel_path: str) -> list[dict[str, Any]]:
+    """Block findings in `proposed` that `current` does not already carry.
+
+    An edit beside a legacy violation still lands. An unclosed comment is never
+    grandfathered: the scan cannot see past it, so it would admit anything below.
+    """
+
+    def blocks(text: str) -> list[dict[str, Any]]:
+        return [row for row in admission_issues(text, rel_path) if row["action"] == "block"]
+
+    existing = Counter((row["category"], row["text"]) for row in blocks(current) if row["category"] != "unclosed_comment")
+    added = []
+    for row in blocks(proposed):
+        key = (row["category"], row["text"])
+        if existing[key]:
+            existing[key] -= 1
+        else:
+            added.append(row)
+    return added
+
 def inventory_title(title: str) -> str:
     title = re.sub(r"\s+#+$", "", normalize_heading(title)).strip("*_ ")
     return re.sub(r"\s*\([^)]*\)$", "", title).rstrip(":")

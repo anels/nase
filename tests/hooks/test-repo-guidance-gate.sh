@@ -107,7 +107,7 @@ if [[ $status == 0 && ! -e "$WS/workspace" ]]; then
 else
   fail "observe mode writes nothing while a restore is pending: exit $status"
 fi
-if jq -e '.env.NASE_HOOK_OBSERVE == "repo-guidance-gate.sh"' "$ROOT/.claude/settings.json" >/dev/null; then
+if jq -e '.env.NASE_HOOK_OBSERVE | split(",") | index("repo-guidance-gate.sh")' "$ROOT/.claude/settings.json" >/dev/null; then
   pass "settings.json starts the gate in observe mode"
 else
   fail "settings.json starts the gate in observe mode"
