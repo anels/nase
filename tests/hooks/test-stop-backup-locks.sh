@@ -40,9 +40,9 @@ assert_exit "old lock without a pid lets the backup publish" 1 "$(count_archives
 # cutting its lock block out of the source. A dead pid makes a lock stale; a fresh
 # reclaim mutex means another run is reclaiming right now.
 dead_pid() {
-  # A native Windows pid, already exited: $! is an MSYS pid that OpenProcess
-  # cannot see, so the hook would read a "live" lock as dead or vice versa.
-  python3 -c 'import os; print(os.getpid())'
+  # A pid no process can hold. An exited process's pid is reused while the
+  # parallel gate spawns processes, and then the lock reads as live.
+  echo 2147483644
 }
 
 repo="$fixture/reclaim-repo"
