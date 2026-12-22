@@ -42,16 +42,17 @@ These fixes apply to facts inside admitted entries. A code-readable inventory se
 
 ## Admission Scan
 
-`python3 .claude/scripts/kb-hygiene-scan.py --admission --workspace-scan --root . --json` (or `--kb-file <path>` for one file) reports content that `.claude/docs/kb-template.md → Writing Conventions` keeps out of the KB. It reads nothing outside the file and never edits it.
+`python3 .claude/scripts/kb-hygiene-scan.py --admission --workspace-scan --root . --json` reports content that `.claude/docs/kb-template.md → Writing Conventions` keeps out of the KB. Pass `--kb-file <path>` instead of `--workspace-scan` to scan one file. Each file is judged on its own text, outside fences, HTML comments and backtick code spans, and the scan never edits it.
 
 | Action | Category | Meaning |
 |--------|----------|---------|
 | `block` | `banned_inventory_heading` | An H2 or H3 inventory heading from `kb-template.md → Architecture (non-obvious only)`, such as Key Files or Build & Run Commands. Rescue any gotcha under it into a topical section, then delete the section. |
-| `block` | `unverified_marker` | `unconfirmed:` or "not checked against" outside a fence or comment. Verify the claim or drop the whole entry; deleting only the marker leaves an unverified claim behind. |
-| `block` | `unresolved_placeholder` | The same placeholder pattern the hygiene pass reports. |
+| `block` | `unverified_marker` | `unconfirmed:`, or "not checked against the docs" and its variants. Verify the claim or drop the whole entry; deleting only the marker leaves an unverified claim behind. |
+| `block` | `unresolved_placeholder` | The hygiene pass's placeholder pattern. |
+| `block` | `unclosed_comment` | A `<!--` with no `-->` hides the rest of the file from readers. Close it. |
 | `advisory` | `dated_token_in_living` | A date, backticked SHA, or run ID outside a dated heading. Keep it when it is the evidence date and PR that `/nase:kb-update` asks for; drop it when it narrates history. |
 
-The scan is report-only: it exits 0 whatever it finds. A retired file is not a finding, because `.claude/docs/repo-resolution.md → Retired entries` keeps it mapped as a historical record.
+The scan is report-only: it exits 0 whatever it finds. `--workspace-scan` skips a file mapped `[retired:]`, because `.claude/docs/repo-resolution.md → Retired entries` keeps it as a historical record and its repo can no longer regenerate a deleted inventory. `--kb-file` scans whatever file it names.
 
 ## Historical Notes
 

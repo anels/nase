@@ -141,9 +141,10 @@ BANNED_INVENTORY_HEADINGS = frozenset(
         "storage / data layer",
     }
 )
-UNVERIFIED_MARKER_RE = re.compile(r"\bunconfirmed:|\bnot checked against\b", re.I)
-DATED_TOKEN_RE = re.compile(r"\b20[0-9]{2}-[0-9]{2}-[0-9]{2}\b|`[0-9a-f]{7,40}`|\bruns?\s+#?[0-9]{8,}\b", re.I)
-HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+UNVERIFIED_MARKER_RE = re.compile(r"\bunconfirmed:|\bnot checked against (?:the |official )?(?:docs|documentation)\b", re.I)
+DATED_TOKEN_RE = re.compile(
+    r"\b20[0-9]{2}-[0-9]{2}-[0-9]{2}\b|`(?=[0-9]*[a-f])[0-9a-f]{7,40}`|\bruns?\s+#?[0-9]{8,}\b", re.I
+)
 STALE_RE = re.compile(
     r"\b(stale local|stale tree|stale kb|is stale|was stale|now stale|outdated|no longer correct|incorrectly claimed|behind origin|drift correction|superseded by)\b",
     re.I,
@@ -370,14 +371,14 @@ def normalize_dated_heading_title(title: str) -> str:
     return re.sub(r"\s+", " ", title.strip().lower())
 
 
-def domain_map_targets(root: pathlib.Path) -> set[str]:
+def domain_map_targets(root: pathlib.Path, *, retired_only: bool = False) -> set[str]:
     domain_map = root / "workspace" / "kb" / ".domain-map.md"
     if not domain_map.is_file():
         return set()
     targets: set[str] = set()
     for line in strip_comments(read_domain_map_text(domain_map)).splitlines():
         match = DOMAIN_MAP_ROW_RE.match(line)
-        if match:
+        if match and (not retired_only or "[retired:" in line):
             targets.add(match.group(2).strip().removeprefix("./"))
     return targets
 
@@ -870,10 +871,11 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
     rows need a reviewer, because kb-update.md asks for an evidence date and PR on
     some entries, so a date in a living section is not wrong by itself.
     """
-    lines = HTML_COMMENT_RE.sub(lambda match: "\n" * match.group(0).count("\n"), text).splitlines()
+    lines = text.removeprefix("\ufeff").splitlines()
     fenced = fenced_lines(lines)
     stack: list[tuple[int, str, int]] = []
     issues: list[dict[str, Any]] = []
+    comment_opened = 0
 
     def add(idx: int, category: str, action: str, message: str) -> None:
         issues.append(
@@ -888,9 +890,15 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
             )
         )
 
-    for idx, line in enumerate(lines, start=1):
+    for idx, raw in enumerate(lines, start=1):
         if idx in fenced:
             continue
+        was_open = bool(comment_opened)
+        line, still_open = strip_html_comments(raw, was_open)
+        if still_open and not was_open:
+            comment_opened = idx
+        elif not still_open:
+            comment_opened = 0
         heading = HEADING_RE.match(line)
         if heading:
             level = len(heading.group(1))
@@ -898,22 +906,57 @@ def admission_issues(text: str, rel_path: str) -> list[dict[str, Any]]:
             while stack and stack[-1][0] >= level:
                 stack.pop()
             stack.append((level, title, idx))
-            bare_title = re.sub(r"\s*\([^)]*\)$", "", normalize_heading(title))
-            if level in (2, 3) and bare_title in BANNED_INVENTORY_HEADINGS:
+            if level in (2, 3) and inventory_title(title) in BANNED_INVENTORY_HEADINGS:
                 add(idx, "banned_inventory_heading", "block", "Code-readable inventory section; it lives in the repo.")
-            continue
-        if UNVERIFIED_MARKER_RE.search(line):
+        prose = BACKTICK_RE.sub("", line)
+        if UNVERIFIED_MARKER_RE.search(prose):
             add(idx, "unverified_marker", "block", "Unverified claim; verify it or drop the whole entry.")
         if PLACEHOLDER_RE.search(line):
             add(idx, "unresolved_placeholder", "block", "Placeholder remains in KB content.")
         if DATED_TOKEN_RE.search(line) and not any(heading_date(title) for _, title, _ in stack):
             add(idx, "dated_token_in_living", "advisory", "Date, SHA, or run ID in a living section; keep only evidence.")
+    if comment_opened:
+        add(comment_opened, "unclosed_comment", "block", "Unclosed HTML comment hides the rest of the file.")
     return issues
+
+
+def inventory_title(title: str) -> str:
+    title = re.sub(r"\s+#+$", "", normalize_heading(title)).strip("*_ ")
+    return re.sub(r"\s*\([^)]*\)$", "", title).rstrip(":")
+
+
+def strip_html_comments(line: str, in_comment: bool) -> tuple[str, bool]:
+    """Drop `<!-- ... -->` spans from one line, ignoring markers inside code spans.
+
+    Returns the visible text and whether a comment is still open at line end.
+    """
+    masked = BACKTICK_RE.sub(lambda match: " " * len(match.group(0)), line)
+    kept: list[str] = []
+    pos = 0
+    while pos < len(line):
+        if in_comment:
+            end = masked.find("-->", pos)
+            if end < 0:
+                break
+            pos, in_comment = end + 3, False
+        else:
+            start = masked.find("<!--", pos)
+            if start < 0:
+                kept.append(line[pos:])
+                break
+            kept.append(line[pos:start])
+            pos, in_comment = start + 4, True
+    return "".join(kept), in_comment
 
 
 def admission_scan(root: pathlib.Path, kb_file: str | None) -> dict[str, Any]:
     root = root.resolve()
-    paths = [pathlib.Path(kb_file).resolve()] if kb_file else kb_markdown_files(root)
+    if kb_file:
+        paths = [pathlib.Path(kb_file).resolve()]
+    else:
+        # repo-resolution.md -> Retired entries: a retired file is a historical record, kept as written.
+        retired = domain_map_targets(root, retired_only=True)
+        paths = [path for path in kb_markdown_files(root) if path.relative_to(root).as_posix() not in retired]
     issues: list[dict[str, Any]] = []
     for path in paths:
         try:
@@ -1182,6 +1225,8 @@ def main() -> int:
     if args.admission:
         if not args.workspace_scan and not args.kb_file:
             raise SystemExit("--admission needs --kb-file or --workspace-scan")
+        if args.workspace_scan and args.kb_file:
+            raise SystemExit("--admission takes --kb-file or --workspace-scan, not both")
         result = admission_scan(pathlib.Path(args.root), None if args.workspace_scan else args.kb_file)
     elif args.workspace_scan:
         result = workspace_scan(pathlib.Path(args.root))

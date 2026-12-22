@@ -478,7 +478,7 @@ cat > "$ADM/workspace/kb/.domain-map.md" <<'EOF'
 - adm → workspace/kb/projects/adm.md [last-updated:2026-12-01] (fixture)
 - old → workspace/kb/projects/old.md [last-updated:2026-11-01] [retired:2026-12-01] (gone)
 EOF
-printf '# Old\n\n## Overview\n- A retired project with clean content.\n- Second line.\n' > "$ADM/workspace/kb/projects/old.md"
+printf '# Old\n\n## Key Files\n- A retired project keeps its record.\n- Second line.\n' > "$ADM/workspace/kb/projects/old.md"
 cat > "$ADM/workspace/kb/projects/adm.md" <<'EOF'
 # Knowledge Base — adm
 
@@ -566,12 +566,15 @@ assert_not_contains "admission does not ban the Architecture Map parent" "$adm_f
 assert_not_contains "admission leaves the Last updated comment alone" "$adm_file_rows" "adm.md:4:"
 assert_contains "admission summary counts block rows" "$adm_file_json" '"block": 6'
 assert_contains "admission summary counts advisory rows" "$adm_file_json" '"advisory": 2'
+assert_contains "admission summary counts every row" "$adm_file_json" '"total": 8'
 
 adm_ws_json=$(python3 "$SCRIPT" --admission --workspace-scan --root "$ADM" --json 2>&1)
 adm_ws_rows=$(admission_rows <<< "$adm_ws_json")
 assert_contains "admission workspace scan covers every KB file" "$adm_ws_rows" "adm.md:7:banned_inventory_heading:block"
 # repo-resolution.md -> Retired entries: a retired file stays mapped and readable.
-assert_not_contains "admission workspace scan does not flag a clean retired file" "$adm_ws_rows" "old.md:"
+assert_not_contains "admission workspace scan skips a retired file" "$adm_ws_rows" "old.md:"
+adm_old_rows=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/old.md" --json 2>&1 | admission_rows)
+assert_contains "admission --kb-file still scans a named retired file" "$adm_old_rows" "old.md:3:banned_inventory_heading:block"
 
 adm_text=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/adm.md" 2>&1)
 assert_contains "admission text output names the rule and line" "$adm_text" "[BLOCK] workspace/kb/projects/adm.md:7 banned_inventory_heading"
@@ -584,6 +587,70 @@ if [ "$adm_err_rc" != 0 ] && grep -qF -- "--admission needs --kb-file or --works
 else
   fail=$((fail + 1))
   printf 'FAIL  admission without a target (rc=%s): %s\n' "$adm_err_rc" "$adm_err" >&2
+fi
+
+cat > "$ADM/workspace/kb/projects/edge.md" <<'EOF'
+# Edge
+
+## Known Gotchas
+- The token audience is not checked against the tenant, so any tenant token passes.
+- Reports carry an `unconfirmed:` label.
+- The sanitizer chokes on a bare `<!--` in input.
+- Timeout is `3600000` ms.
+- Fixed in `a1b2c3d4`.
+- CI runs 45486544297 flaked.
+<!-- a comment
+that spans lines -->
+- Owner is TBD.
+
+## Key Files (core) ##
+## **Build & Run Commands**
+### unconfirmed: retry is 3
+#### Deployment
+
+### 2026-11-20 — Incident
+#### Detail
+- Seen on 2026-11-20.
+
+```text
+<!-- open in fence
+```
+## Code Standards
+<!-- never closed
+EOF
+edge_rows=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/edge.md" --json 2>&1 | admission_rows)
+edge_expected='edge.md:8:dated_token_in_living:advisory
+edge.md:9:dated_token_in_living:advisory
+edge.md:12:unresolved_placeholder:block
+edge.md:14:banned_inventory_heading:block
+edge.md:15:banned_inventory_heading:block
+edge.md:16:unverified_marker:block
+edge.md:26:banned_inventory_heading:block
+edge.md:27:unclosed_comment:block'
+if [ "$edge_rows" = "$edge_expected" ]; then
+  pass=$((pass + 1))
+  printf 'PASS  admission edge cases report exactly the expected rows\n'
+else
+  fail=$((fail + 1))
+  printf 'FAIL  admission edge rows\n  expected:\n%s\n  actual:\n%s\n' "$edge_expected" "$edge_rows" >&2
+fi
+
+printf '\xef\xbb\xbf## Key Files\n- x\n' > "$ADM/workspace/kb/projects/bom.md"
+bom_rows=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/bom.md" --json 2>&1 | admission_rows)
+assert_contains "admission sees a heading after a UTF-8 BOM" "$bom_rows" "bom.md:1:banned_inventory_heading:block"
+
+printf '# Clean\n\n## Known Gotchas\n- The cache must be warm.\n' > "$ADM/clean.md"
+clean_text=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/clean.md" 2>&1)
+assert_contains "admission text output says when a file is clean" "$clean_text" "No admission issues found."
+
+combo_err=$(python3 "$SCRIPT" --admission --workspace-scan --kb-file "$ADM/clean.md" --root "$ADM" 2>&1)
+combo_rc=$?
+if [ "$combo_rc" != 0 ] && grep -qF -- "--admission takes --kb-file or --workspace-scan, not both" <<< "$combo_err"; then
+  pass=$((pass + 1))
+  printf 'PASS  admission rejects --kb-file with --workspace-scan\n'
+else
+  fail=$((fail + 1))
+  printf 'FAIL  admission --kb-file with --workspace-scan (rc=%s): %s\n' "$combo_rc" "$combo_err" >&2
 fi
 
 total=$((pass + fail))
