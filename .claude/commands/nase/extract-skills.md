@@ -137,7 +137,7 @@ Writing guidelines:
 
 ### 5.5. Failure-mode self-review (before writing)
 
-Run the staged draft against `.claude/docs/skill-authoring-contract.md → §11 Authoring self-review`. This exists because a freshly-generated skill is exactly where the six failure modes creep in - a mined pattern tends to arrive over-specified and padded with lines the model already obeys. Scan for and fix:
+Run the staged draft against `.claude/docs/skill-authoring-contract.md → 11. Authoring self-review`. This exists because a freshly-generated skill is exactly where the six failure modes creep in - a mined pattern tends to arrive over-specified and padded with lines the model already obeys. Scan for and fix:
 - **No-op** - delete any step the model would do by default (test each sentence in isolation: does it change behavior vs no instruction?). A weak "be thorough" becomes a stronger leading word or gets cut.
 - **Negation** - rewrite bare prohibitions as the positive target; keep a ban only when the target is unphraseable positively.
 - **Premature completion** - every step ends on a checkable completion criterion; make the demanding ones exhaustive ("every X accounted for", not "produce a list of X").
