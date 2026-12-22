@@ -111,7 +111,7 @@ Verdict: `PASS` (every claim verified, no regression found), `FAIL` (a claim ref
 
 Write `workspace/recaps/validate-{repo}-{pr-number-or-branch-slug}.md` with:
 
-1. Verdict, base and head SHA
+1. `Verdict: {PASS|PARTIAL|FAIL} | base: {40-hex merge-base SHA} | head: {40-hex head SHA}` on a line of its own, with no list marker, because `/nase:ship` parses it
 2. What changed, in a few plain sentences
 3. Claims: claim, before, after, status, command
 4. Gates on both sides
