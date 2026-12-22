@@ -470,6 +470,122 @@ else
 fi
 assert_contains "impossible Last updated date is reported" "$baddate_out" "not a calendar date"
 
+# Admission rules: report-only, own fixture root so the workspace-scan counts above stay put.
+ADM="$FIXTURE/adm"
+mkdir -p "$ADM/workspace/kb/projects"
+cat > "$ADM/workspace/kb/.domain-map.md" <<'EOF'
+# Domain Map
+- adm → workspace/kb/projects/adm.md [last-updated:2026-12-01] (fixture)
+- old → workspace/kb/projects/old.md [last-updated:2026-11-01] [retired:2026-12-01] (gone)
+EOF
+printf '# Old\n\n## Overview\n- A retired project with clean content.\n- Second line.\n' > "$ADM/workspace/kb/projects/old.md"
+cat > "$ADM/workspace/kb/projects/adm.md" <<'EOF'
+# Knowledge Base — adm
+
+## Overview
+<!-- Last updated: 2026-12-01 -->
+- Purpose: fixture.
+
+## Key Files
+- `src/main.py` is the entry point.
+
+## Critical Constraints
+- Never run the migration twice. The call is `gh api repos/{owner}/{repo}/pulls`.
+
+## Known Gotchas
+- The cache must be cleared first, or the build fails silently.
+
+## Brittle Boundaries
+| Boundary | Why brittle | Last incident / drift | Touch protocol |
+|---|---|---|---|
+| `api/` | shared contract | 2026-11-02 #12 | check consumers |
+
+## Architecture (non-obvious only)
+- The queue looks local but is remote. unconfirmed: the retry count is 3.
+- Since `58b1715` the job runs nightly, and runs 45486544297 failed.
+- Each entry is not checked against the docs.
+- Owner still TBD.
+
+```text
+unconfirmed: inside a fence is ignored
+## Key Files
+```
+
+<!-- unconfirmed: inside a comment is ignored -->
+
+## Change Playbook
+- Add a format through the registry.
+
+### 2026-11-20 — Incident
+- Run 46071953706 broke on 2026-11-20 at `a1b2c3d`.
+
+## Build & Run Commands
+- `make test`
+
+## Architecture Map
+### Entrypoints
+- `main.py`
+EOF
+
+admission_rows() {
+  python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+for item in data["issues"]:
+    name = item["path"].rsplit("/", 1)[-1]
+    print(":".join([name, str(item["line"]), item["category"], item["action"]]))
+' | tr -d '\r'
+}
+
+adm_file_json=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/adm.md" --json 2>&1)
+adm_file_rc=$?
+adm_file_rows=$(admission_rows <<< "$adm_file_json")
+adm_expected='adm.md:7:banned_inventory_heading:block
+adm.md:19:dated_token_in_living:advisory
+adm.md:22:unverified_marker:block
+adm.md:23:dated_token_in_living:advisory
+adm.md:24:unverified_marker:block
+adm.md:25:unresolved_placeholder:block
+adm.md:40:banned_inventory_heading:block
+adm.md:44:banned_inventory_heading:block'
+if [ "$adm_file_rc" = 0 ] && [ "$adm_file_rows" = "$adm_expected" ]; then
+  pass=$((pass + 1))
+  printf 'PASS  admission --kb-file reports exactly the expected rows and exits 0\n'
+else
+  fail=$((fail + 1))
+  printf 'FAIL  admission --kb-file rows (rc=%s)\n  expected:\n%s\n  actual:\n%s\n' "$adm_file_rc" "$adm_expected" "$adm_file_json" >&2
+fi
+assert_not_contains "admission does not flag a gotcha line" "$adm_file_rows" "adm.md:14:"
+assert_not_contains "admission does not flag {owner}/{repo}" "$adm_file_rows" "adm.md:11:"
+assert_not_contains "admission does not ban the template's Change Playbook" "$adm_file_rows" "adm.md:34:"
+assert_not_contains "admission ignores fenced markers" "$adm_file_rows" "adm.md:28:"
+assert_not_contains "admission ignores fenced headings" "$adm_file_rows" "adm.md:29:"
+assert_not_contains "admission ignores commented markers" "$adm_file_rows" "adm.md:32:"
+assert_not_contains "admission leaves dated sections alone" "$adm_file_rows" "adm.md:38:"
+assert_not_contains "admission does not ban the Architecture Map parent" "$adm_file_rows" "adm.md:43:"
+assert_not_contains "admission leaves the Last updated comment alone" "$adm_file_rows" "adm.md:4:"
+assert_contains "admission summary counts block rows" "$adm_file_json" '"block": 6'
+assert_contains "admission summary counts advisory rows" "$adm_file_json" '"advisory": 2'
+
+adm_ws_json=$(python3 "$SCRIPT" --admission --workspace-scan --root "$ADM" --json 2>&1)
+adm_ws_rows=$(admission_rows <<< "$adm_ws_json")
+assert_contains "admission workspace scan covers every KB file" "$adm_ws_rows" "adm.md:7:banned_inventory_heading:block"
+# repo-resolution.md -> Retired entries: a retired file stays mapped and readable.
+assert_not_contains "admission workspace scan does not flag a clean retired file" "$adm_ws_rows" "old.md:"
+
+adm_text=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/adm.md" 2>&1)
+assert_contains "admission text output names the rule and line" "$adm_text" "[BLOCK] workspace/kb/projects/adm.md:7 banned_inventory_heading"
+
+adm_err=$(python3 "$SCRIPT" --admission --root "$ADM" 2>&1)
+adm_err_rc=$?
+if [ "$adm_err_rc" != 0 ] && grep -qF -- "--admission needs --kb-file or --workspace-scan" <<< "$adm_err"; then
+  pass=$((pass + 1))
+  printf 'PASS  admission without a target is a usage error\n'
+else
+  fail=$((fail + 1))
+  printf 'FAIL  admission without a target (rc=%s): %s\n' "$adm_err_rc" "$adm_err" >&2
+fi
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 

@@ -31,7 +31,7 @@ Content rules: kb-lifecycle-layers.md. This file owns scope, scanning, repair au
 Capture results under `workspace/tmp/`; never paste full scanner output into chat.
 
 1. Run `python3 .claude/scripts/workspace-quality-scan.py --root . --days 30 --json` and parse every finding. A zero exit from `.claude/scripts/validate-workspace.sh` is wiring evidence, not proof of health.
-2. Run `python3 .claude/scripts/kb-hygiene-scan.py --workspace-scan --root . --json`, then scan each in-scope project KB against its repository `HEAD` where the repo is available. Record the helper path and explicit root override used.
+2. Run `python3 .claude/scripts/kb-hygiene-scan.py --workspace-scan --root . --json` and its `kb-hygiene.md → Admission Scan` pass, then scan each in-scope project KB against its repository `HEAD` where the repo is available. Record the helper path and explicit root override used.
 3. Run `bash tests/check-local-sensitive-artifacts.sh --workspace`. This full ignored-workspace pass reports only path, line, and secret kind. Classify a match only through bounded local inspection whose output is redacted before it reaches a tool result, report, or chat. Never quote, copy, diff, or store the matched value.
 4. Take the counts in `.claude/docs/kb-lifecycle-layers.md → Over-breadth needs a count`. It is not a judgment call.
 5. Run `bash .claude/scripts/validate-workspace.sh` plus the focused tests for whatever the scans flagged, typically `bash tests/check-effort-pointer-integrity.sh`. Record each command, its exit status, and the shortest decisive output.
