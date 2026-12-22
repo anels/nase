@@ -7,7 +7,7 @@ category: Reporting
 Publish a finished local `.md`/`.html` artifact as a Confluence page, preserving structure and rendering charts Confluence cannot express. Triggers: "publish to Confluence", "share this report on the wiki", "put this doc on Confluence", or a path to a local report.
 **Input:** `$ARGUMENTS` - an absolute path to a local `.md` or `.html` file. Optional: `--title`, `--rasterize-only <class>`, `--no-rasterize`, `--rasterize <selector>`, all of which pass straight through to `confluence-publish.py plan`. Two more are consumed here rather than by the script: `--space KEY` and `--parent ID` pin the destination, so the targeting ladder skips its search rungs and the confirm presents that space and parent as the only candidate.
 
-Follow `.claude/docs/external-mutation-policy.md` - every Confluence write goes through draft-first plus an `AskUserQuestion` showing the concrete payload. Conversion rules live in `.claude/docs/confluence-publish-conversion.md`; format selection and ADF mechanics in `.claude/docs/confluence-adf-pattern.md`; the ledger write follows `.claude/docs/workspace-write-guard.md` (append-only exception).
+Follow `.claude/docs/external-mutation-policy.md → The rule` - every Confluence write goes through draft-first plus an `AskUserQuestion` showing the concrete payload. Conversion rules live in `.claude/docs/confluence-publish-conversion.md → Rasterization` and `.claude/docs/confluence-publish-conversion.md → Splitting`; format selection in `.claude/docs/confluence-adf-pattern.md → Accepted write formats`; ledger writes follow `.claude/docs/workspace-write-guard.md → Append-Only Exceptions`.
 
 ## Step 1 - Input guard
 
@@ -45,7 +45,7 @@ Exit 5 = a captured chart holds an `<svg>` that draws nothing, so it would publi
 
 **Relay the font-stack warning.** `plan` warns when a stack ends in a family headless Chrome does not resolve (`ui-sans-serif`, `ui-serif`, `ui-monospace`, `-apple-system`, …): those charts publish in serif while the source looks sans-serif in a browser, so the author cannot see it without opening the PNG.
 
-**Shaping is on by default.** `plan` rewrites in-page links to the heading anchors Confluence answers to, folds runs of consecutive side-notes into one collapsed `ℹ️ Note`, stamps table column widths from each column's own content, and mirrors a source's navigation sidebar as a collapsed `Table of Contents`. Turn any of it off with `--no-group-notes`, `--no-colwidth`, `--toc never`. `.claude/docs/confluence-publish-conversion.md → In-page links and anchors` and `→ Note runs, contents and table widths` carry the rules; do not hand-patch the emitted body to get these effects, because the next month's run would need the same patch again.
+**Shaping is on by default.** `plan` rewrites in-page links to the heading anchors Confluence answers to, folds runs of consecutive side-notes into one collapsed `ℹ️ Note`, stamps table column widths from each column's own content, and mirrors a source's navigation sidebar as a collapsed `Table of Contents`. Turn any of it off with `--no-group-notes`, `--no-colwidth`, `--toc never`. `.claude/docs/confluence-publish-conversion.md → In-page links and anchors` and `.claude/docs/confluence-publish-conversion.md → Note runs, contents and table widths` carry the rules; do not hand-patch the emitted body to get these effects, because the next month's run would need the same patch again.
 
 Read `plan.json` for `title`, `pages[]`, `split_differs_without_visuals`, and `warnings` - `plan` flags a captured block that draws nothing (prose about to become an image), a `--rasterize-only` class that matched nothing (a typo that images nothing at all), and in-page links dropped because their target is a paragraph anchor rather than a heading. Relay any of them in the confirm; all three otherwise look like a clean plan.
 
@@ -73,12 +73,12 @@ python3 .claude/scripts/confluence-publish.py render --plan "workspace/tmp/confl
 
 Then per page, parent (index 0) before children, because a child needs its parent's ID:
 
-1. Create or update the page with its `page-{i}.body.html`, per the current-MCP table in `.claude/docs/confluence-adf-pattern.md`. Before the first write, call `getContentFormatGuide` and `getConfluenceSpace` once.
+1. Create or update the page with its `page-{i}.body.html`, per the current-MCP table in `.claude/docs/confluence-adf-pattern.md → Accepted write formats`. Before the first write, call `getContentFormatGuide` and `getConfluenceSpace` once.
    - Create: `createConfluenceContent` with `cloudId`, `contentType: "page"`, `title`, `parent`, `body: {format, value}`.
    - Update: `getConfluenceContent`, then `updateConfluenceContent` with `contentId`, `snapshotToken`, `body`. On `snapshot_stale`, re-read and retry.
    - `format`: `html` for an HTML source, `markdown` for a Markdown one, never `storage`.
 2. If that page has visuals, upload them and rewrite the body in place. An attachment needs a content ID, so this only works after the page exists:
-   `attach` is a gated write (`.claude/docs/external-mutation-policy.md`); the Step 5 confirm is the approval:
+   `attach` is a gated write (`.claude/docs/external-mutation-policy.md → Gate contract`); the Step 5 confirm is the approval:
    ```bash
    W=.claude/scripts/external-write-action.py
    M=$(python3 $W prepare --system confluence --summary "attach charts {i}" -- \
@@ -109,7 +109,7 @@ Then per page, parent (index 0) before children, because a child needs its paren
 
 ## Step 7 - Report and clean up
 
-Per `.claude/docs/skill-contract.md`: pointer plus ≤ 5 lines. Include the page URLs, with PNGs grouped **by the page they attach to**. Then delete `workspace/tmp/confluence-{slug}/` so a sensitive report's bodies do not reach the next backup.
+Per `.claude/docs/skill-contract.md → The contract`: pointer plus ≤ 5 lines. Include the page URLs, with PNGs grouped **by the page they attach to**. Then delete `workspace/tmp/confluence-{slug}/` so a sensitive report's bodies do not reach the next backup.
 
 Append a daily-log line per `.claude/docs/daily-log-format.md`.
 

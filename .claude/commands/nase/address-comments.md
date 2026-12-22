@@ -9,8 +9,8 @@ category: Git workflow
 
 Follow:
 
-- `.claude/docs/external-mutation-policy.md`: push, PR edit, reply, resolve, and Slack draft actions have separate gates. GitHub CLI mutations use payload-bound `external-write-action.py` manifests.
-- `.claude/docs/workspace-write-guard.md` for durable workspace writes.
+- `.claude/docs/external-mutation-policy.md → The rule` and `.claude/docs/external-mutation-policy.md → Gate contract`: push, PR edit, reply, resolve, and Slack draft actions have separate gates. GitHub CLI mutations use payload-bound `external-write-action.py` manifests.
+- `.claude/docs/workspace-write-guard.md → Default Flow` and `.claude/docs/workspace-write-guard.md → Helper Usage` for durable workspace writes.
 - `.claude/docs/repo-task-flow.md` for shared repo and PR mechanics.
 
 ## Language
