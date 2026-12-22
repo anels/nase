@@ -9,7 +9,7 @@ Find the right reviewers for one or more PRs and stage Slack DM drafts.
 
 Fan-out threshold: stay main-thread unless the request spans multiple repos, more than 20 files, more than 1000 diff lines, or the user explicitly asks for deep/batch work. Prefer compact script output before spawning agents.
 
-Follows `.claude/docs/external-mutation-policy.md` - all Slack messages go through `slack_send_message_draft` (never `_send`). This skill only stages Slack drafts; it does not assign reviewers on GitHub. The Slack DM is the request; the reviewer accepts (or declines) by reading the PR.
+Follows `.claude/docs/external-mutation-policy.md → The rule` - all Slack messages go through `slack_send_message_draft` (never `_send`). This skill only stages Slack drafts; it does not assign reviewers on GitHub. The Slack DM is the request; the reviewer accepts (or declines) by reading the PR.
 
 ## Language
 
@@ -25,7 +25,7 @@ Parse each reference with `python3 .claude/scripts/pr-github-helper.py parse "$P
 
 ## Step 2 - Fetch PR metadata (parallel per PR)
 
-Fetch PR metadata using the helper's **light** variant, which centralizes the field set from `.claude/docs/github-queries.md`:
+Fetch PR metadata using the helper's **light** variant, which centralizes the field set from `.claude/docs/github-queries.md → Light variant`:
 
 ```bash
 python3 .claude/scripts/pr-github-helper.py metadata "$PR_URL" --variant light
@@ -96,7 +96,7 @@ Cherry-picks share the same intent across different base branches. Group PRs as 
 Cherry-pick group → **one combined DM** per person listing all PR links.
 Unrelated PRs → **separate DMs** per PR per person.
 
-Follow `.claude/docs/slack-draft-style.md` and `.claude/docs/voice-profile-routing.md` with `surface=slack-dm` - apply when drafting Slack messages in Steps 7–9.
+Follow `.claude/docs/slack-draft-style.md → Formatting Mechanics`, `.claude/docs/slack-draft-style.md → Quick Checklist`, `.claude/docs/voice-profile-routing.md → Algorithm` and `.claude/docs/voice-profile-routing.md → Surface Capsules` with `surface=slack-dm` - apply when drafting Slack messages in Steps 7–9.
 
 ## Step 6b - Find an earlier Slack thread
 

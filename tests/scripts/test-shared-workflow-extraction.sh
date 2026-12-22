@@ -94,7 +94,7 @@ assert_not_contains "discuss-pr no longer reads review rules from the PR head" .
 assert_contains "pre-push step reads the auto-merge setting" .claude/docs/commit-push-pattern.md 'autoMergeRequest'
 assert_contains "pre-push step warns that the push can merge" .claude/docs/commit-push-pattern.md 'This push can merge the PR as soon as required checks pass'
 assert_contains "address-comments push questions carry the auto-merge sentence" .claude/docs/address-comments-delivery.md 'put the auto-merge sentence in that question'
-assert_contains "prep-merge push question carries the auto-merge sentence" .claude/commands/nase/prep-merge.md 'commit-push-pattern\.md. §5.*auto-merge sentence'
+assert_contains "prep-merge push question carries the auto-merge sentence" .claude/commands/nase/prep-merge.md 'commit-push-pattern\.md -> 5\. Push.*auto-merge sentence'
 assert_contains "address-comments caps fix attempts per failing check" .claude/docs/address-comments-check-fix.md 'Stop at three'
 assert_contains "address-comments asks when a check fix touches a check definition" .claude/docs/address-comments-check-fix.md "'\.github/workflows' '\.github/actions' 'CODEOWNERS'"
 assert_contains "address-comments check-definition diff starts from a working-tree snapshot" .claude/docs/address-comments-check-fix.md 'diff --name-only \{pre_check_fix_tree\} \{post_check_fix_tree\}'

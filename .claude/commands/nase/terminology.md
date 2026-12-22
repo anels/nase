@@ -10,9 +10,8 @@ sense, cross-linked with `> See also:` links.
 
 **Decision rule:** a term/glossary definition (freeform "X means Y",
 optionally scoped to a repo or domain) belongs here, not in
-`/nase:kb-update` or `/nase:learn` - see `.claude/docs/kb-write-routing.md`
-decision tree.
-Follows `.claude/docs/workspace-write-guard.md` for `workspace/kb/terminology/**`
+`/nase:kb-update` or `/nase:learn` - see `.claude/docs/kb-write-routing.md → Decision tree`.
+Follows `.claude/docs/workspace-write-guard.md → Default Flow` and `.claude/docs/workspace-write-guard.md → Helper Usage` for `workspace/kb/terminology/**`
 writes and `_index.md`. Use `python3 .claude/scripts/workspace-write-guard.py stage`
 for every full-file durable write. Follow `.claude/docs/terminology-schema.md`
 for file layout, index shape, conflict check, and retrieve/list rules.
@@ -25,7 +24,7 @@ for file layout, index shape, conflict check, and retrieve/list rules.
    English; freeform `**Definition:**` prose follows `conversation:` unless
    the term file already has a stronger local convention.
 
-0a. **Confidential marker guard:** Follow `.claude/docs/confidential-marker.md`.
+0a. **Confidential marker guard:** Follow `.claude/docs/confidential-marker.md → Skill-side guard`.
     Check only user-provided arguments and the definition being persisted,
     not this command file. If it contains `[CONFIDENTIAL]`, refuse to
     persist it and ask for a sanitized restatement.
@@ -98,7 +97,7 @@ for file layout, index shape, conflict check, and retrieve/list rules.
        context.
     4. WebSearch/WebFetch for public/vendor documentation, as a last
        resort. Skip this step when `source:private` is set (passed by
-       `.claude/docs/terminology-discovery.md`), so an internal name never
+       `.claude/docs/terminology-discovery.md → Private sources`), so an internal name never
        reaches a public search query.
 
     Sources 1 and 2 are sweeps whose answer is one sourced definition,
@@ -129,7 +128,7 @@ for file layout, index shape, conflict check, and retrieve/list rules.
 4. Follow `.claude/docs/terminology-schema.md` Part 3. If it surfaces a
    fuzzy/alias collision, fold that question into the Step 6
    `AskUserQuestion` as a second entry in the same `questions` array
-   rather than asking it on its own - `.claude/docs/skill-contract.md`
+   rather than asking it on its own - `.claude/docs/skill-contract.md → The contract`
    rule 4 wants one batched ask, and the collision is a drafting choice,
    not a mutation gate that has to fire on its own. Draft both readings
    so the batch can present either.
@@ -141,7 +140,7 @@ for file layout, index shape, conflict check, and retrieve/list rules.
    - **New scope on an existing term:** the existing file with the new
      `## Scope:` section appended and the file-level `<!-- Last updated -->`
      marker refreshed, plus the `_index.md` `Scopes` cell diff.
-6. Stage and show the diff per `.claude/docs/workspace-write-guard.md`
+6. Stage and show the diff per `.claude/docs/workspace-write-guard.md → Helper Usage`
    (`workspace-write-guard.py stage`, then `diff`), for both the term file
    and, if changed, `_index.md`. Gate with `AskUserQuestion`:
    ```
@@ -187,4 +186,4 @@ for file layout, index shape, conflict check, and retrieve/list rules.
 
 If a Define/Update write's drift check fails (target changed since
 staging), stop and report the staged file path per
-`.claude/docs/workspace-write-guard.md`; do not retry automatically.
+`.claude/docs/workspace-write-guard.md → Helper Usage`; do not retry automatically.

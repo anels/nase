@@ -3,15 +3,15 @@
   "headroom": 1.1,
   "skills": {
     "address-comments": {
-      "baseline": 87696,
-      "ceiling": 96500
+      "baseline": 75507,
+      "ceiling": 83500
     },
     "ambition": {
-      "baseline": 30585,
+      "baseline": 30578,
       "ceiling": 34000
     },
     "brainstorm": {
-      "baseline": 46524,
+      "baseline": 46517,
       "ceiling": 51500
     },
     "design": {
@@ -71,20 +71,20 @@
       "ceiling": 55500
     },
     "learn": {
-      "baseline": 75140,
-      "ceiling": 83000
+      "baseline": 43514,
+      "ceiling": 48000
     },
     "onboard": {
       "baseline": 98095,
       "ceiling": 108000
     },
     "prep-merge": {
-      "baseline": 80537,
-      "ceiling": 89000
+      "baseline": 60414,
+      "ceiling": 66500
     },
     "publish-confluence": {
-      "baseline": 89994,
-      "ceiling": 99000
+      "baseline": 46393,
+      "ceiling": 51500
     },
     "recap": {
       "baseline": 21872,
@@ -95,12 +95,16 @@
       "ceiling": 49500
     },
     "request-review": {
-      "baseline": 77440,
-      "ceiling": 85500
+      "baseline": 47945,
+      "ceiling": 53000
     },
     "restore": {
       "baseline": 8464,
       "ceiling": 9500
+    },
+    "ship": {
+      "baseline": 19352,
+      "ceiling": 21500
     },
     "simplify": {
       "baseline": 32564,
@@ -119,19 +123,19 @@
       "ceiling": 54500
     },
     "tech-digest": {
-      "baseline": 64432,
+      "baseline": 64425,
       "ceiling": 71000
     },
     "terminology": {
-      "baseline": 44889,
-      "ceiling": 49500
+      "baseline": 26610,
+      "ceiling": 29500
     },
     "today": {
       "baseline": 60598,
       "ceiling": 67000
     },
     "validate": {
-      "baseline": 74326,
+      "baseline": 74462,
       "ceiling": 82000
     },
     "worktree-sweep": {
