@@ -1773,11 +1773,18 @@ fi
 reset_token_state
 claim=$(claim_name "$$" $((now - 3600)) 3)
 printf '{}' > "$claim"
-expect_rc "a claim past its own deadline is reclaimed even with a live pid" 0 authorize_manifest
-if [[ -f "$TOKEN" && ! -e "$claim" ]]; then
-  report 1 "the overdue claim is replaced by a fresh token"
+# A forward clock jump (VM resume, NTP step) puts a live claim past its wall-clock
+# deadline; reclaiming it then would let a second executor run beside the first.
+expect_rc "a live executor keeps its claim after a forward clock jump" 2 authorize_manifest
+if [[ -e "$claim" && ! -e "$TOKEN" ]]; then
+  report 1 "the post-jump claim is left in place"
 else
-  report 0 "the overdue claim is replaced by a fresh token"
+  report 0 "the post-jump claim is left in place"
+fi
+if grep -qF -- "$claim" "$TMPDIR_TEST/err"; then
+  report 1 "the refusal names the claim holding the token"
+else
+  report 0 "the refusal names the claim holding the token" "$(cat "$TMPDIR_TEST/err")"
 fi
 
 reset_token_state
