@@ -72,6 +72,8 @@ class S:
     # written by collect_push_positionals (globals in the original)
     PUSH_REFSPECS: ClassVar[list] = []
     PUSH_UNVERIFIABLE = ""
+    PUSH_REMOTE = ""
+    PUSH_REMOTE_DYNAMIC = 0
 
 
 def run_scanner(command_string):
@@ -609,6 +611,8 @@ def collect_push_positionals():
     after_dashes = 0
     S.PUSH_REFSPECS = []
     S.PUSH_UNVERIFIABLE = ""
+    S.PUSH_REMOTE = ""
+    S.PUSH_REMOTE_DYNAMIC = 0
 
     n = len(S.NORM_ARGS)
     while idx < n:
@@ -630,6 +634,8 @@ def collect_push_positionals():
         if saw_remote == 0:
             saw_remote = 1
             remote_dynamic = S.NORM_DYN[idx]
+            S.PUSH_REMOTE = arg
+            S.PUSH_REMOTE_DYNAMIC = remote_dynamic
         else:
             S.PUSH_REFSPECS.append(arg)
             if S.NORM_DYN[idx] != 0 or push_word_is_unverifiable(arg):
@@ -678,6 +684,59 @@ def block_implicit_protected_push():
             continue
         if is_protected_branch_name(branch):
             block(protected_branch_push_msg(branch))
+
+
+GITHUB_REMOTE = re.compile(
+    r"^(?:https://(?:[^@/\s]+@)?github\.com/|ssh://git@github\.com/|git@github\.com:)"
+    r"([^/\s]+/[^/\s]+?)(?:\.git)?/?$",
+    re.IGNORECASE,
+)
+
+
+def direct_push_allowlist():
+    """GitHub repos (owner/name) the user lets take a plain push to main/master/develop."""
+    raw = os.environ.get("NASE_DIRECT_PUSH_REPOS", "")
+    return {slug.lower() for slug in re.split(r"[\s,]+", raw) if slug}
+
+
+def github_slug(url):
+    match = GITHUB_REMOTE.match(url.strip())
+    return match.group(1).lower() if match else ""
+
+
+def remote_push_slugs(directory, remote):
+    """The GitHub repo of each push URL of `remote` in `directory`; "" marks a non-GitHub URL."""
+    base = ["git"]
+    if directory:
+        base += ["-C", windows_msys_path(directory)]
+    proc = subprocess.run(
+        [*base, "remote", "get-url", "--push", "--all", remote],
+        check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    urls = proc.stdout.decode("utf-8", "replace").split() if proc.returncode == 0 else []
+    return {github_slug(url) for url in urls}
+
+
+def push_target_is_allowlisted():
+    """True only when the literal remote resolves, in every directory the push may run in,
+    to a repo in NASE_DIRECT_PUSH_REPOS and no refspec forces. Anything unreadable is not."""
+    allowlist = direct_push_allowlist()
+    remote = S.PUSH_REMOTE
+    if not allowlist or not remote or S.PUSH_REMOTE_DYNAMIC != 0 or push_word_is_unverifiable(remote):
+        return False
+    if S.GITDIR_OVERRIDE or S.GITDIR_DYNAMIC != 0 or S.WORKTREE_OVERRIDE != 0 or has_flag("--repo"):
+        return False
+    if any(refspec.startswith("+") or ":+" in refspec for refspec in S.PUSH_REFSPECS):
+        return False
+    if "/" in remote or ":" in remote:
+        return github_slug(remote) in allowlist
+    if not S.CANDIDATE_DIRS:
+        return False
+    for d in S.CANDIDATE_DIRS:
+        slugs = remote_push_slugs(d, remote) if d != "?" else set()
+        if not slugs or not slugs <= allowlist:
+            return False
+    return True
 
 
 PROTECTED_MSG = "push to protected branch (main/master/develop) per CLAUDE.md"
@@ -819,9 +878,12 @@ def apply_policy():  # noqa: C901 - one branch per git subcommand policy rule
         remote_ref = r"[^\s-][^\s]*"
         protected_ref = r"((refs/)?heads/)?(main|master|develop)"
         release_ref = r"((refs/)?heads/)?release/"
-        check(remote_ref + r"\s+\+?" + protected_ref + r"([\s:]|$)", PROTECTED_MSG)
-        check(remote_ref + r"\s+[^\s]+:\+?" + protected_ref + r"([\s]|$)", PROTECTED_MSG)
-        check(r"HEAD:\+?" + protected_ref + r"([\s]|$)", "push HEAD to protected branch")
+        # NASE_DIRECT_PUSH_REPOS lifts only these three checks; force, deletion,
+        # release/*, mirror, --all and implicit pushes stay blocked below.
+        if not push_target_is_allowlisted():
+            check(remote_ref + r"\s+\+?" + protected_ref + r"([\s:]|$)", PROTECTED_MSG)
+            check(remote_ref + r"\s+[^\s]+:\+?" + protected_ref + r"([\s]|$)", PROTECTED_MSG)
+            check(r"HEAD:\+?" + protected_ref + r"([\s]|$)", "push HEAD to protected branch")
         check(remote_ref + r"\s+\+?" + release_ref, RELEASE_MSG)
         check(remote_ref + r"\s+[^\s]+:\+?" + release_ref, RELEASE_MSG)
         check(r"HEAD:\+?" + release_ref,

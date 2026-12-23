@@ -350,6 +350,57 @@ test_unexpected_error_fails_closed atlassian-generic-write-guard.sh "$INJECT_AFT
 # The external CLI guard no longer reads its own input; the last step before Python is its
 # `python3` check, so the fault goes right after it.
 # shellcheck disable=SC2016 # A sed pattern, not a shell expansion.
+# Direct-push allowlist: NASE_DIRECT_PUSH_REPOS names GitHub repos whose
+# main/master/develop may take a plain push of an explicit refspec. Force,
+# deletion, release/*, mirror, --all and implicit pushes stay blocked.
+ALLOW_REPO=$(make_git_repo_on_branch main)
+git -C "$ALLOW_REPO" remote add origin https://github.com/Owner/Allowed.git
+git -C "$ALLOW_REPO" remote add other git@github.com:owner/other.git
+PUSHURL_REPO=$(make_git_repo_on_branch main)
+git -C "$PUSHURL_REPO" remote add origin https://github.com/owner/allowed.git
+git -C "$PUSHURL_REPO" config remote.origin.pushurl https://github.com/owner/other.git
+TWOURL_REPO=$(make_git_repo_on_branch main)
+git -C "$TWOURL_REPO" remote add origin https://github.com/owner/allowed.git
+git -C "$TWOURL_REPO" config --add remote.origin.pushurl https://github.com/owner/allowed.git
+git -C "$TWOURL_REPO" config --add remote.origin.pushurl https://github.com/owner/other.git
+trap 'rm -rf "$MAIN_REPO" "$RELEASE_REPO" "$FEATURE_REPO" "$ALLOW_REPO" "$PUSHURL_REPO" "$TWOURL_REPO"' EXIT
+
+test_case_allowlist() {
+  local desc="$1" cmd="$2" expect="$3" list="$4" rc out
+  out=$(printf '{"tool_input":{"command":%s}}' "$(printf '%s' "$cmd" | jq -Rs .)" \
+    | NASE_DIRECT_PUSH_REPOS="$list" bash "$HOOK" 2>&1)
+  rc=$?
+  _assert_hook_outcome "$expect" "$desc" "$rc" "$out"
+}
+
+AL="owner/allowed"
+test_case_allowlist "allowlist: push main" "g""it -C $ALLOW_REPO pu""sh origin main" allow "$AL"
+test_case_allowlist "allowlist: push HEAD:main" "g""it -C $ALLOW_REPO pu""sh origin HEAD:main" allow "$AL"
+test_case_allowlist "allowlist: push ref to main" "g""it -C $ALLOW_REPO pu""sh origin feat:refs/heads/main" allow "$AL"
+test_case_allowlist "allowlist: case-insensitive" "g""it -C $ALLOW_REPO pu""sh origin main" allow "x/y, Owner/Allowed"
+test_case_allowlist "allowlist: URL remote" "g""it pu""sh https://github.com/owner/allowed.git main" allow "$AL"
+test_case_allowlist "allowlist: empty list" "g""it -C $ALLOW_REPO pu""sh origin main" block ""
+test_case_allowlist "allowlist: other remote" "g""it -C $ALLOW_REPO pu""sh other main" block "$AL"
+test_case_allowlist "allowlist: other URL" "g""it pu""sh https://github.com/owner/other main" block "$AL"
+test_case_allowlist "allowlist: hook repo not listed" "g""it pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: pushurl elsewhere" "g""it -C $PUSHURL_REPO pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: one of two pushurls" "g""it -C $TWOURL_REPO pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: unknown remote" "g""it -C $ALLOW_REPO pu""sh nosuch main" block "$AL"
+test_case_allowlist "allowlist: force" "g""it -C $ALLOW_REPO pu""sh --force origin main" block "$AL"
+test_case_allowlist "allowlist: force-with-lease" "g""it -C $ALLOW_REPO pu""sh --force-with-lease origin main" block "$AL"
+test_case_allowlist "allowlist: plus refspec" "g""it -C $ALLOW_REPO pu""sh origin +main" block "$AL"
+test_case_allowlist "allowlist: plus dst refspec" "g""it -C $ALLOW_REPO pu""sh origin feat:+main" block "$AL"
+test_case_allowlist "allowlist: release branch" "g""it -C $ALLOW_REPO pu""sh origin release/1" block "$AL"
+test_case_allowlist "allowlist: delete flag" "g""it -C $ALLOW_REPO pu""sh origin --delete main" block "$AL"
+test_case_allowlist "allowlist: colon delete" "g""it -C $ALLOW_REPO pu""sh origin :main" block "$AL"
+test_case_allowlist "allowlist: mirror" "g""it -C $ALLOW_REPO pu""sh --mirror origin" block "$AL"
+test_case_allowlist "allowlist: all" "g""it -C $ALLOW_REPO pu""sh --all origin" block "$AL"
+test_case_allowlist "allowlist: implicit push" "g""it -C $ALLOW_REPO pu""sh" block "$AL"
+test_case_allowlist "allowlist: remote-only push" "g""it -C $ALLOW_REPO pu""sh origin" block "$AL"
+test_case_allowlist "allowlist: dynamic remote" "g""it -C $ALLOW_REPO pu""sh \$R main" block "$AL"
+test_case_allowlist "allowlist: --repo option" "g""it -C $ALLOW_REPO pu""sh --repo=origin origin main" block "$AL"
+test_case_allowlist "allowlist: git-dir override" "g""it --git-dir=$ALLOW_REPO/.git pu""sh origin main" block "$AL"
+
 test_unexpected_error_fails_closed external-cli-write-guard.sh 's/^nase_require python3.*$/&\nfalse/'
 test_unexpected_error_fails_closed slack-send-guard.sh "$INJECT_AFTER_INPUT"
 # The jira guard's policy is python now; the .sh is a shim whose last step is
