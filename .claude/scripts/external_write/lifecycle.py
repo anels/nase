@@ -73,17 +73,17 @@ CLAIM_NAME_RE = re.compile(r"\.executing-(?:(\d+)-(\d+)-)?[0-9a-f]{32}$")
 
 
 def claim_is_stale(claim: Path, now: float | None = None) -> bool:
-    """A claim is abandoned when its executor is gone or past its own kill deadline.
+    """A claim is abandoned when its executor is gone.
 
     The owner pid and the deadline ride in the file name, so they land atomically with the
-    rename that claims the token. The deadline also covers pid reuse: no live executor can
-    outlast its own `--timeout-seconds` by more than the grace period.
+    rename that claims the token. A live owner keeps its claim however far the wall clock
+    has moved: a clock jump (an NTP step, a VM resume) must not authorize a second
+    executor. The cost is that a recycled pid can hold an abandoned claim until that
+    process exits; authorize says so and the operator removes it.
     """
     now = time.time() if now is None else now
     match = CLAIM_NAME_RE.search(claim.name)
     if match and match.group(1):
-        if now > int(match.group(2)) + CLAIM_GRACE_SECONDS:
-            return True
         return not pid_alive(int(match.group(1)))
     try:  # pre-upgrade claim with no owner info: fall back to the longest legal run
         age = now - claim.stat().st_mtime
@@ -148,8 +148,15 @@ def cmd_authorize(args: argparse.Namespace) -> int:
             discard_dead_file(path, "expired external-write token")
         active_claim = next(path.parent.glob(f"{path.name}.executing-*"), None)
         if path.exists() or active_claim is not None:
+            # Name every claim: a reused pid can hold one with no token and no
+            # executor, and the operator has to know which file to remove.
+            held = ", ".join(
+                str(claim) for claim in sorted(path.parent.glob(f"{path.name}.executing-*"))
+            )
             raise ActionError(
-                "an external-write token is already active; execute or remove it before authorizing another action"
+                f"an external-write token is already active ({held}); wait for the executor to finish, or remove it only if you know it is abandoned"
+                if held
+                else "an external-write token is already active; execute or remove it before authorizing another action"
             )
         write_json(path, token)
     print(

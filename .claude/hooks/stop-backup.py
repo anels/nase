@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -209,7 +210,11 @@ class Backup:
 
     @staticmethod
     def path_key(path: str) -> str:
-        return path.lower() if DRIVE_RE.match(path) else path
+        # Case-insensitive everywhere: macOS APFS and Windows are, and on a
+        # case-sensitive volume this only refuses more targets, never fewer.
+        # NFD + casefold, because APFS also folds Unicode normalization and
+        # lower() maps neither "ß" to "ss" nor the composed accents.
+        return unicodedata.normalize("NFD", path).casefold()
 
     @staticmethod
     def path_contains(outer: str, inner: str) -> bool:

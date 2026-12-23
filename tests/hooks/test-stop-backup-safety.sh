@@ -30,6 +30,34 @@ else
   fail=$((fail + 1))
 fi
 
+# A case-variant spelling of a path inside the workspace is the same directory on
+# macOS and Windows; the guard compares case-insensitively so it is refused even on
+# a case-sensitive volume.
+repo="$fixture/case-target-repo"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$repo/WORKSPACE/backups" > "$repo/.local-paths"
+out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "reject a workspace target spelled in another case" 1 "$rc" "$out"
+assert_output_contains "the case-variant rejection names workspace/" "$out" "must be outside workspace/"
+
+# APFS and Windows also fold Unicode case and normalization: "ß" and "SS", or a
+# composed and a decomposed accent, name one directory there.
+repo="$fixture/Straße-repo"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$fixture/STRASSE-repo/workspace/backups" > "$repo/.local-paths"
+out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "reject a workspace target that differs only by Unicode folding" 1 "$rc" "$out"
+
+# Normalization counts too: "café" composed and decomposed are one name on APFS.
+repo="$fixture/café-repo"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$fixture/cafe$(printf '\u0301')-repo/workspace/backups" > "$repo/.local-paths"
+out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "reject a workspace target that differs only by Unicode normalization" 1 "$rc" "$out"
+
 omitbin="$fixture/omitbin"
 mkdir -p "$omitbin"
 cat > "$omitbin/zip" <<'SH'
