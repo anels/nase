@@ -94,6 +94,8 @@ assert_cmd "kb-update stays inside its 12000-byte budget" test "$(wc -c <"$KB_UP
 assert_contains "kb-intake defines the pre-approved drain" "$KB_INTAKE" "## Pre-approved drain"
 assert_contains "kb-intake scopes the drain to per-review files" "$KB_INTAKE" "kb-intake-*-pr-*.md"
 assert_contains "kb-intake names discuss-pr as a source" "$KB_INTAKE" "discuss-pr"
+assert_contains "the kb-intake candidate offers medium or low" "$KB_INTAKE" "- Confidence: {medium | low} ({tier})"
+assert_cmd "no KB entry template offers high confidence" bash -c "grep -rnE 'Confidence:(\*\*)? *[{]?([a-z]+ *[|] *)*high *([|}]|\$)' '$ROOT/.claude/docs' '$ROOT/.claude/commands'; [[ \$? -eq 1 ]]"
 assert_contains "discuss-pr has the KB capture step" "$OUTPUT" "## Step 8.5 - KB capture"
 assert_contains "discuss-pr checks the pattern ledger" "$OUTPUT" "review-pattern-ledger.py check"
 assert_cmd "discuss-pr no longer writes KB without asking" bash -c "! grep -Fq 'do **not** ask first' '$OUTPUT'"
