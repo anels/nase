@@ -19,15 +19,51 @@ A [Claude Code](https://claude.ai/code) workspace for AI-assisted engineering ac
 
 ## Quick start
 
+### Prerequisites
+
+- **[Claude Code CLI](https://code.claude.com/docs/en/overview)** - required
+- **Git** - required for hooks and report commands
+- **[GitHub CLI (`gh`)](https://cli.github.com/)** - required for PR metadata, diffs, reviews, and PR creation workflows
+- **7z or zip** - required for backups; 7z/7zz is also required to inspect and restore legacy `.7z` backups
+- **jq** - required by hooks that parse Claude Code lifecycle JSON (`block-dangerous-git.sh`, external-write guards, `track-skill.sh`, telemetry hooks)
+- **python3 (3.14+)** - required by date-range helpers, transactional workspace restore, and tech-digest archival
+
+macOS:
+
+```bash
+brew install git gh jq sevenzip python3
+```
+
+Windows (PowerShell; Git for Windows also provides the Bash that the hooks run in):
+
+```powershell
+winget install --id Git.Git -e
+winget install --id GitHub.cli -e
+winget install --id jqlang.jq -e
+winget install --id 7zip.7zip -e
+winget install --id astral-sh.uv -e
+```
+
+Then open a new terminal and install Python through uv, because the hooks call `python3`
+and the python.org installer may provide only `python`:
+
+```powershell
+uv python install 3.14 --default
+uv python update-shell
+```
+
+Add `C:\Program Files\7-Zip` to your `PATH`, because its installer does not.
+
+Open one more new terminal before you go on. Check that `python3 --version` prints 3.14 or
+later and that `git`, `gh`, `jq`, and `7z` (`7zz` on macOS) all run.
+
+### Install and first run
+
 ```bash
 git clone https://github.com/anels/nase.git my-workspace
 cd my-workspace
 claude                        # open Claude Code in this directory
 ```
-
-## Per-run model and effort
-
-Commands carry no `model:` or `effort:` frontmatter: pick both with `/model` before you run one, and your choice governs. Each workflow still suggests an effort per mode (see `.claude/docs/model-routing.md`), and subagent routing stays pinned in `.claude/roles.yaml`.
 
 Then inside Claude Code:
 
@@ -67,16 +103,7 @@ Then run `nase` from any terminal to open Claude Code in the workspace.
 
 > **Tip**: `--dangerously-skip-permissions` auto-approves tool calls but removes Claude Code's confirmation layer. Keep it off unless you trust the local hooks and tests.
 
-### Prerequisites
-
-- **[Claude Code CLI](https://code.claude.com/docs/en/overview)** - required
-- **Git** - required for hooks and report commands
-- **[GitHub CLI (`gh`)](https://cli.github.com/)** - required for PR metadata, diffs, reviews, and PR creation workflows
-- **7z or zip** - required for backups; 7z/7zz is also required to inspect and restore legacy `.7z` backups
-- **jq** - required by hooks that parse Claude Code lifecycle JSON (`block-dangerous-git.sh`, external-write guards, `track-skill.sh`, telemetry hooks)
-- **python3 (3.14+)** - required by date-range helpers, transactional workspace restore, and tech-digest archival
-
-#### Recommended agent CLI tools
+### Recommended agent CLI tools
 
 These are optional. nase still runs without them; `/nase:doctor` reports missing
 tools as warnings so skills can fall back cleanly.
@@ -108,7 +135,7 @@ only when a workflow needs that evidence. Python-package tools such as
 `--install brew` only prints Homebrew-installable formulas. Selection rules live
 in `.claude/docs/cli-tooling.md`.
 
-#### MCP servers
+### MCP servers
 
 | MCP | Used for | Setup |
 |-----|----------|-------|
@@ -371,6 +398,7 @@ The kit is tracked by git; `workspace/` is ignored and stays local. `git pull` u
 
 **Customizing for your stack:**
 
+- Pick model and effort per run: commands carry no `model:` or `effort:` frontmatter, so choose both with `/model` before you run one, and your choice governs. Each workflow still suggests an effort per mode (see `.claude/docs/model-routing.md`), and subagent routing stays pinned in `.claude/roles.yaml`.
 - Add KB domains: create `workspace/kb/general/<domain>.md` and edit `workspace/kb/.domain-map.md`
 - Add a repo: `/nase:onboard <path-or-url>`; refresh all with `/nase:onboard`
 - Change tech news sources, topics, or output sections: edit `workspace/tech-digest-config.md`
