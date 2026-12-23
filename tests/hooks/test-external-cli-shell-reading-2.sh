@@ -355,8 +355,8 @@ if [ "$have_powershell" -eq 1 ]; then
     "{\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"Set-Content -Path '$marker' -Value x; gh pr status\"}}" 0
   report "$([ -e "$marker" ] && echo 0 || echo 1)" "shell reading runs nothing"
 
-  # A hook that outlives its time limit does not block, so a long command with many
-  # escapes must still be read quickly.
+  # A hook that outlives its time limit blocks the call, so a long read-only command with
+  # many escapes must still be read quickly.
   long_command=$(python3 -c 'print("gh pr status; echo " + ("a" + chr(96) + "a") * 20000)')
   started=$SECONDS
   expect_rc "shell reading [PowerShell] long command stays quick" \

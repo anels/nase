@@ -12,9 +12,10 @@
 # then `git rev-parse --show-toplevel`. With none of them the hook is skipped
 # rather than run against the wrong tree.
 #
-# Claude Code treats only exit code 2 as blocking. Guard hooks (see is_guard_hook)
-# therefore fail closed with exit 2 when the root or the hook file is missing;
-# non-guard hooks (tracking, session) keep the fail-open behaviour.
+# Guard hooks (see is_guard_hook) fail closed with exit 2 when the root or the hook
+# file is missing. Their settings.json entries also set `onFailure: "block"`, so a
+# timeout, a crash, or a missing copy of this file blocks the call too. Non-guard
+# hooks (tracking, session) fail open and must not set it.
 #
 # Observe mode: a non-guard hook named in NASE_HOOK_OBSERVE (comma-separated)
 # still runs, but its exit 2 is logged to workspace/stats/hook-observe.jsonl and
