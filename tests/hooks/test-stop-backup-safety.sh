@@ -51,9 +51,11 @@ rc=$?
 assert_exit "reject a workspace target that differs only by Unicode folding" 1 "$rc" "$out"
 
 # Normalization counts too: "café" composed and decomposed are one name on APFS.
+# Spell the combining accent as bytes: printf's \u escape only expands in a UTF-8
+# locale, and CI runs bash with --noprofile in the C locale.
 repo="$fixture/café-repo"
 make_repo "$repo"
-printf 'backup-target=%s\n' "$fixture/cafe$(printf '\u0301')-repo/workspace/backups" > "$repo/.local-paths"
+printf 'backup-target=%s\n' "$fixture/cafe$(printf '\xcc\x81')-repo/workspace/backups" > "$repo/.local-paths"
 out=$(cd "$repo" && bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "reject a workspace target that differs only by Unicode normalization" 1 "$rc" "$out"
