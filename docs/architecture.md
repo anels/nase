@@ -88,7 +88,7 @@ Known patterns rejected at the `PreToolUse:Bash` layer before they execute:
 - `git checkout .` / `git restore .`
 - `git config --global`
 - `--no-verify` / `--no-gpg-sign` on write-oriented git commands
-- `git push` to `main` / `master` / `develop` / `release/*` (any form: `refs/...`, `HEAD:branch`, etc.)
+- `git push` to `main` / `master` / `develop` / `release/*` (any form: `refs/...`, `HEAD:branch`, etc.), except a plain push of an explicit refspec to `main` / `master` / `develop` of a GitHub repo listed in `NASE_DIRECT_PUSH_REPOS`, when every push URL of the literal remote resolves to a listed repo
 - `git push --force` to `main` / `master` / `develop`
 - `git tag -f` / `git tag --force` / `git tag -d` / `git tag --delete`
 - `git reflog expire`

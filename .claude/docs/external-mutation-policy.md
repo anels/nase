@@ -31,7 +31,7 @@ Canonical rule for skills that change state in systems outside the local workspa
 | **GitHub PR** | Opening a PR, merging, editing a description, adding labels, requesting reviewers, posting review comments - gate each, unless the autonomy level pre-authorizes the class or the user gave per-run consent (below). Default to **draft PR** when creating. Inline review comments stay AI-clean (no `Co-Authored-By` lines). |
 | **ADO pipeline** | Triggering a build is action-taking: gate it with the computed `templateParameters` shown. Use `az` CLI (`az pipelines`, `az rest` - never `curl` with `$ADO_PAT`). |
 | **Cloud resources** | `az`, `kubectl`, `terraform apply`, `snow` - any infrastructure mutation requires explicit confirmation at every autonomy level. Read-only queries (`get`, `list`, `show`, `describe`) are fine. |
-| **git push** | Push to a feature branch is OK after the standard commit sequence. Push to `main` / `master` / `develop` / `release/*` is BLOCKED by `block-dangerous-git.sh` - do not bypass. Force-push only with `--force-with-lease` after warning the user. |
+| **git push** | Push to a feature branch is OK after the standard commit sequence. Push to `main` / `master` / `develop` / `release/*` is BLOCKED by `block-dangerous-git.sh` - do not bypass. The one exception is a GitHub repo the user lists in `NASE_DIRECT_PUSH_REPOS` (comma-separated `owner/name`, set in the git-ignored `.claude/settings.local.json` env): a plain push of an explicit refspec to its `main` / `master` / `develop` from a literal remote is allowed. Force, deletion, `release/*`, `--mirror`, `--all` and implicit pushes stay blocked. Force-push only with `--force-with-lease` after warning the user. |
 
 ## Autonomy level
 
