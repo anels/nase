@@ -102,6 +102,13 @@ guarded write:
    After a correction, reopen only changed or conflicting passages you could
    not verify from the original text and diff. Report unresolved conflicts
    without extending the approved write.
+   A correction also runs a reverse lookup before the plan is final:
+   `bash .claude/scripts/kb-search.sh mentions:{relative target path}` plus the old
+   claim's two or three strongest terms. Every hit outside the target is listed as a
+   dependent with its path and heading. Those that still assert the old premise join
+   the same proposed plan as `**Status:** stale` plus
+   `**Superseded by:** {target path#heading}`; the rest are reported as unresolved.
+   A dependent is never marked without the user's approval in that same plan.
 
 The initiating skill may still decide when to write, which evidence to gather,
 and whether confirmation is required. This contract only standardizes what is
