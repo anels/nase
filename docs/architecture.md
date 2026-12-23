@@ -38,7 +38,7 @@ The kit (`.claude/`, `CLAUDE.md`, `README.md`, `docs/`) is checked in, except lo
 
 ![How a nase tool call is gated: the prompt contract shapes a Claude Code tool call, PreToolUse hooks either deny it or route it down a staged workspace write or a payload-bound external manifest, and PostToolUse hooks append telemetry.](assets/control-flow.svg)
 
-Hooks are registered in `.claude/settings.json`. Every registration calls `.claude/scripts/hook-dispatch.sh` with the hook file name, which resolves the project root (`NASE_ROOT`, then `CLAUDE_PROJECT_DIR`, then `git rev-parse --show-toplevel`), exports it as `NASE_ROOT`, and execs `.claude/hooks/<name>`. Shell output and exit codes feed back into model context.
+Hooks are registered in `.claude/settings.json`. Every registration calls `.claude/scripts/hook-dispatch.sh` with the hook file name, which resolves the project root (`NASE_ROOT`, then `CLAUDE_PROJECT_DIR`, then `git rev-parse --show-toplevel`), exports it as `NASE_ROOT`, and execs `.claude/hooks/<name>`. Shell output and exit codes feed back into model context. The entries of the guards in `is_guard_hook` also set `onFailure: "block"`, so Claude Code 2.1.295 or later blocks the call when a guard times out, crashes, or cannot start. No other hook may set it, because a tracker or a reminder must never stop work.
 
 | Hook | Event | Script | Behavior |
 |------|-------|--------|----------|
@@ -72,7 +72,7 @@ Hooks are registered in `.claude/settings.json`. Every registration calls `.clau
 | `PreToolUse:Edit\|Write\|MultiEdit` | Before a KB entry file is edited directly (observe mode) | `kb-direct-write-guard.sh` | Runs `kb-direct-write-check.py`, which builds the file as the call would leave it and blocks when it adds a `block` finding from `kb-hygiene-scan.py → Admission Scan` that the current file does not carry, the same rule `workspace-write-guard.py` enforces with exit `6`. The domain map and `projects/verification/` are not checked. Fails open. Listed in `NASE_HOOK_OBSERVE`, so today it only logs to `workspace/stats/hook-observe.jsonl`. Escape hatch `NASE_KB_DIRECT_WRITE_GUARD=0` |
 | `SubagentStop` | Subagent completed | `track-subagent.sh` | Appends a bounded subagent summary to `workspace/stats/subagent-usage.jsonl` without storing assistant message text |
 
-A hook named in `NASE_HOOK_OBSERVE` runs in observe mode. The dispatcher runs it, appends one line to `workspace/stats/hook-observe.jsonl` when it exits 2, and then exits 0. The line holds the time, hook name, tool name, session id, and tool use id. It holds no stderr and no tool input, because either can hold a secret. The six guard hooks in `is_guard_hook` ignore the list. The rollout rule is in `.claude/rules/workspace-maintenance.md`.
+A hook named in `NASE_HOOK_OBSERVE` runs in observe mode. The dispatcher runs it, appends one line to `workspace/stats/hook-observe.jsonl` when it exits 2, and then exits 0. The line holds the time, hook name, tool name, session id, and tool use id. It holds no stderr and no tool input, because either can hold a secret. The seven guard hooks in `is_guard_hook` ignore the list. The rollout rule is in `.claude/rules/workspace-maintenance.md`.
 
 `WorktreeCreate` is intentionally not wired. In Claude Code that hook replaces the default worktree creation behavior and must print the created path. `WorktreeRemove` is not wired either, because it fires only for worktrees that a `WorktreeCreate` hook created.
 

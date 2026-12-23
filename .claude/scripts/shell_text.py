@@ -24,7 +24,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 PARSER_SCRIPT = Path(__file__).with_name("powershell_argv.ps1")
-# The hook that runs this guard has 15 seconds, and one that times out does not block.
+# The hook that runs this guard has 15 seconds, then `onFailure` blocks the call. This
+# shorter limit gives a faster and clearer refusal.
 PARSER_TIMEOUT_SECONDS = 8
 PLAIN_SPACE = " \t\r\n"
 # A stand-in no shell reading here treats as special or as a space.

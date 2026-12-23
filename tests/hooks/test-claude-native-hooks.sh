@@ -177,6 +177,26 @@ else
   fail_msg "every registered hook has a positive numeric timeout (missing: $untimed)"
 fi
 
+# Claude Code runs the tool call when a hook times out or cannot start, unless the entry
+# sets onFailure to "block". Every guard entry needs it, and no other hook may have it.
+guards=$(sed -n '/^is_guard_hook() {/,/^}/p' "$ROOT/.claude/scripts/hook-dispatch.sh" |
+  grep -oE '[a-z-]+\.sh' | sort)
+blocking=$(jq -r '.hooks[][].hooks[] | select(.onFailure == "block")
+  | .command | split(" ") | last' "$settings" | tr -d '\r' | sort -u)
+lacking=$(jq -r '.hooks[][].hooks[] | select(.onFailure != "block")
+  | .command | split(" ") | last' "$settings" | tr -d '\r' | sort -u)
+unprotected=$(comm -12 <(printf '%s\n' "$guards") <(printf '%s\n' "$lacking") | paste -sd ' ' -)
+if [ -n "$guards" ] && [ -z "$unprotected" ]; then
+  pass_msg "every guard entry sets onFailure to block"
+else
+  fail_msg "every guard entry sets onFailure to block (missing: ${unprotected:-no guard list found})"
+fi
+if [ -n "$guards" ] && [ "$guards" = "$blocking" ]; then
+  pass_msg "the hooks with onFailure block are exactly the dispatcher's guards"
+else
+  fail_msg "the hooks with onFailure block are exactly the dispatcher's guards (differ: $(comm -3 <(printf '%s\n' "$guards") <(printf '%s\n' "$blocking") | tr -d '\t' | paste -sd ' ' -))"
+fi
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 

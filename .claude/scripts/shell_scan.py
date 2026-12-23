@@ -41,8 +41,9 @@ MAX_DEPTH = 12
 # A tracked variable longer than this is treated as dynamic, so `A=$A$A` repeated cannot
 # grow memory without bound.
 MAX_VAR_LEN = 4096
-# A guard that hangs is not a guard: a hook that times out exits with a status Claude Code
-# lets through. SIGALRM ends the process, which every caller reads as a failed scan.
+# `onFailure` in settings.json blocks the call when the hook itself times out. This shorter
+# limit gives a faster and clearer refusal. SIGALRM ends the process, which every caller
+# reads as a failed scan.
 SCAN_TIMEOUT_SECONDS = 5
 XARGS_INPUT = "<xargs-input>"
 
