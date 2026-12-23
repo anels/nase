@@ -103,7 +103,15 @@ assert_contains "lifecycle layers state a MUST NOT be written rule" ".claude/doc
 assert_contains "lifecycle layers keep the unknown valid-time fallback" ".claude/docs/kb-lifecycle-layers.md" "true since unknown"
 assert_contains "distillation preserves lookup terms" ".claude/docs/kb-lifecycle-layers.md" "exact identifiers"
 assert_contains "promotion checks the destination before retiring the source" ".claude/docs/kb-lifecycle-layers.md" "answer the original question"
-assert_contains "corrections check dependent claims" ".claude/docs/kb-write-routing.md" "old premise"
+assert_contains "corrections check dependent claims" ".claude/docs/kb-write-routing.md" "Fix claims that depend on the old premise"
+assert_contains "reverse lookup searches by file name" ".claude/docs/kb-write-routing.md" "'mentions:{target file name}'"
+assert_contains "reverse lookup runs one search per term" ".claude/docs/kb-write-routing.md" "kb-search.sh '<term>'\` once per term"
+assert_contains "current-state dependents are rewritten in place" ".claude/docs/kb-write-routing.md" "claim in place. Give a historical one"
+assert_contains "dependent markers use the owned syntax" ".claude/docs/kb-write-routing.md" 'kb-lifecycle-layers.md → Two times, always'
+assert_not_contains "dependent markers avoid the form the hygiene scan flags" ".claude/docs/kb-write-routing.md" '**Superseded by:**'
+assert_contains "dependents are never changed without approval" ".claude/docs/kb-write-routing.md" "never changed without the user's approval"
+assert_contains "learn asks which dependents to change" ".claude/commands/nase/learn.md" "the user approves which ones change"
+assert_contains "kb-update asks which dependents to change" ".claude/commands/nase/kb-update.md" "which dependents of a correction change"
 assert_contains "effort lifecycle points to stable kb-review section" ".claude/docs/effort-lifecycle.md" 'Deep review -> Authoritative state'
 assert_contains "kb relationship graph points to stable kb-review section" ".claude/docs/kb-relationship-graph.md" 'Deep review -> Content and relationships'
 assert_contains "kb staleness points to stable kb-review section" ".claude/docs/kb-staleness.md" 'Deep review -> Content and relationships'

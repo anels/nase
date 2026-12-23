@@ -102,14 +102,22 @@ guarded write:
    After a correction, reopen only changed or conflicting passages you could
    not verify from the original text and diff. Report unresolved conflicts
    without extending the approved write.
-   A correction also runs a reverse lookup before the plan is final:
-   `bash .claude/scripts/kb-search.sh mentions:{relative target path}` and
-   `bash .claude/scripts/kb-search.sh '<term>' '<term>'` with the old claim's two or
-   three strongest terms, sanitized per step 2; union the hits. Every hit outside the
-   target is listed as a dependent with its path and heading. Those that still assert
-   the old premise join the same proposed plan as `**Status:** stale` plus
-   `**Superseded by:** {target path#heading}`; the rest are reported as unresolved.
-   A dependent is never marked without the user's approval in that same plan.
+   A correction also runs a reverse lookup before the plan is final. Union the hits of:
+   - `bash .claude/scripts/kb-search.sh 'mentions:{target file name}'`. Use the file name
+     without its directory, because a link from the same folder carries no directory.
+   - `bash .claude/scripts/kb-search.sh '<term>'` once per term, for the old claim's two
+     or three strongest terms, sanitized per step 2. Several terms in one call match as
+     one phrase and miss an entry that holds only one of them.
+
+   When the output says `Showing the top`, rerun with each `in:<area>` it lists except
+   `other`, and report hits that stay hidden as not checked. Read each hit outside the
+   corrected entry. One that still asserts the old premise is a dependent: list its path
+   and heading, and add its repair to the same proposed plan. Rewrite a current-state
+   claim in place. Give a historical one a `Correction` or `Superseded by` line in the
+   syntax of `.claude/docs/kb-lifecycle-layers.md → Two times, always`. Report a hit you
+   cannot decide as unresolved, and drop the rest.
+   A dependent is never changed without the user's approval in that same plan. A flow
+   that does not ask reports its dependents and leaves them unchanged.
 
 The initiating skill may still decide when to write, which evidence to gather,
 and whether confirmation is required. This contract only standardizes what is
