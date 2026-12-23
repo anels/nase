@@ -400,6 +400,11 @@ test_case_allowlist "allowlist: remote-only push" "g""it -C $ALLOW_REPO pu""sh o
 test_case_allowlist "allowlist: dynamic remote" "g""it -C $ALLOW_REPO pu""sh \$R main" block "$AL"
 test_case_allowlist "allowlist: --repo option" "g""it -C $ALLOW_REPO pu""sh --repo=origin origin main" block "$AL"
 test_case_allowlist "allowlist: git-dir override" "g""it --git-dir=$ALLOW_REPO/.git pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: -c pushurl override" "g""it -C $ALLOW_REPO -c remote.origin.pushurl=https://github.com/owner/other.git pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: -c url override" "g""it -C $ALLOW_REPO -c remote.origin.url=https://github.com/owner/other.git pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: --config-env pushurl" "g""it -C $ALLOW_REPO --config-env=remote.origin.pushurl=PUSHURL_ENV pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: GIT_CONFIG pushurl" "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=remote.origin.pushurl GIT_CONFIG_VALUE_0=https://github.com/owner/other.git g""it -C $ALLOW_REPO pu""sh origin main" block "$AL"
+test_case_allowlist "allowlist: unrelated -c config" "g""it -C $ALLOW_REPO -c user.name=x pu""sh origin main" allow "$AL"
 
 test_unexpected_error_fails_closed external-cli-write-guard.sh 's/^nase_require python3.*$/&\nfalse/'
 test_unexpected_error_fails_closed slack-send-guard.sh "$INJECT_AFTER_INPUT"

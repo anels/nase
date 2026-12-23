@@ -68,6 +68,7 @@ class S:
     GITDIR_OVERRIDE = ""
     GITDIR_DYNAMIC = 0
     WORKTREE_OVERRIDE = 0
+    REMOTE_URL_OVERRIDE = 0
     CANDIDATE_DIRS: ClassVar[list] = []
     # written by collect_push_positionals (globals in the original)
     PUSH_REFSPECS: ClassVar[list] = []
@@ -151,6 +152,11 @@ def scan_git_config_value(config_value):
     key_lc = key.lower()
     value_lc = value.lower()
 
+    # A command-scoped remote or URL rewrite is invisible to the push-URL lookup
+    # the allowlist does in a subprocess, so the allowlist must not trust it.
+    if key_lc.startswith(("remote.", "url.")):
+        S.REMOTE_URL_OVERRIDE = 1
+
     if key_lc == "include.path" or (
         key_lc.startswith("includeif.") and key_lc.endswith(".path")
     ):
@@ -174,6 +180,8 @@ def scan_git_config_value(config_value):
 def scan_git_config_env_arg(config_env):
     key = config_env.split("=", 1)[0]
     key_lc = key.lower()
+    if key_lc.startswith(("remote.", "url.")):
+        S.REMOTE_URL_OVERRIDE = 1
     if key_lc == "include.path" or (
         key_lc.startswith("includeif.") and key_lc.endswith(".path")
     ):
@@ -293,7 +301,8 @@ def apply_scanned_invocation():
     keys = (
         "INV_CWDS", "INV_ARGS", "INV_DYN", "INV_ENV", "INV_ENV_DYN",
         "NORM_CMD", "NORM_ARGS", "NORM_DYN", "C_CHAIN", "C_DYNAMIC",
-        "GITDIR_OVERRIDE", "GITDIR_DYNAMIC", "WORKTREE_OVERRIDE", "CANDIDATE_DIRS",
+        "GITDIR_OVERRIDE", "GITDIR_DYNAMIC", "WORKTREE_OVERRIDE", "REMOTE_URL_OVERRIDE",
+        "CANDIDATE_DIRS",
     )
     saved = {k: getattr(S, k) for k in keys}
     try:
@@ -310,6 +319,7 @@ def apply_scanned_invocation():
         S.GITDIR_OVERRIDE = ""
         S.GITDIR_DYNAMIC = 0
         S.WORKTREE_OVERRIDE = 0
+        S.REMOTE_URL_OVERRIDE = 0
         S.CANDIDATE_DIRS = []
 
         scan_next()  # via
@@ -725,6 +735,8 @@ def push_target_is_allowlisted():
     if not allowlist or not remote or S.PUSH_REMOTE_DYNAMIC != 0 or push_word_is_unverifiable(remote):
         return False
     if S.GITDIR_OVERRIDE or S.GITDIR_DYNAMIC != 0 or S.WORKTREE_OVERRIDE != 0 or has_flag("--repo"):
+        return False
+    if S.REMOTE_URL_OVERRIDE != 0:
         return False
     if any(refspec.startswith("+") or ":+" in refspec for refspec in S.PUSH_REFSPECS):
         return False
