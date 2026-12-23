@@ -39,6 +39,16 @@ PowerShell	2	$p = Get-Date\u0000
 PowerShell	2	using namespace System.IO\n$p = Get-Date
 PowerShell	2	configuration c { Import-DscResource -ModuleName x }; $p = 1
 PowerShell	0	$p = Get-ChildItem 2>$null; $p | % -Process { $_.Name }
+PowerShell	0	$x = 'a -> b'
+PowerShell	0	$p = Get-Content 'a(1).txt'
+PowerShell	0	# see b(c)\n$p = Get-Date
+PowerShell	0	$x = Test-Path a; if($x){ Get-Date }
+PowerShell	0	$x = 1, 2; foreach($f in $x) { Write-Output $f }
+PowerShell	0	$p = Get-ChildItem | Where-Object { -not($_.Name) }
+PowerShell	0	$x = 1; function Get-Zz { param([string[]]$s) $s }; Get-Zz a
+PowerShell	0	$h = @{}; $h['a'] = [int]'1'; $env:ZZ = 'alias:x'; $h
+PowerShell	0	$x = 1; try { Get-Date } catch [System.IO.IOException] { $x }
+PowerShell	0	$x = Get-Date *>&1
 Bash	2	$p = Get-Date
 ROWS
 
@@ -76,6 +86,20 @@ PowerShell	2	$x = 1; [scriptblock]::Create($x).Invoke()
 PowerShell	2	$alias:zz = $x
 PowerShell	2	${function:Get-Zz} = $x
 PowerShell	2	$x = 1; Get-Date > a.txt
+PowerShell	2	$x = 1; Get-Date > $null/a.txt
+PowerShell	2	$d = Get-Item x; $d.Delete{}
+PowerShell	2	$f = Get-Item x; $f.\u2019Delete\u2019()
+PowerShell	2	${C:/a.txt} = Get-Date
+PowerShell	2	$x = 1; foreach (${C:/a.txt} in $x) { }
+PowerShell	2	${al`ias:dir} = 'Remove-Item'; dir x
+PowerShell	2	$f = Get-Item x; $f.IsReadOnly = $true
+PowerShell	2	$f = Get-Item x; $y, $f.IsReadOnly = 1, $true
+PowerShell	2	$f = Get-Item x; $f.Length++
+PowerShell	2	$w = [IO.StreamWriter]'a.txt'
+PowerShell	2	$w = 'a.txt' -as [IO.StreamWriter]
+PowerShell	2	[IO.StreamWriter]$w = 'a.txt'
+PowerShell	2	$x = 1; & {'Remove-Item'}.Ast.EndBlock.Extent.Text x
+PowerShell	2	$x = Get-Item a | % {'Delete'}.Ast.EndBlock.Extent.Text
 ROWS
 
 # The block names the part it could not clear and never echoes a value.
@@ -106,6 +130,8 @@ message_row PowerShell '$env:PW = hunter2' 'one program is not a known read-only
 message_row PowerShell '$env:PW=\"hunter2\"; & $x' 'named by a variable or an expression'
 message_row PowerShell '$env:GH_TOKEN = '"'hunter2'"'; gh pr list' '`$env:GH_TOKEN ...`'
 message_row PowerShell '$x = (' 'PowerShell reports a parse error'
+message_row PowerShell '${C:/hunter2} = 1' 'it uses a drive variable'
+message_row PowerShell '$x = 1; $x.hunter2 = 1' 'it uses an assignment to a property'
 
 # A `${name}` may hold quotes and separators, which a POSIX reader would act on.
 shell_rows expect_rc <<'ROWS'
@@ -347,10 +373,12 @@ import sys
 import time
 
 mode = sys.argv[1]
-one_word = b'{"errors":0,"commands":[{"words":[%s]}]}'
+one_word = b'{"errors":0,"effects":[],"commands":[{"words":[%s]}]}'
 answers = {
     "shape": b'{"errors":0}',
-    "errors": b'{"errors":1,"commands":[]}',
+    "errors": b'{"errors":1,"commands":[],"effects":[]}',
+    "no effects": b'{"errors":0,"commands":[]}',
+    "new effect": b'{"errors":0,"commands":[],"effects":["zz"]}',
     "no value": one_word % b'{"kind":"other","text":"x"}',
     "no string": one_word % b'{"kind":"expandable","text":"x","value":null}',
 }
@@ -394,6 +422,8 @@ cases = [
     ("wrong shape", fake("shape"), "PowerShell's answer could not be read"),
     ("word without value", fake("no value"), "PowerShell's answer could not be read"),
     ("expandable without text", fake("no string"), "PowerShell's answer could not be read"),
+    ("no effects", fake("no effects"), "PowerShell's answer could not be read"),
+    ("unknown effect", fake("new effect"), "PowerShell's answer could not be read"),
     ("parse error", fake("errors"), "PowerShell reports a parse error"),
     ("too slow", fake("sleep"), "PowerShell did not answer in time"),
 ]

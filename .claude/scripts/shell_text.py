@@ -52,16 +52,14 @@ READ_CMDLET_RE = re.compile(
 )
 FOREACH_NAMES = frozenset({"foreach-object", "foreach", "%"})
 FOREACH_BLOCK_OPTIONS = frozenset({"-begin", "-process", "-end"})
-# What can write or run something without a command for the parser to list: a method call
-# (a `(` right after a name), an alias or function drive, a redirect to a file.
-UNLISTED_EFFECT_RE = re.compile(
-    r"""(?P<call>[\w'")\]}]\()|(?P<drive>(?:alias|function):)|(?P<file>>(?!\s*(?:\$null\b|&1)))""",
-    re.IGNORECASE,
-)
+# What can write or run something without a command for the parser to list. The parser
+# script names each one it finds, so text in a string or a comment does not count.
 UNLISTED_EFFECTS = {
     "call": "a method call",
-    "drive": "the alias or function drive",
+    "drive": "a drive variable",
     "file": "a redirect to a file",
+    "property": "an assignment to a property",
+    "cast": "a conversion to a type that may write",
 }
 # Program names a block message may show. Any other could be a value missing its quotes.
 NAMEABLE_PROGRAM_RE = re.compile(
@@ -151,23 +149,26 @@ def word_shape(word: object) -> bool:
 
 def parse_commands(
     raw: str, find_program: Callable[[list[str]], list[str]]
-) -> list[list[dict]]:
-    """The words of every command PowerShell's parser finds in `raw`."""
+) -> tuple[list[list[dict]], list[str]]:
+    """The words of every command PowerShell's parser finds in `raw`, and its other effects."""
     output = run_parser(raw, find_powershell(find_program))
     unreadable = _RefusedError("PowerShell's answer could not be read")
     try:
         answer = json.loads(base64.b64decode(output.strip(), validate=True))
         errors = answer["errors"]
         commands = [command["words"] for command in answer["commands"]]
+        effects = answer["effects"]
     except (ValueError, KeyError, TypeError):
         raise unreadable from None
     if not isinstance(errors, int) or not all(
         isinstance(words, list) and all(map(word_shape, words)) for words in commands
     ):
         raise unreadable
+    if not isinstance(effects, list) or any(effect not in UNLISTED_EFFECTS for effect in effects):
+        raise unreadable
     if errors:
         raise _RefusedError("PowerShell reports a parse error")
-    return commands
+    return commands, effects
 
 
 def reading_word(word: dict) -> str:
@@ -219,7 +220,7 @@ def powershell_reading(
         raise _RefusedError("it opens with a `using` statement")
     if "import-dscresource" in raw.lower().replace("`", ""):
         raise _RefusedError("it names Import-DscResource")
-    commands = parse_commands(raw, find_program)
+    commands, _ = parse_commands(raw, find_program)
     for words in commands:
         # By value too: a quoted '--%' also changes which arguments PowerShell passes.
         if any("--%" in (word["text"], word["value"]) for word in words) and any(
@@ -243,18 +244,17 @@ def read_only_problem(
         return "it holds a NUL character or a lone carriage return"
     if opens_with_using(raw) or "import-dscresource" in raw.lower().replace("`", ""):
         return "it loads a module while it is parsed"
-    effect = UNLISTED_EFFECT_RE.search(raw)
-    if effect:
-        return f"it uses {UNLISTED_EFFECTS[effect.lastgroup]}, which the guard cannot judge"
     try:
-        commands = parse_commands(raw, find_program)
+        commands, effects = parse_commands(raw, find_program)
     except _RefusedError as refused:
         return str(refused)
+    if effects:
+        return f"it uses {UNLISTED_EFFECTS[effects[0]]}, which the guard cannot judge"
     advice = "Run that part as its own command, with its program name written out"
     for words in commands:
         head = words[0] if words else {"kind": "other", "text": ""}
         # The parser lists the commands inside a script block on their own.
-        if head["kind"] == "other" and head["text"].startswith("{"):
+        if head.get("block"):
             continue
         if head["kind"] != "constant":
             return f"it runs a program named by a variable or an expression. {advice}"
@@ -263,7 +263,7 @@ def read_only_problem(
             shown = f"`{name}`" if NAMEABLE_PROGRAM_RE.fullmatch(name) else "one program"
             return f"{shown} is not a known read-only cmdlet. {advice} and no assignment around it"
         if name.lower() in FOREACH_NAMES and not all(
-            word["text"].startswith("{") or word["text"].lower() in FOREACH_BLOCK_OPTIONS
+            word.get("block") or word["text"].lower() in FOREACH_BLOCK_OPTIONS
             for word in words[1:]
         ):
             return f"`{name}` calls a member by name, which the guard cannot judge"

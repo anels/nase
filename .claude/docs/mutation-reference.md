@@ -106,7 +106,8 @@ substitution, heredocs, here-strings, and the left side of a pipe into a shell. 
    part that failed without its values. A PowerShell command that names no guarded CLI gets
    a second reading from PowerShell's own parser before this check blocks it, and passes
    when every program in it is a known read-only cmdlet (`READ_CMDLET_RE` in
-   `shell_text.py`) and it holds no method call or redirect to a file. So `$p = Get-Date` passes, and `$out = git push` still blocks: the git
+   `shell_text.py`) and the parser finds no other way to write, such as a
+   method call or a redirect to a file. So `$p = Get-Date` passes, and `$out = git push` still blocks: the git
    guard does not see a `git` behind an assignment.
 
 So a dynamic construct alone does not block, and a guarded name is not what decides it in
