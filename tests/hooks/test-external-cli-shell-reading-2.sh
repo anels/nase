@@ -19,6 +19,94 @@ Bash	2	gh\u0000pr merge 1
 PowerShell	0	Write-Output 'gh'.Length\ngh pr status
 ROWS
 
+# A PowerShell statement can open with a variable or a type and still run only reads. The
+# POSIX reader sees a program built at run time; PowerShell's parser does not.
+shell_rows expect_rc <<'ROWS'
+PowerShell	0	$p = Get-Date
+PowerShell	0	$p = Get-Date; $p.Year
+PowerShell	0	& { $p = Get-Date }
+PowerShell	0	Get-ChildItem D:\\repos -Directory | ForEach-Object { $p = Join-Path $_.FullName '.x'; [pscustomobject]@{Repo=$_.Name; Has=(Test-Path $p)} } | Format-Table
+PowerShell	0	Get-NetTCPConnection -State Listen | ForEach-Object { [pscustomobject]@{Port=$_.LocalPort; Proc=(Get-Process -Id $_.OwningProcess).ProcessName} }
+PowerShell	2	$x = 'g'+'h'; & $x pr merge 1
+PowerShell	2	$x = 'g'+'h'; . $x pr merge 1
+PowerShell	2	$a = 'g'; $b = 'h'; & ($a+$b) pr merge 1
+PowerShell	2	$a = 'g'; & \"${a}h\" pr merge 1
+PowerShell	2	$x = 'gh'
+PowerShell	2	$x = gh pr merge 1
+PowerShell	2	$x = (
+PowerShell	2	$p = Get-Date\r$q = 1
+PowerShell	2	$p = Get-Date\u0000
+PowerShell	2	using namespace System.IO\n$p = Get-Date
+PowerShell	2	configuration c { Import-DscResource -ModuleName x }; $p = 1
+PowerShell	0	$p = Get-ChildItem 2>$null; $p | % -Process { $_.Name }
+Bash	2	$p = Get-Date
+ROWS
+
+# Only known read cmdlets pass that second reading. The git guard does not see a `git`
+# behind `$out =`, so this guard has to keep blocking it.
+shell_rows expect_rc <<'ROWS'
+PowerShell	2	$out = git push --force origin main
+PowerShell	2	$null = git clean -fdx
+PowerShell	2	$x = 1; { git reset --hard }
+PowerShell	2	$x = python3 .claude/scripts/confluence-publish.py attach 1 a.png
+PowerShell	2	$x = 1; iex $x
+PowerShell	2	$x = 1; ie`x $x
+PowerShell	2	$x = 1; Start-Process $x
+PowerShell	2	$x = 1; Set-Alias Get-Zz $x
+PowerShell	2	$x = 1; pwsh -Command $x
+PowerShell	2	$x = 1; ./Get-Date.ps1
+ROWS
+
+# Reads by verb, but these cmdlets write.
+for cmdlet in 'Format-Volume -DriveLetter D' 'Out-File a.txt' 'Write-EventLog -LogName a' \
+  'Convert-VHD a b' 'Get-WindowsUpdate -Install' 'ConvertTo-Zz a' 'Select-Zz a' 'Join-Zz a'; do
+  printf 'PowerShell\t2\t$x = 1; %s\n' "$cmdlet"
+done > "$TMP_ROOT/writers.tsv"
+shell_rows expect_rc < "$TMP_ROOT/writers.tsv"
+
+# Effects the parser lists no command for.
+shell_rows expect_rc <<'ROWS'
+PowerShell	2	$f = Get-ChildItem x; $f.Delete()
+PowerShell	2	$x = [IO.Directory]::Delete('D:/x', $true)
+PowerShell	2	$m = 'Delete'; $f.$m()
+PowerShell	2	$m = 'Delete'; $f.'Delete'()
+PowerShell	2	$x = Get-ChildItem | % Delete
+PowerShell	2	$x = Get-ChildItem | ForEach-Object -MemberName Delete
+PowerShell	2	$x = 1; [scriptblock]::Create($x).Invoke()
+PowerShell	2	$alias:zz = $x
+PowerShell	2	${function:Get-Zz} = $x
+PowerShell	2	$x = 1; Get-Date > a.txt
+ROWS
+
+# The block names the part it could not clear and never echoes a value.
+guard=.claude/hooks/external-cli-write-guard.sh
+message_row() {
+  local tool="$1" command="$2" want="$3"
+  if [ "$tool" = PowerShell ] && [ "$have_powershell" -eq 0 ]; then
+    skipped=$((skipped + 1))
+    return
+  fi
+  expect_rc "message [$tool] $command" "$guard" \
+    "{\"tool_name\":\"$tool\",\"tool_input\":{\"command\":\"$command\"}}" 2 "$want"
+  if [[ "$OUTPUT" == *hunter2* || "$OUTPUT" == *"raw external mutation"* ]]; then
+    report 0 "message has no value and no mutation verdict: $command" "$OUTPUT"
+  else
+    report 1 "message has no value and no mutation verdict: $command" ""
+  fi
+}
+message_row Bash 'ls; env $U claude -p hunter2' '`$U ...`'
+message_row Bash 'eval \"export TOKEN=hunter2\"' '`eval ...`'
+message_row Bash 'TOKEN=1; $X=hunter2' '`$X ...`'
+message_row Bash 'ls; az frobnicate now --password hunter2' '`az frobnicate now ...`'
+message_row Bash 'az frobnicate --password=hunter2' 'Use an explicit read-only command'
+message_row Bash 'kubectl config use-context \"a\"; ls' 'only as the whole command'
+message_row Bash 'bash -c \"$(cat hunter2)\"' 'cannot tell which program'
+message_row PowerShell '$pw = '"'hunter2'"'; iex $pw' '`iex` is not a known read-only cmdlet'
+message_row PowerShell '$env:PW = hunter2' 'one program is not a known read-only cmdlet'
+message_row PowerShell '$env:PW=\"hunter2\"; & $x' 'named by a variable or an expression'
+message_row PowerShell '$env:GH_TOKEN = '"'hunter2'"'; gh pr list' '`$env:GH_TOKEN ...`'
+message_row PowerShell '$x = (' 'PowerShell reports a parse error'
+
 # A `${name}` may hold quotes and separators, which a POSIX reader would act on.
 shell_rows expect_rc <<'ROWS'
 PowerShell	2	Write-Output ${a'}; gh pr merge 1; Write-Output ${b'}

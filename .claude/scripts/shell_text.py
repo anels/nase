@@ -37,6 +37,37 @@ FILE_EXTENSION_RE = re.compile(r"\.[A-Za-z0-9]+\Z")
 # `shlex.quote`'s bare set, plus a `~` after a letter, digit, or `_`: both shells pass
 # it as written, and a `query=@file` read is allowed only when its text stays unquoted.
 BARE_WORD_RE = re.compile(r"(?:[\w@%+=:,./-]|(?<=\w)~)+", re.ASCII)
+# Cmdlets that only read, shape, or print data, with their common aliases. A list of what
+# may pass, not of what may not: any other program, `git` included, stays blocked. Only
+# verbs that read by definition take any noun; `Format-Volume` and `Out-File` write.
+READ_CMDLET_RE = re.compile(
+    r"(?!get-windowsupdate$)(?:get|test|measure|compare)-[a-z]+"
+    r"|(?:convertto|convertfrom)-(?:json|csv|html|xml|stringdata)"
+    r"|format-(?:table|list|wide|custom|hex)|out-(?:string|null|host|default)"
+    r"|write-(?:output|host|verbose|warning|error|debug|information|progress)"
+    r"|select-(?:object|string|xml)|(?:where|foreach|sort|group)-object"
+    r"|join-(?:path|string)|split-path|resolve-path|convert-path"
+    r"|%|\?|select|where|foreach|sort|group|measure|echo|ls|dir|gci|cat|gc|gcm|gps|ps|ft|fl",
+    re.IGNORECASE,
+)
+FOREACH_NAMES = frozenset({"foreach-object", "foreach", "%"})
+FOREACH_BLOCK_OPTIONS = frozenset({"-begin", "-process", "-end"})
+# What can write or run something without a command for the parser to list: a method call
+# (a `(` right after a name), an alias or function drive, a redirect to a file.
+UNLISTED_EFFECT_RE = re.compile(
+    r"""(?P<call>[\w'")\]}]\()|(?P<drive>(?:alias|function):)|(?P<file>>(?!\s*(?:\$null\b|&1)))""",
+    re.IGNORECASE,
+)
+UNLISTED_EFFECTS = {
+    "call": "a method call",
+    "drive": "the alias or function drive",
+    "file": "a redirect to a file",
+}
+# Program names a block message may show. Any other could be a value missing its quotes.
+NAMEABLE_PROGRAM_RE = re.compile(
+    r"[a-z]+-[a-z]+|git|python3?|node|npm|uv|cmd|bash|sh|wsl|ssh|pwsh|powershell|curl|iex|iwr|irm",
+    re.IGNORECASE,
+)
 
 
 def odd_space(char: str) -> bool:
@@ -198,6 +229,45 @@ def powershell_reading(
     return "\n".join(
         reading_line(words) for words in commands if not has_no_line(words, mentions)
     )
+
+
+def read_only_problem(
+    raw: str, find_program: Callable[[list[str]], list[str]]
+) -> str | None:
+    """Why `raw` is not known to be a read, or None when PowerShell runs only read cmdlets.
+
+    `$p = Get-Date` opens with a variable, which `shell_scan` takes for a program built at
+    run time. PowerShell's parser lists only `Get-Date`.
+    """
+    if "\0" in raw or LONE_CR_RE.search(raw):
+        return "it holds a NUL character or a lone carriage return"
+    if opens_with_using(raw) or "import-dscresource" in raw.lower().replace("`", ""):
+        return "it loads a module while it is parsed"
+    effect = UNLISTED_EFFECT_RE.search(raw)
+    if effect:
+        return f"it uses {UNLISTED_EFFECTS[effect.lastgroup]}, which the guard cannot judge"
+    try:
+        commands = parse_commands(raw, find_program)
+    except _RefusedError as refused:
+        return str(refused)
+    advice = "Run that part as its own command, with its program name written out"
+    for words in commands:
+        head = words[0] if words else {"kind": "other", "text": ""}
+        # The parser lists the commands inside a script block on their own.
+        if head["kind"] == "other" and head["text"].startswith("{"):
+            continue
+        if head["kind"] != "constant":
+            return f"it runs a program named by a variable or an expression. {advice}"
+        name = head["value"]
+        if not READ_CMDLET_RE.fullmatch(name):
+            shown = f"`{name}`" if NAMEABLE_PROGRAM_RE.fullmatch(name) else "one program"
+            return f"{shown} is not a known read-only cmdlet. {advice} and no assignment around it"
+        if name.lower() in FOREACH_NAMES and not all(
+            word["text"].startswith("{") or word["text"].lower() in FOREACH_BLOCK_OPTIONS
+            for word in words[1:]
+        ):
+            return f"`{name}` calls a member by name, which the guard cannot judge"
+    return None
 
 
 def read(
