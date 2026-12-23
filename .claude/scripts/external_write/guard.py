@@ -132,8 +132,11 @@ def hides_http_options(invocation: shell_scan.Invocation, word_splits: bool) -> 
     return False
 
 
-def command_argvs(result: shell_scan.ScanResult):
-    """Yield the argv of every program the scanned command would run.
+def judged_commands(result: shell_scan.ScanResult):
+    """Yield `(argv, words)` for every program the scanned command would run.
+
+    `argv` is what `classify` judges and `words` is what the command says there, so a
+    block can name the part it could not read.
 
     Parsing is `shell_scan`'s job. What stays here is the policy: an invocation whose
     program cannot be bound, a shell fed from a pipe or here-string, and a construct
@@ -161,17 +164,39 @@ def command_argvs(result: shell_scan.ScanResult):
             or (invocation.glob and invocation.glob[0])
             or invocation.name in UNBINDABLE_HEADS
         ):
-            yield [UNRECOGNIZED_SHELL_COMMAND]
+            yield [UNRECOGNIZED_SHELL_COMMAND], invocation.argv
             continue
-        yield invocation.argv
+        yield invocation.argv, invocation.argv
         if (
             invocation.is_shell()
             and invocation.script_stdin
             and invocation.stdin in {"pipe", "herestring"}
         ):
-            yield [UNRECOGNIZED_SHELL_COMMAND]
+            yield [UNRECOGNIZED_SHELL_COMMAND], invocation.argv
     if result.nested_opaque:
-        yield [UNRECOGNIZED_SHELL_COMMAND]
+        yield [UNRECOGNIZED_SHELL_COMMAND], ["nested-script"]
+
+
+def command_argvs(result: shell_scan.ScanResult):
+    """Yield the argv `classify` judges for every program the scanned command would run."""
+    for argv, _ in judged_commands(result):
+        yield argv
+
+
+def excerpt(argv: list[str], words: list[str]) -> str:
+    """The start of a command, for a block message, without values that may be secret.
+
+    A guarded CLI shows its subcommands. Any other part shows its first word only, up to a
+    space, a quote, or `=`, because in `$pw = hunter2` or `eval "TOKEN=x"` the next word is a value.
+    """
+    shown = [re.split(r"[\s='\"]", words[0], maxsplit=1)[0][:40]]
+    if argv != [UNRECOGNIZED_SHELL_COMMAND]:
+        for word in words[1:3]:
+            if not re.fullmatch(r"[A-Za-z][\w-]{0,39}", word):
+                break
+            shown.append(word)
+    more = len(words) > len(shown) or shown[0] != words[0]
+    return f"`{' '.join(shown)}{' ...' if more else ''}`"
 
 
 # Programs whose arguments are data to them, so a guarded CLI name among those arguments
@@ -431,8 +456,49 @@ def lone_direct_gh_call(command: str, result: shell_scan.ScanResult) -> bool:
     )
 
 
-def guard_scan(command: str, cwd: str | None, inexact: bool, powershell: bool = False) -> int:
-    """Judge one reading of a command: 0 to allow it, 10 to block it."""
+def report_unrecognized(
+    judged: list[tuple[list[str], list[str]]], powershell_problem: str | None
+) -> None:
+    """Say which part of a command the guard could not clear, and what to change."""
+    unread = [
+        (argv, words) for argv, words in judged if classify(argv).kind == "unrecognized"
+    ]
+    # With none, an exact-word rule failed: the whole command has to be that one read.
+    argv, words = unread[0] if unread else next(
+        pair for pair in judged if classify(pair[0]) in EXACT_WORD_RULES
+    )
+    part = f": {excerpt(argv, words)}"
+    if powershell_problem:
+        # PowerShell's parser knows the cause; the first unread part is often an assignment.
+        part = ""
+        why = f"PowerShell reading: {powershell_problem}."
+    elif argv == [UNRECOGNIZED_SHELL_COMMAND]:
+        why = (
+            "The guard cannot tell which program this part runs. Write the program name out, "
+            "without a variable, an assignment, eval, source, alias, or a pipe into a shell."
+        )
+    elif unread:
+        why = (
+            "Use an explicit read-only command or prepare an allowlisted payload-bound "
+            "mutation action with .claude/scripts/external-write-action.py."
+        )
+    else:
+        why = "This form passes only as the whole command, in plain single-spaced words."
+    print(f"BLOCKED: unrecognized external CLI command{part}\n  {why}", file=sys.stderr)
+
+
+def guard_scan(
+    command: str,
+    cwd: str | None,
+    inexact: bool,
+    powershell: bool = False,
+    raw: str | None = None,
+) -> int:
+    """Judge one reading of a command: 0 to allow it, 10 to block it.
+
+    `raw` is the text as PowerShell receives it. Passing it lets PowerShell's own parser
+    clear a command that this scan cannot bind.
+    """
     result = shell_scan.scan(command)
     GRAPHQL_FILE_BASE.clear()
     if (
@@ -462,7 +528,9 @@ def guard_scan(command: str, cwd: str | None, inexact: bool, powershell: bool = 
             file=sys.stderr,
         )
         return 10
-    argvs = list(command_argvs(result)) + list(carrier_argvs(result, command))
+    judged = list(judged_commands(result))
+    judged += [(argv, argv) for argv in carrier_argvs(result, command)]
+    argvs = [argv for argv, _ in judged]
     classes = {classify(argv) for argv in argvs}
     kinds = {found.kind for found in classes}
     if "mutation" in kinds:
@@ -475,11 +543,14 @@ def guard_scan(command: str, cwd: str | None, inexact: bool, powershell: bool = 
     if "unrecognized" in kinds or (
         classes & EXACT_WORD_RULES and (inexact or not runs_exactly(command, argvs))
     ):
-        print(
-            "BLOCKED: unrecognized external CLI command. Use an explicit read-only command or "
-            "prepare an allowlisted payload-bound mutation action.",
-            file=sys.stderr,
-        )
+        problem = None
+        # `guard_shell_text` parses a command that names a guarded CLI. Parsing only the
+        # others here keeps it to one PowerShell start within the hook's time limit.
+        if raw is not None and not mentions_guarded_in_any_shell(raw):
+            problem = shell_text.read_only_problem(raw, launch_argv)
+            if problem is None:
+                return 0
+        report_unrecognized(judged, problem)
         return 10
     if any(hides_http_options(found, not powershell) for found in result.invocations):
         print(
@@ -664,7 +735,8 @@ def cmd_guard(args: argparse.Namespace) -> int:
             return 0
         if getattr(args, "gh_api_declaration", False):
             return gh_api_declaration_scan(call.scanned)
-        verdict = guard_scan(call.scanned, call.cwd, call.inexact, call.powershell)
+        raw = call.command if call.powershell else None
+        verdict = guard_scan(call.scanned, call.cwd, call.inexact, call.powershell, raw)
         if verdict:
             return verdict
         return guard_shell_text(call.command, call.scanned, call.powershell)

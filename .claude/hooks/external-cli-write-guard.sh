@@ -28,6 +28,6 @@ GUARD_RC=0
 python3 "$HOOK_DIR/../scripts/external-write-action.py" guard --hook-payload || GUARD_RC=$?
 case "$GUARD_RC" in
   0) ;;
-  10) block 'raw external mutation is not allowed; use external-write-action.py with an approved manifest' ;;
+  10) block 'not allowed as written; the reason is above' ;;
   *) block "the guard could not inspect this command (exit $GUARD_RC); failing closed. This is a guard failure, not a verdict on the command." ;;
 esac

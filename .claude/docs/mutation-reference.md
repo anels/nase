@@ -102,7 +102,13 @@ substitution, heredocs, here-strings, and the left side of a pipe into a shell. 
    names no guarded CLI, and no substitution builds text. It is the same position as
    `bash deploy.sh` (see "What this guard cannot see" below), so a loop over `uip` commands
    runs. `bash -c "$@"`, `bash -c "$line pr merge"`, `bash -c "$(...)"`, and the same loop
-   with `gh` named anywhere in the text still block.
+   with `gh` named anywhere in the text still block. The block message names the
+   part that failed without its values. A PowerShell command that names no guarded CLI gets
+   a second reading from PowerShell's own parser before this check blocks it, and passes
+   when every program in it is a known read-only cmdlet (`READ_CMDLET_RE` in
+   `shell_text.py`) and the parser finds no other way to write, such as a
+   method call or a redirect to a file. So `$p = Get-Date` passes, and `$out = git push` still blocks: the git
+   guard does not see a `git` behind an assignment.
 
 So a dynamic construct alone does not block, and a guarded name is not what decides it in
 every case: check 1 needs the name, check 3 does not. A `$(git rev-parse HEAD)` inside an
