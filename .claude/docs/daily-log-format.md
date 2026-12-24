@@ -15,8 +15,10 @@ Use today's date, meaning the local calendar day (`.claude/scripts/nase_time.py:
 Append with the helper rather than by hand, because it owns the date, header, section placement, and entry shape:
 
 ```bash
-python3 .claude/scripts/daily-log-append.py {skill-tag} "{one-line summary}"
+python3 .claude/scripts/daily-log-append.py {skill-tag} '{one-line summary}'
 ```
+
+Keep the single quotes, and write a summary that contains no single quote. Inside double quotes the shell runs a `$(...)` or a backtick from the summary.
 
 ## Entry Format
 

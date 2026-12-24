@@ -428,22 +428,71 @@ python3 .claude/scripts/lookup.py --file "{resolved target}" --out "{repo}"
 ```
 EOF
 python3 "$SCRIPT" --format json "$QUOTE_DIR/double.md" > "$QUOTE_DIR/double.json"
+double_status=$?
 python3 "$SCRIPT" --format json "$QUOTE_DIR/single.md" > "$QUOTE_DIR/single.json"
-check "double-quoted free-text placeholders warn in prose and fences" python3 - "$QUOTE_DIR/double.json" <<'PY'
+check "double-quoted free-text placeholders fail in prose and fences" python3 - "$QUOTE_DIR/double.json" <<'PY'
 import json
 import sys
 result = json.load(open(sys.argv[1]))["results"][0]
 lines = sorted(f["line"] for f in result["findings"] if f["pattern"] == "double-quoted free-text placeholder")
 assert lines == [3, 6], lines
-assert result["verdict"] == "WARN", result["verdict"]
+assert result["verdict"] == "FAIL", result["verdict"]
 PY
+check "double-quoted free text exits 1" test "$double_status" -eq 1
 check "single-quoted and path placeholders stay clean" python3 - "$QUOTE_DIR/single.json" <<'PY'
 import json
 import sys
 result = json.load(open(sys.argv[1]))["results"][0]
 assert result["verdict"] == "PASS", result["findings"]
 PY
+cat > "$QUOTE_DIR/missed.md" <<'EOF'
+# Shapes the rule once missed
+
+Never call the other skill here. Run `grep -ril "<workflow keyword>" docs` first.
+
+Read one section with `kb-section.py get {target} "<heading>"`.
+
+```bash
+printf '%s\n' "{the PR body, verbatim}" > "$BODY_FILE"
+```
+EOF
+cat > "$QUOTE_DIR/warning.md" <<'EOF'
+# A warning about the pattern
+
+Quote the summary. Never write `lookup.py "<summary>"` in a skill.
+EOF
+python3 "$SCRIPT" --format json "$QUOTE_DIR/missed.md" > "$QUOTE_DIR/missed.json"
+python3 "$SCRIPT" --format json "$QUOTE_DIR/warning.md" > "$QUOTE_DIR/warning.json"
+check "free text fails after an unrelated Never, in a heading, and in printf" python3 - "$QUOTE_DIR/missed.json" <<'PY'
+import json
+import sys
+result = json.load(open(sys.argv[1]))["results"][0]
+lines = sorted(f["line"] for f in result["findings"] if f["pattern"] == "double-quoted free-text placeholder")
+assert lines == [3, 5, 8], lines
+PY
+check "a sentence that warns about the pattern stays clean" python3 - "$QUOTE_DIR/warning.json" <<'PY'
+import json
+import sys
+result = json.load(open(sys.argv[1]))["results"][0]
+assert result["verdict"] == "PASS", result["findings"]
+PY
 rm -rf "$QUOTE_DIR"
+
+SHIPPED_DIR=$(mktemp -d)
+mkdir -p "$SHIPPED_DIR/.claude/commands/nase/workspace" "$SHIPPED_DIR/workspace/skills"
+printf '# Clean\n' > "$SHIPPED_DIR/.claude/commands/nase/clean.md"
+cp "$FIXTURE/risky.md" "$SHIPPED_DIR/.claude/commands/nase/workspace/local.md"
+cp "$FIXTURE/risky.md" "$SHIPPED_DIR/workspace/skills/local.md"
+python3 "$SCRIPT" --root "$SHIPPED_DIR" --format json shipped > "$SHIPPED_DIR/shipped.json"
+shipped_status=$?
+check "shipped ignores local skills under workspace" test "$shipped_status" -eq 0
+check "shipped scans the tracked commands" python3 - "$SHIPPED_DIR/shipped.json" <<'PY'
+import json
+import sys
+files = [item["file"] for item in json.load(open(sys.argv[1]))["results"]]
+assert files == [".claude/commands/nase/clean.md"], files
+PY
+rm -rf "$SHIPPED_DIR"
 
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"

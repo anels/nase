@@ -17,10 +17,12 @@ Initialize only this checkout's ignored workspace state. Existing values are def
 6. Create the skeleton in one bounded command:
 
 ```bash
-mkdir -p workspace/kb/projects workspace/kb/general workspace/kb/cross-project workspace/kb/ops workspace/tasks workspace/efforts/done workspace/efforts/archive workspace/logs workspace/journals workspace/recaps workspace/stats workspace/tmp workspace/skills
+mkdir -p workspace/kb/projects workspace/kb/general workspace/kb/cross-project workspace/kb/ops workspace/tasks workspace/efforts/done workspace/efforts/archive workspace/logs workspace/journals workspace/recaps workspace/stats workspace/tmp workspace/skills workspace/memory
 ```
 
 7. Write only missing stubs and preserve existing content. Create `workspace/config.md`, `workspace/context.md`, `workspace/kb/.domain-map.md`, task/log directories, and `.local-paths` entries needed on this machine. Also create a `workspace/tech-digest-config.md` stub with empty `## Sources`, `## Filter Topics`, and `## Output Sections` headings, which `/nase:tech-digest` reads.
+
+   Set `autoMemoryDirectory` in `.claude/settings.local.json` to the absolute path of this checkout's `workspace/memory`, and keep every other key in the file. Claude Code ignores a relative path, so the key cannot live in the tracked `settings.json`. If the key already holds a different value, keep it and report it. If memory files exist in Claude Code's default folder (`~/.claude/projects/<project>/memory/`), print that path and offer to copy them. Never delete them, and never overwrite a file with the same name; list each file skipped for that reason.
 8. Follow `.claude/docs/workspace-runtime-config.md` for key names and language-key placement. Machine-specific paths stay in `.local-paths`, never tracked docs.
 9. Run `/nase:doctor`. Treat failed required checks as incomplete initialization.
 10. Offer the optional repository star only after setup succeeds. It is a GitHub mutation, so it goes through `.claude/docs/external-mutation-policy.md` and a payload-bound `external-write-action.py` manifest like any other; a raw `gh` star fails closed at the CLI guard. Skip it silently when the user declines.

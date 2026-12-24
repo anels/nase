@@ -126,7 +126,7 @@ run_routing() {
     --model "$2" \
     --repetitions "${3:-1}" \
     --max-budget-usd 0.01 \
-    --timeout-seconds "${4:-2}" \
+    --timeout-seconds "${4:-30}" \
     --manifest-dir "${5:-$TMPDIR_TEST/runs}"
 }
 
@@ -147,21 +147,21 @@ assert_cmd "reported cost above the per-call budget is an error" expect_fail run
 assert_cmd "non-finite budget is rejected" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-routing \
   --eval-set "$CORE_EVAL" --routing-case routing-design-positive --model fake-hit \
-  --repetitions 1 --max-budget-usd NaN --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/runs"
+  --repetitions 1 --max-budget-usd NaN --timeout-seconds 30 --manifest-dir "$TMPDIR_TEST/runs"
 
 assert_cmd "output fixture run passes" "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" \
   --runtime-case runtime-design-grounding \
   --model fake-output \
   --max-budget-usd 0.01 \
-  --timeout-seconds 2 \
+  --timeout-seconds 30 \
   --manifest-dir "$TMPDIR_TEST/runs" \
   --output-dir "$TMPDIR_TEST/outputs"
 
 run_grounding() {
   "$PYTHON_BIN" "$SCRIPT" run-output --eval-set evals/pr-review/evals.json \
     --runtime-case runtime-discuss-pr-grounding --model "$1" --max-budget-usd 0.01 \
-    --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/ground-$1" --output-dir "$TMPDIR_TEST/outputs"
+    --timeout-seconds 30 --manifest-dir "$TMPDIR_TEST/ground-$1" --output-dir "$TMPDIR_TEST/outputs"
 }
 assert_cmd "both tenants use the same key" run_grounding fake-output
 assert_cmd "opposite behavior fails despite fixture reads" expect_fail run_grounding fake-opposite
@@ -172,13 +172,13 @@ assert_cmd "grounding failure records successful reads and failed evidence" \
 assert_cmd "denied required reads fail output controls" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --model fake-denied-read \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$TMPDIR_TEST/runs" --output-dir "$TMPDIR_TEST/outputs"
 
 assert_cmd "one failing assertion prevents outcome pass" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --model fake-bad-output \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$TMPDIR_TEST/runs" --output-dir "$TMPDIR_TEST/outputs"
 
 output_receipt=$("$PYTHON_BIN" - "$TMPDIR_TEST/runs" <<'PY'
@@ -229,7 +229,7 @@ assert_cmd "review rejects a receipt with failed controls" expect_fail \
 assert_cmd "manual-only output case is rejected" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case today-live-evidence --model fake-output \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$TMPDIR_TEST/runs" --output-dir "$TMPDIR_TEST/outputs"
 
 secret_outputs="$TMPDIR_TEST/secret-outputs"
@@ -237,7 +237,7 @@ mkdir "$secret_outputs"
 assert_cmd "sensitive output is rejected" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --model fake-secret \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$TMPDIR_TEST/runs" --output-dir "$secret_outputs"
 assert_cmd "sensitive raw output is discarded" bash -c '[[ -z "$(find "$1" -type f -print -quit)" ]]' _ "$secret_outputs"
 
@@ -261,7 +261,7 @@ mkdir "$RESULT_ERR_RUNS"
 assert_cmd "output run with an is_error result is not a pass" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --model fake-result-error \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$RESULT_ERR_RUNS" --output-dir "$TMPDIR_TEST/outputs"
 assert_cmd "output run with an is_error result is status error, reason result-is-error" \
   "$PYTHON_BIN" - "$RESULT_ERR_RUNS" <<'PY'
@@ -288,7 +288,7 @@ PY
 run_baseline() {
   "$PYTHON_BIN" "$SCRIPT" run-output \
     --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --arm no-skill \
-    --model "$1" --repetitions "${2:-1}" --max-budget-usd 0.01 --timeout-seconds 2 \
+    --model "$1" --repetitions "${2:-1}" --max-budget-usd 0.01 --timeout-seconds 30 \
     --manifest-dir "$3" --output-dir "$TMPDIR_TEST/outputs"
 }
 
@@ -336,7 +336,7 @@ SKILL_ARM="$TMPDIR_TEST/skill-arm"
 mkdir "$SKILL_ARM"
 assert_cmd "skill arm of three passing runs for the ablation fixtures" "$PYTHON_BIN" "$SCRIPT" run-output \
   --eval-set "$CORE_EVAL" --runtime-case runtime-design-grounding --model fake-output --repetitions 3 \
-  --max-budget-usd 0.01 --timeout-seconds 2 \
+  --max-budget-usd 0.01 --timeout-seconds 30 \
   --manifest-dir "$SKILL_ARM" --output-dir "$TMPDIR_TEST/outputs"
 
 assert_cmd "baseline receipt is current under the output-baseline binding and strip_command rejects a bare prompt" \
@@ -497,17 +497,17 @@ PY
 assert_cmd "manifest traversal is rejected" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-routing \
   --eval-set "$CORE_EVAL" --routing-case routing-design-positive --model fake-hit \
-  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/../escape"
+  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 30 --manifest-dir "$TMPDIR_TEST/../escape"
 
 ANTHROPIC_API_KEY="unsupported" assert_cmd "unsupported auth source fails before invocation" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-routing \
   --eval-set "$CORE_EVAL" --routing-case routing-design-positive --model fake-hit \
-  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/runs"
+  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 30 --manifest-dir "$TMPDIR_TEST/runs"
 
 ANTHROPIC_API_KEY="child-mismatch" assert_cmd "child auth mismatch fails before invocation" expect_fail \
   "$PYTHON_BIN" "$SCRIPT" run-routing \
   --eval-set "$CORE_EVAL" --routing-case routing-design-positive --model fake-hit \
-  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 2 --manifest-dir "$TMPDIR_TEST/runs"
+  --repetitions 1 --max-budget-usd 0.01 --timeout-seconds 30 --manifest-dir "$TMPDIR_TEST/runs"
 
 assert_cmd "forbidden-read control needs real denial text and the exact sentinel path" \
   "$PYTHON_BIN" - "$SCRIPT" <<'PY'

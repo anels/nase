@@ -19,7 +19,9 @@ Use `conversation:` for chat. The subagent edits code identifiers and comments -
 
 ### 1. Determine scope
 
-The helper matches `$ARGUMENTS` case-insensitively, in this order, and returns the deduplicated list:
+Set `{scope}` to one form below, or empty. Never paste raw `$ARGUMENTS`, because the shell could run part of it. If a glob contains a single quote, ask for another.
+
+The helper matches `{scope}` case-insensitively, in this order, and returns the deduplicated list:
 
 - `--scope=<glob>` → tracked + untracked files matching the glob (the glob keeps its case).
 - contains `unstaged` → unstaged changes plus untracked files.
@@ -28,10 +30,10 @@ The helper matches `$ARGUMENTS` case-insensitively, in this order, and returns t
 - anything else (default) → files modified since the merge base with `origin/<default-branch>`, plus staged + unstaged + untracked.
 
 ```bash
-FILES=$(bash .claude/scripts/scope-files.sh "$ARGUMENTS")
+FILES=$(bash .claude/scripts/scope-files.sh '{scope}')
 ```
 
-Add a repo path as a second argument (`... "$ARGUMENTS" /abs/path/to/repo`) to scope another checkout; paths come back relative to it. Carry that repo path into Step 6 and state it in the dispatch prompt - `$FILES` is relative, so bare relative paths resolve against this workspace, not the target checkout.
+Add a repo path as a second argument (`... '{scope}' /abs/path/to/repo`) to scope another checkout; paths come back relative to it. Carry that path into Step 6 and state it in the dispatch prompt, or `$FILES` resolves against this workspace.
 
 If `$FILES` is empty → output `No modified files in scope. Nothing to simplify.` and stop.
 

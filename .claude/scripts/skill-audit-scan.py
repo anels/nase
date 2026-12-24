@@ -38,7 +38,7 @@ def rule(
 
 _FREE_TEXT_WORDS = (
     r"(?:terms?|quer(?:y|ies)|keywords?|question|summary|text|args?|arguments"
-    r"|input|task|topic|title|body|message|alert)"
+    r"|input|task|topic|title|body|message|alert|headings?)"
 )
 
 RULES = (
@@ -93,9 +93,9 @@ RULES = (
     rule(
         1,
         "Command Injection",
-        "WARN",
+        "FAIL",
         "double-quoted free-text placeholder",
-        r"(?:\.(?:sh|py)|\b(?:grep|rg|xargs))\b[^\n\"]*\"[^\"\n]*"
+        r"(?:\.(?:sh|py)|\b(?:grep|rg|xargs|printf|echo))\b[^\n\"]*\"[^\"\n]*"
         rf"(?:\{{[^}}\n]*\b{_FREE_TEXT_WORDS}\b[^}}\n]*\}}"
         rf"|<[^>\n]*\b{_FREE_TEXT_WORDS}\b[^>\n]*>)"
         r"[^\"\n]*\"",
@@ -281,6 +281,7 @@ PROMPT_EXPLANATION_RE = re.compile(
     r"explanatory|not automatically)\b",
     re.IGNORECASE,
 )
+SENTENCE_END_RE = re.compile(r"(?<!e\.g)[.!?]\s+")
 EXAMPLE_RE = re.compile(r"(?<![./@A-Za-z0-9_-])examples?\b", re.IGNORECASE)
 NON_EXECUTABLE_FENCES = {"text", "txt", "markdown", "md", "json", "yaml", "yml"}
 PRIVILEGE_CATEGORIES = {1, 2, 4, 5}
@@ -358,10 +359,15 @@ def explanatory(line: str, context: str, rule_item: Rule, match_start: int) -> b
     ):
         return True
     explanation = PROMPT_EXPLANATION_RE if rule_item.category == 3 else EXPLANATION_RE
+    start = 0
+    if rule_item.label == "double-quoted free-text placeholder":
+        # A "Never ..." sentence often sits before a real command on the same line.
+        for sentence_end in SENTENCE_END_RE.finditer(line, 0, match_start):
+            start = sentence_end.end()
     markers = [
         match.start()
         for regex in (explanation, EXAMPLE_RE)
-        if (match := regex.search(line))
+        if (match := regex.search(line, start))
     ]
     return any(marker < match_start for marker in markers)
 
@@ -450,6 +456,9 @@ def resolve_targets(target: str, root: Path) -> list[Path]:
             + list((root / ".claude" / "commands" / "nase" / "workspace").glob("*.md"))
         )
         return sorted({path.resolve() for path in candidates if path.is_file()})
+    if target == "shipped":
+        commands = (root / ".claude" / "commands" / "nase").glob("*.md")
+        return sorted(path.resolve() for path in commands if path.is_file())
     path = Path(target)
     if not path.is_absolute():
         path = root / path
@@ -503,9 +512,9 @@ def print_report(data: dict[str, object]) -> None:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "target", nargs="?", default="all", help="file, directory, or all"
+        "target", nargs="?", default="all", help="file, directory, shipped, or all"
     )
-    parser.add_argument("--root", default=".", help="workspace root used by target=all")
+    parser.add_argument("--root", default=".", help="workspace root used by all and shipped")
     parser.add_argument("--format", choices=("json", "report"), default="report")
     args = parser.parse_args(argv)
 

@@ -12,6 +12,7 @@ Scan skill files for security risks before they can cause damage. Returns PASS/W
 - A file path: scan that single file
 - A directory path: scan all `.md` files in it
 - `all`: scan `workspace/skills/` + `.claude/commands/nase/` + `.claude/commands/nase/workspace/`
+- `shipped`: scan only the tracked `.claude/commands/nase/*.md`; `tests/check-all.sh` runs this one
 - Empty: same as `all`
 
 ## Language
@@ -41,7 +42,7 @@ python3 .claude/scripts/skill-audit-scan.py --format json "{resolved target}" > 
 echo "scan_status=$scan_status"
 ```
 
-The scanner resolves a file, a directory recursively, or `all` using the paths in **Input**. Exit `1` means one or more deterministic FAIL leads were emitted; it is audit data, not a scanner error. Exit `2` is an invocation error, so stop here and report it rather than continuing to Step 2. A shell `exit` inside that fence only ends the Bash call, so it cannot stop this workflow for you.
+The scanner resolves a file, a directory recursively, `shipped`, or `all` using the paths in **Input**. Exit `1` means one or more deterministic FAIL leads were emitted; it is audit data, not a scanner error. Exit `2` is an invocation error, so stop here and report it rather than continuing to Step 2. A shell `exit` inside that fence only ends the Bash call, so it cannot stop this workflow for you.
 
 ### Step 2: Verify leads and semantic gaps
 

@@ -197,6 +197,13 @@ else
   fail_msg "the hooks with onFailure block are exactly the dispatcher's guards (differ: $(comm -3 <(printf '%s\n' "$guards") <(printf '%s\n' "$blocking") | tr -d '\t' | paste -sd ' ' -))"
 fi
 
+# Claude Code ignores a relative path here, so the key cannot live in a shared file.
+if jq -e 'has("autoMemoryDirectory") | not' "$settings" >/dev/null; then
+  pass_msg "settings.json leaves autoMemoryDirectory to settings.local.json"
+else
+  fail_msg "settings.json leaves autoMemoryDirectory to settings.local.json (it needs an absolute path; set it in .claude/settings.local.json)"
+fi
+
 total=$((pass + fail))
 printf '\n%d/%d assertions passed\n' "$pass" "$total"
 
