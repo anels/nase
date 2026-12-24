@@ -104,8 +104,9 @@ check_contains "address-comments cleans private PR body files after execute" .cl
 check_absent "address-comments does not trap-delete the PR body before execute" .claude/docs/address-comments-delivery.md "trap 'rm -f \"\$PR_BODY_FILE\"' EXIT"
 # prep-merge's body file must outlive the Bash call that writes it: Gate 9 waits for the
 # user, Gate 10 binds it into the manifest as --body-file, Gate 11 reads it back. So its
-# cleanup is Gate 12's explicit delete, not a trap, and the file is created under umask 077.
-check_contains "prep-merge restricts the private PR body file" .claude/commands/nase/prep-merge.md "umask 077"
+# cleanup is Gate 12's explicit delete, not a trap, and the file sits in a 0700 folder.
+check_contains "prep-merge keeps the PR body file in a private folder" .claude/commands/nase/prep-merge.md "chmod 700 workspace/tmp/prep-merge"
+check_absent "prep-merge does not pass the PR body through a shell string" .claude/commands/nase/prep-merge.md "printf '%s\\n' \"{the Gate 7 PR body"
 check_contains "prep-merge cleans private PR body files" .claude/commands/nase/prep-merge.md "delete \`workspace/tmp/prep-merge/pr-{number}-body.md\`"
 check_absent "prep-merge does not trap-delete a body a later gate still needs" .claude/commands/nase/prep-merge.md "trap 'rm -f \"\$PR_BODY_FILE\"' EXIT"
 

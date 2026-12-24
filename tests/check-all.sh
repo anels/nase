@@ -461,7 +461,7 @@ Major gate groups:
   lint: ruff over Python, vermin for the Python floor, shellcheck over every shell file, actionlint - each when installed
   catalog: command_catalog.py --check-readme
   wiring: hook registrations and workspace validation
-  docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), and advisory skill trigger overlap
+  docs: shared-doc reference integrity, KB domain-map contract, skill doctrine (pytest), advisory skill trigger overlap, and a security scan of the tracked skills
   line-endings: every tracked text file is LF in the index and .gitattributes pins it
   regressions: hook tests and script tests
   links: lychee markdown link check (part of --full when lychee is installed)
@@ -735,8 +735,9 @@ run_subagent_dispatch() {
 }
 
 run_skill_overlap() {
-  section "skill trigger overlap"
+  section "skill trigger overlap and security scan"
   run_gate "check-skill-overlap.sh" bash tests/check-skill-overlap.sh
+  run_gate "skill-audit-scan.py" python3 .claude/scripts/skill-audit-scan.py shipped
 }
 
 run_evals() {
@@ -833,7 +834,7 @@ run_changed_extras() {
   if grep -qE '^\.claude/commands/nase/[^/]+\.md$' <<< "$changed"; then
     run_skill_bash_blocks
   fi
-  if grep -qE '^(\.claude/commands/nase/[^/]+\.md|workspace/skills/[^/]+\.md|tests/check-skill-overlap\.sh)$' <<< "$changed"; then
+  if grep -qE '^(\.claude/commands/nase/[^/]+\.md|workspace/skills/[^/]+\.md|\.claude/scripts/skill-audit-scan\.py|tests/check-skill-overlap\.sh)$' <<< "$changed"; then
     run_skill_overlap
   fi
   if grep -qE '^\.claude/docs/[^/]+\.md$' <<< "$changed"; then

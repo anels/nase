@@ -145,6 +145,8 @@ or a second command blocks them under check 3. The guard reads the hook JSON its
 (`guard --hook-payload`, `read_hook_payload` in `external_write/guard.py`). When the text
 it scans can differ from what the shell runs, as with a NUL byte, a non-ASCII character,
 or a PowerShell backslash, it treats the text as inexact and refuses all four.
+`gh-api-read-guard.sh` is a separate hook and still blocks the `--input` form, so put the
+parameters of a read in the URL.
 
 The git guard reads the same parse. It also fails closed on a push refspec it cannot read
 literally (`$BRANCH`, `{main,}`, `refs/heads/*:refs/heads/*`), and on a bare `git push`

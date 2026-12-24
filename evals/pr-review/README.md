@@ -46,3 +46,19 @@ impact or destination fail. The oracle is specific to this fixture.
 Run `bash tests/scripts/test-review-evidence.sh` for the real local draft,
 manifest, approval and simulated receiver checks, including the same change
 without the storage observation. This test uses neither a model nor GitHub.
+
+## Replay against past reviews
+
+`.claude/scripts/review-replay.py` measures how many comments that people left on
+past PRs a review run also finds. It holds those PRs out, and a grader compares
+the run's findings with the comments. Run the subcommands in this order:
+
+1. `collect`: read the human review threads of a repo through `gh`.
+2. `split`: hold some PRs out as the truth set.
+3. `fetch-diffs`: get the diff of each held-out PR as it was at review time.
+4. `candidates`: match the findings of one review run to the truth comments.
+5. `brief`: write the grading brief from the candidates.
+6. `aggregate`: count the comments found in every run, in some runs, and in none.
+
+`collect` and `fetch-diffs` only read GitHub. The rest work offline on files. The
+script's docstring lists the arguments and the format of a finding line.

@@ -43,7 +43,7 @@ Before an ad hoc `Agent()` spawn, read `.claude/docs/model-routing.md`. Delegate
 
 ### Bash / Path Rules
 
-Never rely on `cwd` between Bash calls: a `cd` may carry over in the main session, and never does in a subagent; use `git -C /absolute/path <cmd>`; this workspace is not the product repo. After pushed worktree work, `.claude/scripts/worktree-cleanup.py` with the exact remote ref and full pushed HEAD; retain the claimed clean quarantine plus dirty, locked, unverifiable, or primary worktrees. A `gh`/`az`/`kubectl`/`terraform` read may run inside `$(...)` only with literal words: never build the noun or verb from a variable, never `eval`; `gh api -f/-F` needs explicit `-X GET` for reads, or it becomes a POST.
+Never rely on `cwd` between Bash calls: a `cd` may carry over in the main session, and never does in a subagent; use `git -C /absolute/path <cmd>`; this workspace is not the product repo. After pushed worktree work, `.claude/scripts/worktree-cleanup.py` with the exact remote ref and full pushed HEAD; retain the claimed clean quarantine plus dirty, locked, unverifiable, or primary worktrees. A `gh`/`az`/`kubectl`/`terraform` read may run inside `$(...)` only with literal words: never build the noun or verb from a variable, never `eval`; for a `gh api` read, put parameters in the URL (`gh api 'repos/o/r/releases?per_page=5'`): `-f`/`-F` turns the call into a POST, and the guard blocks them even with `-X GET`.
 
 Rules for changing this repo's own commands, hooks, docs, scripts, and tests live in `.claude/rules/workspace-maintenance.md` and load when you touch those files.
 

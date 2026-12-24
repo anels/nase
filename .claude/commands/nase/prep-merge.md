@@ -24,17 +24,17 @@ python3 .claude/scripts/pr-github-helper.py prep-state "$PR_URL" --local-repo "{
 7. Rebuild the PR title/body from the actual squashed diff and repo template. Run `surface=github-pr-body` voice routing and read `.claude/docs/ai-attribution.md`; prompt once if missing per-repo attribution config.
 8. Keep the private body file protected. A shell variable does not survive to the next Bash call and a `trap ... EXIT` fires at the end of the call that set it, so do not use either. Write the body to a known path under `workspace/tmp/`, name that path in every later gate, and delete it explicitly in Gate 12.
 
-   Write the Gate 7 body into it in the same call that creates it. Substitute the body
-   literally; a shell variable holding it would not survive to Gate 9 either.
+   Create the private folder and remove a leftover file. Then write the Gate 7 body to
+   `workspace/tmp/prep-merge/pr-{number}-body.md` with the Write tool. Never pass the body
+   through a shell string, because the shell would run a `$(...)` or a backtick in it.
 
    ```bash
-   umask 077
-   PR_BODY_FILE="workspace/tmp/prep-merge/pr-{number}-body.md"
-   mkdir -p "$(dirname "$PR_BODY_FILE")"
-   printf '%s\n' "{the Gate 7 PR body, verbatim}" > "$PR_BODY_FILE"
+   mkdir -p workspace/tmp/prep-merge
+   chmod 700 workspace/tmp/prep-merge
+   rm -f workspace/tmp/prep-merge/pr-{number}-body.md
    ```
 
-   This path outlives the Bash call that creates it, and it has to. Gate 9 shows its
+   This path outlives the step that creates it, and it has to. Gate 9 shows its
    contents and waits for the user, Gate 10 binds it into the `external-write-action.py`
    manifest as `--body-file`, and Gate 11 reads it back. Spell the literal path out in each
    of those gates rather than carrying a shell variable across calls. Never re-derive the

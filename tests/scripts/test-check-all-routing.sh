@@ -107,6 +107,8 @@ expect_runs "a shared-doc edit triggers the subagent dispatch check" ".claude/do
 expect_runs "editing the dispatch check triggers it" "tests/check-subagent-dispatch.sh" "gate:check-subagent-dispatch.sh"
 expect_skips "an unrelated edit does not trigger the dispatch check" "LICENSE" "gate:check-subagent-dispatch.sh"
 
+expect_runs "editing the skill scanner scans the shipped commands" ".claude/scripts/skill-audit-scan.py" "skill-overlap"
+
 expect_skips "settings.local.json does not trigger hook tests" ".claude/settings.local.json" "hook-tests"
 expect_skips "an unrelated top-level file triggers no script tests" "LICENSE" "script-tests"
 
@@ -139,6 +141,11 @@ GATE_EXEMPT=" check-effort-pointer-integrity.sh check-workspace-data.sh "
 
 for tier in fast full; do
   gates=$(tier_gates "$tier")
+  if grep -qx 'skill-audit-scan.py' <<< "$gates"; then
+    pass "$tier tier scans the shipped commands"
+  else
+    fail "$tier tier scans the shipped commands"
+  fi
   for gate_file in "$ROOT"/tests/check-*.sh; do
     gate=$(basename "$gate_file")
     [[ "$gate" == "check-all.sh" ]] && continue
