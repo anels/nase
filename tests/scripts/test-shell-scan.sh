@@ -119,6 +119,17 @@ has "find -execdir with plus terminator" 'find . -execdir gh pr merge 1 {} +' '[
 has "watch runs its arguments" 'watch -n 5 gh pr merge 1' "$MERGE"
 has "trap command string" "trap 'gh pr merge 1' EXIT" "$MERGE"
 has "su -c command string" "su -c 'gh pr merge 1' root" "$MERGE"
+has "su -c attached to its command string" "su -c'gh pr merge 1'" "$MERGE"
+has "su -lc command string" "su -lc 'gh pr merge 1' root" "$MERGE"
+has "flock -c after the lock file" "flock /tmp/x.lock -c 'gh pr merge 1'" "$MERGE"
+has "flock --command after the lock file" "flock -n /tmp/x.lock --command 'gh pr merge 1'" "$MERGE"
+has "watch -d takes no value" 'watch -d gh pr merge 1' "$MERGE"
+has "watch -p and -w take no value" 'watch -p -w gh pr merge 1' "$MERGE"
+has "sudo --shell string is a command line" "sudo --shell -- 'gh pr merge 1'" "$MERGE"
+has "sudo --login string is a command line" "sudo --login 'gh pr merge 1'" "$MERGE"
+check "xargs --replace takes no separate value" 'echo 1 | xargs --replace gh pr merge {}' \
+  '.invocations | any(.argv[0] == "gh" and .argv[1] == "pr" and .argv[2] == "merge")'
+has "+= appends to a tracked variable" 'A=g; A+=h; $A pr merge 1' "$MERGE"
 
 # --- function calls -------------------------------------------------------------------
 check "a call to a function defined in the same command is flagged" 'g() { git "$@"; }; g status' \
