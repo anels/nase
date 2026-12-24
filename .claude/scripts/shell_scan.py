@@ -430,13 +430,10 @@ _XARGS_LONG = frozenset(
     {
         "--arg-file",
         "--delimiter",
-        "--eof",
         "--max-args",
         "--max-chars",
-        "--max-lines",
         "--max-procs",
         "--process-slot-var",
-        "--replace",
     }
 )
 _WRAPPERS: dict[str, _Spec] = {
@@ -472,10 +469,12 @@ _WRAPPERS: dict[str, _Spec] = {
         lv=frozenset({"--sdk", "--toolchain", "--log"}),
         dl=frozenset({"-sdk", "-toolchain", "-log"}),
     ),
-    "flock": _Spec(sv="wEc", lv=frozenset({"--wait", "--timeout", "--conflict-exit-code"}), pos=1),
+    "flock": _Spec(
+        sv="wEc", lv=frozenset({"--wait", "--timeout", "--conflict-exit-code", "--command"}), pos=1
+    ),
     "caffeinate": _Spec(sv="tw"),
     "unbuffer": _Spec(),
-    "watch": _Spec(sv="ndwp", lv=frozenset({"--interval", "--differences"})),
+    "watch": _Spec(sv="nq", lv=frozenset({"--interval", "--equexit"})),
     # rtk forwards git, gh, kubectl and the like directly, and wraps a command through
     # proxy, bypass, err, test and summary.
     "rtk": _Spec(subs=tuple((name, 0) for name in ("proxy", "bypass", "err", "test", "summary"))),
@@ -582,6 +581,15 @@ _WRAPPERS: dict[str, _Spec] = {
         need_flag=frozenset({"-u", "--user"}),
     ),
 }
+
+
+def _assigned(word: _Word, prev: str | None) -> str | None:
+    """The value an assignment word gives its variable. `+=` appends, so an unknown
+    previous value leaves the result unknown."""
+    value = word.text[word.assign_end :]
+    if not word.text[: word.assign_end].endswith("+="):
+        return value
+    return None if prev is None else prev + value
 
 
 def _ansi_decode(text: str) -> str:
@@ -1499,17 +1507,24 @@ class _Parser:
         env_dyn = {k for k, (_, d) in self.ctx.env.items() if d}
         for word in cmd.assigns:
             name = word.text[: word.assign_end].rstrip("+=")
-            env[name] = word.text[word.assign_end :]
-            if word.dyn:
+            value = _assigned(word, env.get(name))
+            env[name] = word.text[word.assign_end :] if value is None else value
+            if word.dyn or value is None:
                 env_dyn.add(name)
         self._emit_words(cmd, cmd.words, env, env_dyn, self.ctx.cwds, sep)
 
     def _assign_only(self, cmd: _Cmd) -> None:
         for word in cmd.assigns:
             name = word.text[: word.assign_end].rstrip("+=")
-            value = word.text[word.assign_end :]
+            value = _assigned(word, self.ctx.vars.get(name))
             self.ctx.vars[name] = None if word.dyn else value
-            self.ctx.env[name] = (value, word.dyn)
+            prev_value, prev_dyn = self.ctx.env.get(name, (None, False))
+            env_value = _assigned(word, prev_value)
+            appends = word.text[: word.assign_end].endswith("+=")
+            self.ctx.env[name] = (
+                word.text[word.assign_end :] if env_value is None else env_value,
+                word.dyn or env_value is None or (appends and prev_dyn),
+            )
 
     def _unwrap(
         self,
@@ -1564,8 +1579,9 @@ class _Parser:
             wrappers.append(name)
             for assign in assigns:
                 key = assign.text[: assign.assign_end].rstrip("+=")
-                env[key] = assign.text[assign.assign_end :]
-                if assign.dyn:
+                value = _assigned(assign, env.get(key))
+                env[key] = assign.text[assign.assign_end :] if value is None else value
+                if assign.dyn or value is None:
                     env_dyn.add(key)
             for flag, value in opts:
                 text = value.text if isinstance(value, _Word) else (value or "")
@@ -1578,13 +1594,13 @@ class _Parser:
                         if dynamic or not text
                         else tuple(_join_dir(c, text) for c in cwds)
                     )
-                elif name == "flock" and flag == "-c":
+                elif name == "flock" and flag in ("-c", "--command"):
                     scripts.append((text, "flock-c"))
                 elif name in ("mise", "runuser") and flag in ("-c", "--command"):
                     scripts.append((text, f"{name}-c"))
             if name in ("sudo", "doas"):
                 flags = {f for f, _ in opts}
-                if flags & {"-s", "-i"} and j < len(words):
+                if flags & {"-s", "-i", "--shell", "--login"} and j < len(words):
                     scripts.append((" ".join(w.text for w in words[j:]), "sudo-shell"))
                     index = len(words)
                     break
@@ -1596,6 +1612,14 @@ class _Parser:
             for _ in range(spec.pos):
                 if j < len(words):
                     j += 1
+            if name == "flock":
+                j, more_opts, _ = self._parse_opts(words, j, spec)
+                command = [v for f, v in more_opts if f in ("-c", "--command")]
+                if command:
+                    value = command[-1]
+                    scripts.append((value.text if isinstance(value, _Word) else (value or ""), "flock-c"))
+                    index = len(words)
+                    break
             if name == "xargs":
                 tail_dynamic = True
             index = j
@@ -1781,10 +1805,22 @@ class _Parser:
             return
         if name in ("su", "runuser"):
             for index, arg in enumerate(args):
-                if arg in ("-c", "--command") and index + 1 < len(args):
+                if arg in ("--command", "--session-command") and index + 1 < len(args):
                     self._nested(args[index + 1], "su-c")
-                elif arg.startswith("--command="):
+                elif arg.startswith(("--command=", "--session-command=")):
                     self._nested(arg.partition("=")[2], "su-c")
+                elif arg.startswith("-") and not arg.startswith("--"):
+                    # A short cluster such as `-lc` or `-c'cmd'`: -c takes the rest of the
+                    # word, or the next word; -g, -G, -s, -u and -w take a value first.
+                    for pos in range(1, len(arg)):
+                        if arg[pos] in "gGsuw":
+                            break
+                        if arg[pos] == "c":
+                            if pos + 1 < len(arg):
+                                self._nested(arg[pos + 1 :], "su-c")
+                            elif index + 1 < len(args):
+                                self._nested(args[index + 1], "su-c")
+                            break
             return
         if _interpreter_spec(name) is not None:
             self._after_interpreter(inv)
