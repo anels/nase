@@ -47,8 +47,8 @@ from frontmatter_scalar import (  # underscore module name, importable directly
 from nase_script import utf8_stdio
 
 # The contract helpers below encode the shapes
-# `.claude/docs/effort-lifecycle.md` states in prose; this file owns them and
-# `validate_effort.py` is their only consumer.
+# `.claude/docs/effort-lifecycle.md` states in prose; this file owns them.
+# `design-precheck.py` imports `section_line_ranges` and `repo_tokens`.
 DELIVERY_PR_KEY_RE = re.compile(r"(?i)^(pr|prs|phase_[\w-]*_pr)\s*:")
 PR_REFERENCE_RE = re.compile(
     r"https://github\.com/[^/\s]+/[^/\s]+/pull/[1-9]\d*|\b[^/\s]+/[^#\s]+#[1-9]\d*"

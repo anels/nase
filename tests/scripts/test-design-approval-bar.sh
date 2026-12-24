@@ -45,6 +45,29 @@ assert_contains "tech-debt-audit picks hot spots from git history" ".claude/comm
   "--name-only --pretty=format:"
 assert_contains "tech-debt-review enforces the deletion test" "$DOCS/review-mode-tech-debt.md" "deletion test"
 
+first_line() {
+  grep -n -m1 -F -- "$2" "$1" | cut -d: -f1
+}
+
+for doc in "$DOCS/design-auto-mode.md" "$DOCS/design-review-mode.md"; do
+  for name in 'design-precheck.py' 'design-score-ledger.py record' 'design-scorecard.md'; do
+    assert_contains "${doc##*/} names $name" "$doc" "$name"
+  done
+  precheck=$(first_line "$doc" 'design-precheck.py' || true)
+  record=$(first_line "$doc" 'design-score-ledger.py record' || true)
+  if [ -n "$precheck" ] && [ -n "$record" ] && [ "$precheck" -lt "$record" ]; then
+    pass "${doc##*/} runs the pre-check before record"
+  else
+    fail "${doc##*/} runs the pre-check before record"
+  fi
+done
+assert_contains "design.md step 6 runs the pre-check" "$DESIGN" "specifies: pre-check, then the verifier"
+if grep -qF 'design-scorecard.md' "$DESIGN"; then
+  fail "design.md leaves the scorecard contract out of its closure"
+else
+  pass "design.md leaves the scorecard contract out of its closure"
+fi
+
 if [ "$failures" -eq 0 ]; then
   printf '\ndesign approval bar tests passed.\n'
   exit 0
