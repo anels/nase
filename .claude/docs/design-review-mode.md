@@ -95,13 +95,19 @@ This runs after Step 2 on purpose. Half of what looks like an open question is a
 
 Skip this step only when all three sources are empty.
 
+## Step 2.6: Pre-check
+
+Run `python3 .claude/scripts/design-precheck.py {effort_path}`, then the two commands in `.claude/docs/design-auto-mode.md → Step 5a` on the same file, under the fix loop of its `4a` item 2 and Step 2's edit rules. A finding you cannot repair from evidence does not hold up scoring and is never a `--blocker`. List it in the report under Needs Revision, or write it under `### Implementation notes` under APPROVED.
+
 ## Step 3: Evaluate Against Quality Criteria
 
 Score **every** criterion in `.claude/commands/nase/design.md → Quality criteria` - one row each. Do not re-list them here and do not silently score a subset: a criterion this step omits can never fail a review, because the verdict below judges only the rows that were scored.
 
 Use `PASS` / `WEAK` / `FAIL`, plus `N/A` for the three criteria that are conditional by construction - `Root cause` on work that is not a bug, `Risk` where the design carries none of the listed surfaces, and `ETA` when the doc's `### ETA Estimate` section reads `Not requested.`. `N/A` needs the one-line reason it does not apply, and does not count toward the APPROVED bar either way. Reach for it only on those three; anywhere else, a criterion you cannot score is a `WEAK`. A missing `### ETA Estimate` section is not `Not requested.`, so it scores `WEAK`.
 
-**Who scores.** Step 2 edits the doc on the main thread, so the main thread must not also score its own edits. Spawn the persisted `nase-verifier` (`.claude/docs/review-modes.md → Default pattern`) with one fresh `Agent` call. Pass the absolute path of the doc as it stands after Step 2, a pointer to `design.md → Quality criteria` and `design.md → Approval bar` for the verifier to read, and the scoring scale above. Ask it to label each `WEAK` blocking or non-blocking and to name the rule it applied. Do not pass what Step 2 changed or why. The verifier scores every criterion with a one-line reason each, and the main thread records those rows unchanged as the scorecard that Step 4 judges. The main thread never edits a verifier row, and the staleness check below can only add an issue, never clear a `FAIL` or `WEAK` row. On an empty or malformed result, follow `review-modes.md → Error handling`; a second failure stops the review with `scoring: not run` instead of a verdict.
+**Who scores.** Step 2 edits the doc on the main thread, so the main thread must not also score its own edits. Spawn the persisted `nase-verifier` (`.claude/docs/review-modes.md → Default pattern`) with one fresh `Agent` call per verifier, at most three per round. Pass the absolute path of the doc as it stands after Step 2, a pointer to `design.md → Quality criteria` and `design.md → Approval bar` for the verifier to read, and the scoring scale above. Ask it to label each `WEAK` blocking or non-blocking and to name the rule it applied. Do not pass what Step 2 changed or why. End the brief with the one in `.claude/docs/design-scorecard.md`. The verifier scores every criterion under that contract, and the main thread saves the answer unchanged for `record` to parse. The main thread never edits a verifier row, and the staleness check below can only add an issue, never clear a `FAIL` or `WEAK` row. On an empty or malformed result, follow `review-modes.md → Error handling`; a second failure stops the review with `scoring: not run` instead of a verdict.
+
+Then follow `.claude/docs/design-auto-mode.md → 4a` items 3 to 5 with the effort doc path as the draft, calling `python3 .claude/scripts/design-score-ledger.py record --mode review --check` wherever they say `record`, so nothing is written yet. A second invalid answer from the first verifier stops the review with `scoring: not run`, with no next iteration and nothing recorded. A follow-up verifier's invalid file is dropped as item 5 says and does not stop the review. Unread parts do not change the verdict: list them in the report and under `### Implementation notes`.
 
 Also check for **unresolved staleness** on the main thread, because it needs the Step 2 evidence the verifier is not given: after the Step 2 repair, does the codebase or KB still invalidate an assumption in the design? A repaired already-shipped item remains in the audit evidence but is not reopened.
 
@@ -128,6 +134,8 @@ Record the count in the Step 5 daily-log line and, if any judgment-call collapse
 ## Step 4: Verdict
 
 Determine one of four verdicts:
+
+Decide ALREADY SHIPPED and Superseded first. `record` does not run for them, and a `blocked` freshness outcome ended the review in Step 2, so none of these is recorded. Otherwise run `record --mode review` once without `--check`, with the same scorecard files, `--slug`, `--round` and `--precheck-findings`, plus `--accept-unread` if the last Step 3 call used it. Pass one `--blocker` for unresolved staleness, one per stale claim Step 3.5 could not replace, and one per item Step 3.5 routes to a human. APPROVED or Needs Revision is the verdict it prints. The `--blocker` texts are issues too.
 
 ### ALREADY SHIPPED
 
