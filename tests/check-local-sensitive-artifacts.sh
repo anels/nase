@@ -16,6 +16,7 @@ if [ "$#" -gt 0 ] && [ "${!#}" = "--advisory" ]; then
   set -- "${@:1:$#-1}"
 fi
 export NASE_SCAN_ADVISORY
+export PYTHONIOENCODING=utf-8:backslashreplace
 
 # Refuse a silent no-op: `--advisory` only means something to these two modes.
 if [ "$NASE_SCAN_ADVISORY" = "1" ] && [ "${1:-}" != "--workspace" ] && [ "${1:-}" != "--archive" ]; then

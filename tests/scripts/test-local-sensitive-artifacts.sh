@@ -187,6 +187,23 @@ assert_cmd "secret-bearing filename is redacted" \
 assert_cmd "secret-bearing filename value is never echoed" \
   bash -c '! grep -q filename_canary_8391 "$1"' _ "$TMPROOT/redacted-path.err"
 
+# --- a file name outside the output encoding must not stop the scan ----------------------
+encoding_root="$TMPROOT/encoding-root"
+mkdir -p "$encoding_root/workspace/notes"
+emoji_name="$(printf '\xf0\x9f\x93\x9d')-note.md"
+printf '%s\n' "$credential_key = \"encoding_canary_6120\"" > "$encoding_root/workspace/notes/$emoji_name"
+set +e
+env -u PYTHONUTF8 PYTHONIOENCODING=ascii:strict NASE_SENSITIVE_SCAN_ROOT="$encoding_root" \
+  bash "$SCAN" --workspace --advisory >"$TMPROOT/encoding.out" 2>"$TMPROOT/encoding.err"
+printf '%s\n' "$?" >"$TMPROOT/encoding.rc"
+set -e
+assert_cmd "advisory scan exits 0 on a file name outside the output encoding" \
+  test "$(cat "$TMPROOT/encoding.rc")" = "0"
+assert_cmd "advisory scan names that file in UTF-8" \
+  grep -qF "workspace/notes/$emoji_name" "$TMPROOT/encoding.out"
+assert_cmd "advisory scan still warns about its credential-like value" \
+  grep -q '^WARN: 1 credential-like hit(s) left in the ignored workspace' "$TMPROOT/encoding.out"
+
 # --- workspace/tmp is out of scope, matching the manifest and the archive ---------------
 # `stop-backup.sh` archives with `-x!tmp`, so a scratch file must not be able to block a
 # backup that could never have contained it. The identical line under a scanned directory
