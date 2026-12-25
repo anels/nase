@@ -24,6 +24,11 @@ try:
 except ImportError:  # pragma: no cover - exercised on non-Unix Python builds.
     fcntl = None
 
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
+
 
 STALE_AFTER_SECONDS = 10.0
 # Platforms without fcntl get a path-based lock with the same API but no inode pinning
@@ -496,12 +501,20 @@ def _weak_dirs(root: Path, *, create: bool) -> tuple[Path, Path]:
     return locks, locks / LOCK_NAME
 
 
-def _weak_read_owner(lock: Path) -> dict[str, object] | None:
+def _weak_load_owner(lock: Path) -> dict[str, object] | None:
+    """None when the owner file is missing or invalid; other read errors are raised."""
     try:
         data = json.loads((lock / OWNER_NAME).read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except (FileNotFoundError, UnicodeError, json.JSONDecodeError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def _weak_read_owner(lock: Path) -> dict[str, object] | None:
+    try:
+        return _weak_load_owner(lock)
+    except OSError:
+        return None
 
 
 def _weak_remove(locks: Path, lock: Path, tag: str, nonce: object) -> bool:
@@ -536,15 +549,53 @@ def _weak_remove(locks: Path, lock: Path, tag: str, nonce: object) -> bool:
     return True
 
 
-def _weak_recover_stale(locks: Path, lock: Path) -> bool:
+@contextmanager
+def _weak_recovery_guard(locks: Path) -> Iterator[bool]:
+    """True while this process alone may recover a stale lock; False when another one is.
+
+    Without `msvcrt` (NASE_WEAK_LOCK=1 on a Unix build that lacks `fcntl`) there is
+    nothing to lock with, so it is always True and recovery stays unguarded.
+    """
+    if msvcrt is None:
+        yield True
+        return
+    guard = locks / GUARD_NAME
+    if _is_link_like(guard):
+        raise LockError("recovery guard is a link")
     try:
-        age = time.time() - lock.stat().st_mtime
+        descriptor = os.open(guard, os.O_RDWR | os.O_CREAT, 0o600)
     except OSError:
-        return False
-    owner = _weak_read_owner(lock) or {}
-    if age <= STALE_AFTER_SECONDS or pid_alive(owner.get("pid")):
-        return False
-    return _weak_remove(locks, lock, "stale", owner.get("nonce"))
+        yield False
+        return
+    owned = False
+    try:
+        with suppress(OSError):
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+            owned = True
+        yield owned
+    finally:
+        if owned:
+            with suppress(OSError):
+                msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        os.close(descriptor)
+
+
+def _weak_recover_stale(locks: Path, lock: Path) -> bool:
+    with _weak_recovery_guard(locks) as owned:
+        if not owned:
+            return False
+        try:
+            owner = _weak_load_owner(lock) or {}
+            if pid_alive(owner.get("pid")):
+                return False
+            # Read the age last: a live owner can release while it is judged, and the
+            # lock that replaces its own is then fresh.
+            age = time.time() - lock.stat().st_mtime
+        except OSError:
+            return False
+        if age <= STALE_AFTER_SECONDS:
+            return False
+        return _weak_remove(locks, lock, "stale", owner.get("nonce"))
 
 
 _WEAK_WARNED: list[bool] = []
