@@ -18,6 +18,7 @@ import time
 import unicodedata
 import uuid
 import zipfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -31,6 +32,12 @@ from workspace_lock import LockError, held
 VERSION = 1
 JOURNAL_RELATIVE = Path(".nase-restore/transaction.json")
 SNAPSHOT_TIMESTAMP_RE = re.compile(r"^\d{8}T\d{6}$")
+BACKUP_NAME_RE = re.compile(r"^nase-backup-\d{8}-\d{6}\.zip$")
+# Unix file types by number, in the letters that 7-Zip prints (kPosixTypes in PropIDUtils.cpp).
+SEVEN_ZIP_UNIX_TYPES = "0pc3d5b7-9lBsDEF"
+SEVEN_ZIP_MODE_RE = re.compile(rf"[{re.escape(SEVEN_ZIP_UNIX_TYPES)}][-rwxsStT]{{9}}")
+SEVEN_ZIP_EXTRA_BITS_RE = re.compile(r"[0-9A-F]{8}")
+SEVEN_ZIP_WINDOWS_LETTERS_RE = re.compile(r"[A-Za-z8._]+")
 # Reading the member table touches metadata only.
 SEVEN_ZIP_LIST_TIMEOUT_SECONDS = 120
 # Unpacking a whole workspace archive is legitimately slow, so this only catches a
@@ -122,10 +129,43 @@ def seven_zip_binary() -> str:
     return binary
 
 
+def seven_zip_unix_type(word: str, windows_letters: str) -> str:
+    """Unix type letter of a mode or extra-bits word, or "?" when it is neither."""
+    if SEVEN_ZIP_MODE_RE.fullmatch(word):
+        return word[0]
+    if not SEVEN_ZIP_EXTRA_BITS_RE.fullmatch(word):
+        return "?"
+    # 7-Zip 26.06 prints bit 29 as the letter B, so a link stored as 0xA1FF0000 reads
+    # "vXPUMB 81A40000", which without that bit is a regular file.
+    return SEVEN_ZIP_UNIX_TYPES[int(word[0], 16) | (2 if "B" in windows_letters else 0)]
+
+
+def seven_zip_kind(record: dict[str, str]) -> str:
+    path = record.get("Path")
+    words = record.get("Attributes", "").split()
+    letters = ""
+    if (
+        words
+        and seven_zip_unix_type(words[0], "") == "?"
+        and SEVEN_ZIP_WINDOWS_LETTERS_RE.fullmatch(words[0])
+    ):
+        letters = words.pop(0)
+    unix_types = {seven_zip_unix_type(word, letters) for word in words}
+    if any("Link" in key for key in record) or "L" in letters or "l" in unix_types:
+        return "link"
+    if "d" in letters or unix_types - {"-", "0", "d"}:
+        raise RestoreError(f"7z member type is not a regular file: {path!r}")
+    if record.get("Folder") == "+" or "D" in letters or "d" in unix_types:
+        return "directory"
+    if not letters and not words and "Folder" not in record:
+        raise RestoreError(f"7z cannot prove member type is safe: {path!r}")
+    return "file"
+
+
 def seven_zip_members(archive: Path) -> list[dict[str, Any]]:
     try:
         result = subprocess.run(
-            [seven_zip_binary(), "l", "-slt", str(archive)],
+            [seven_zip_binary(), "l", "-slt", "-sccUTF-8", str(archive)],
             text=True,
             encoding="utf-8",
             errors="replace",
@@ -158,29 +198,11 @@ def seven_zip_members(archive: Path) -> list[dict[str, Any]]:
         if not line.strip():
             if current:
                 path = current.get("Path")
-                attrs = current.get("Attributes", "")
-                link_keys = {key for key in current if "Link" in key}
-                unix_mode = attrs.split()[-1] if attrs.split() else ""
                 if not path:
                     raise RestoreError("7z member record is missing Path")
-                if link_keys or unix_mode.startswith("l"):
+                kind = seven_zip_kind(current)
+                if kind == "link":
                     raise RestoreError(f"7z link member is not allowed: {path!r}")
-                is_dir = (
-                    current.get("Folder") == "+"
-                    or attrs.startswith("D")
-                    or unix_mode.startswith("d")
-                )
-                if not attrs and "Folder" not in current:
-                    raise RestoreError(f"7z cannot prove member type is safe: {path!r}")
-                if (
-                    not is_dir
-                    and unix_mode
-                    and unix_mode[0] not in ("-", ".")
-                    and not attrs.startswith("A")
-                ):
-                    raise RestoreError(
-                        f"7z member type is not a regular file: {path!r}"
-                    )
                 try:
                     size = int(current.get("Size", "0"))
                 except ValueError as exc:
@@ -188,8 +210,8 @@ def seven_zip_members(archive: Path) -> list[dict[str, Any]]:
                 records.append(
                     {
                         "archive_path": path,
-                        "type": "directory" if is_dir else "file",
-                        "size": 0 if is_dir else size,
+                        "type": kind,
+                        "size": 0 if kind == "directory" else size,
                         "mode": None,
                     }
                 )
@@ -205,6 +227,8 @@ def seven_zip_members(archive: Path) -> list[dict[str, Any]]:
 
 def validated_members(
     records: list[dict[str, Any]],
+    *,
+    mixed_is_flat: bool = False,
 ) -> tuple[str, list[dict[str, Any]]]:
     normalized: list[tuple[dict[str, Any], str]] = [
         (record, normalize_member(str(record["archive_path"]))) for record in records
@@ -216,11 +240,11 @@ def validated_members(
         path != "workspace" and not path.startswith("workspace/")
         for _, path in normalized
     )
-    if has_wrapped and has_flat:
+    if has_wrapped and has_flat and not mixed_is_flat:
         raise RestoreError(
             "archive mixes flat payload with top-level workspace/ payload"
         )
-    shape = "wrapped" if has_wrapped else "flat"
+    shape = "flat" if has_flat else "wrapped"
     output: list[dict[str, Any]] = []
     seen_exact: set[str] = set()
     seen_folded: dict[str, str] = {}
@@ -332,7 +356,9 @@ def inspect_archive(root: Path, archive: Path, manifest_out: Path) -> dict[str, 
     if not archive.is_file():
         raise RestoreError(f"archive is not a regular file: {archive}")
     archive_stat = archive.stat()
-    shape, members = validated_members(archive_records(archive))
+    shape, members = validated_members(
+        archive_records(archive), mixed_is_flat=bool(BACKUP_NAME_RE.match(archive.name))
+    )
     current = inventory(root / "workspace")
     archive_files = {str(item["path"]) for item in members if item["type"] == "file"}
     local_files = {
@@ -374,7 +400,9 @@ def verify_manifest(root: Path, manifest: dict[str, Any]) -> Path:
         "inventory_hash"
     ):
         raise RestoreError("workspace changed after inspect; inspect and confirm again")
-    shape, members = validated_members(archive_records(archive))
+    shape, members = validated_members(
+        archive_records(archive), mixed_is_flat=bool(BACKUP_NAME_RE.match(archive.name))
+    )
     if shape != manifest.get("payload_shape") or members != manifest.get("members"):
         raise RestoreError("archive member metadata changed after inspect")
     return archive
@@ -583,6 +611,14 @@ def extract_seven_zip(archive: Path, extraction: Path) -> None:
             raise RestoreError(f"7z extraction failed: {detail}")
 
 
+def retry_writable(delete: Callable[[str], None], path: str, exc: OSError) -> None:
+    """Delete once more after clearing the read-only flag, which stops a delete on Windows."""
+    if delete not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
+        raise exc
+    os.chmod(path, stat.S_IRWXU)
+    delete(path)
+
+
 def extract_candidate(
     root: Path, archive: Path, manifest: dict[str, Any], transaction_id: str
 ) -> tuple[Path, dict[str, Any]]:
@@ -622,7 +658,7 @@ def extract_candidate(
         # These paths are UUID-scoped and contain only uncommitted archive output.
         for generated in (candidate, extraction):
             if generated and generated.is_dir() and not generated.is_symlink():
-                shutil.rmtree(generated)
+                shutil.rmtree(generated, onexc=retry_writable)
         raise
 
 
@@ -830,7 +866,8 @@ def apply_restore(root: Path, manifest_path: Path) -> dict[str, Any]:
             except OSError as exc:
                 with contextlib.suppress(OSError):
                     snapshot_dir.rmdir()
-                shutil.rmtree(candidate, ignore_errors=True)
+                with contextlib.suppress(OSError):
+                    shutil.rmtree(candidate, onexc=retry_writable)
                 clear_journal(root)
                 raise RestoreError(
                     f"workspace cannot be moved aside, nothing was restored: {exc}. "
@@ -863,7 +900,7 @@ def apply_restore(root: Path, manifest_path: Path) -> dict[str, Any]:
                     candidate_path = paths["candidate"]
                     assert candidate_path is not None
                     if candidate_path.is_dir() and not candidate_path.is_symlink():
-                        shutil.rmtree(candidate_path)
+                        shutil.rmtree(candidate_path, onexc=retry_writable)
                     snapshot_path = paths["snapshot_dir"]
                     if snapshot_path:
                         with contextlib.suppress(OSError):
@@ -882,7 +919,7 @@ def discard_prepared(
     assert candidate is not None
     validate_recovery_candidate(candidate, journal.get("candidate_inventory_hash"))
     if candidate.is_dir():
-        shutil.rmtree(candidate)
+        shutil.rmtree(candidate, onexc=retry_writable)
     clear_journal(root)
     return {"status": "rolled_back", "workspace": str(root / "workspace")}
 
