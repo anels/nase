@@ -161,7 +161,7 @@ assert_cmd "a name that is not UTF-8 does not stop the reference scan" test $? -
 
 E="$TMP/evidence"
 mkdir -p "$E/workspace/tmp" "$E/workspace/kb/__pycache__"
-evidence=(utf16.md utf16-nomark.md nul.md backslash.md json.md Case-Report.md "Spaced (Case).md" "spaced back (1).md")
+evidence=(utf16.md utf16-nomark.md nul.md backslash.md json.md Case-Report.md "Spaced (Case).md" "spaced back (1).md" nul-list.md nul-last.md)
 for f in "${evidence[@]}" unmentioned.md cached.md; do
   printf x >"$E/workspace/tmp/$f"
   age 10 "$E/workspace/tmp/$f"
@@ -174,6 +174,7 @@ kb = Path(sys.argv[1])
 (kb / "utf16.md").write_bytes("see workspace/tmp/utf16.md\n".encode("utf-16"))
 (kb / "utf16-nomark.md").write_bytes("see workspace/tmp/utf16-nomark.md\n".encode("utf-16-le"))
 (kb / "nul.md").write_bytes(b"\0 see workspace/tmp/nul.md\n")
+(kb / "nul-list.md").write_bytes(b"workspace/tmp/nul-list.md\0workspace/tmp/nul-last.md\0")
 (kb / "backslash.md").write_bytes(b"see D:\\nase\\workspace\\tmp\\backslash.md and workspace\\tmp\\spaced back (1).md\n")
 (kb / "ledger.json").write_bytes(b'{"path": "workspace\\\\tmp\\\\json.md"}\n')
 (kb / "case.md").write_bytes(b"see Workspace/TMP/case-report.md and workspace/tmp/spaced (case).md\n")
@@ -181,7 +182,8 @@ kb = Path(sys.argv[1])
 PY
 python3 "$HELPER" --root "$E" --apply --json >"$TMP/evidence.json"
 labels=("a UTF-16 source" "a UTF-16 source without a byte order mark" "a source with a NUL byte" "a path with backslashes" \
-  "a JSON-escaped path" "a path in other letter case" "an unusual name in other letter case" "an unusual name after backslashes")
+  "a JSON-escaped path" "a path in other letter case" "an unusual name in other letter case" "an unusual name after backslashes" \
+  "a NUL-separated list" "the end of a NUL-separated list")
 for i in "${!evidence[@]}"; do
   assert_cmd "a mention in ${labels[$i]} protects the entry" test -f "$E/workspace/tmp/${evidence[$i]}"
 done
@@ -201,7 +203,7 @@ spec = importlib.util.spec_from_file_location("tmp_prune", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 root = Path(sys.argv[2])
-real_scandir, real_read = os.scandir, Path.read_bytes
+real_scandir, real_listdir, real_read = os.scandir, os.listdir, Path.read_bytes
 
 
 def deny(real, suffix):
@@ -215,6 +217,12 @@ def deny(real, suffix):
 os.scandir = deny(real_scandir, "kb")
 assert module.referenced(root, 0, ["unmentioned.md"]) is None, "unlistable folder"
 os.scandir = real_scandir
+(root / "workspace/logs").mkdir()
+os.listdir = deny(real_listdir, "logs")
+assert module.referenced(root, 14, ["unmentioned.md"]) is None, "unlistable logs"
+assert module.referenced(root, 0, ["unmentioned.md"]) is not None, "logs are not read with --log-days 0"
+os.listdir = real_listdir
+assert module.referenced(root, 14, ["unmentioned.md"]) is not None, "empty logs"
 Path.read_bytes = deny(real_read, "nul.md")
 assert module.referenced(root, 0, ["unmentioned.md"]) is None, "unreadable file"
 sys.argv = ["tmp-prune.py", "--root", str(root), "--apply"]
@@ -222,6 +230,16 @@ assert module.main() == 2
 PY
 assert_cmd "a folder or file that cannot be read stops the scan with exit 2" test $? -eq 0
 assert_cmd "a failed scan deletes nothing" test -f "$E/workspace/tmp/unmentioned.md"
+
+ln -s "$TMP/no-such-kb" "$E/workspace/journals" 2>/dev/null
+if [[ -L $E/workspace/journals ]]; then
+  python3 "$HELPER" --root "$E" --apply >/dev/null 2>&1
+  assert_cmd "a source that is a dangling link stops the scan with exit 2" test $? -eq 2
+  assert_cmd "a dangling source deletes nothing" test -f "$E/workspace/tmp/unmentioned.md"
+else
+  plat_count_skip  # Git Bash cannot make a link to a missing target
+  printf 'SKIP  dangling reference source\n'
+fi
 
 O="$TMP/readonly"
 mkdir -p "$O/workspace/tmp/clone/objects"
@@ -249,6 +267,20 @@ except OSError as exc:
     assert exc is refusal, exc
 else:
     raise AssertionError("a refused junction was counted as removed")
+
+# A link that cannot be deleted keeps the mode of its target.
+changed = []
+os.chmod = lambda path, mode: changed.append(path)
+for check in ("islink", "isjunction"):
+    real = getattr(os.path, check)
+    setattr(os.path, check, lambda path: True)
+    try:
+        module.retry_writable(os.unlink, "entry", refusal)
+    except OSError as exc:
+        assert exc is refusal and not changed, (check, exc, changed)
+    else:
+        raise AssertionError(check)
+    setattr(os.path, check, real)
 PY
 assert_cmd "a refusal to follow a link is not retried" test $? -eq 0
 

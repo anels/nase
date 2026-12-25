@@ -371,7 +371,15 @@ with zipfile.ZipFile(archive, "w") as target:
     target.writestr("context.md", "new")
 manifest = base / "manifest.json"
 module.inspect_archive(root, archive, manifest)
-with mock.patch.object(module, "promote_candidate", side_effect=OSError("injected promotion failure")):
+
+
+def fail_promotion(_root, journal):
+    # Windows does not delete a read-only file before its flag is cleared.
+    (Path(journal["candidate"]) / "context.md").chmod(0o444)
+    raise OSError("injected promotion failure")
+
+
+with mock.patch.object(module, "promote_candidate", side_effect=fail_promotion):
     try:
         module.apply_restore(root, manifest)
     except OSError:
@@ -381,6 +389,41 @@ with mock.patch.object(module, "promote_candidate", side_effect=OSError("injecte
 assert (root / "workspace/old").read_text() == "old"
 assert not (root / ".nase-restore/transaction.json").exists()
 assert not list(base.glob(".root-restore-candidate-*"))
+
+# The workspace cannot be moved aside, and one extracted file cannot be deleted.
+with zipfile.ZipFile(archive, "w") as target:
+    for name in ("a.md", "stuck.md", "z.md"):
+        target.writestr(name, "new")
+manifest.unlink()
+module.inspect_archive(root, archive, manifest)
+real_rename, real_unlink = Path.rename, module.os.unlink
+
+
+def refuse_workspace(self, target):
+    if self.name == "workspace":
+        for path in base.glob(".root-restore-candidate-*/**/a.md"):
+            path.chmod(0o444)
+        raise PermissionError(13, "in use", str(self))
+    return real_rename(self, target)
+
+
+def refuse_stuck(path, **kwargs):
+    if Path(path).name == "stuck.md":
+        raise PermissionError(13, "in use", str(path))
+    return real_unlink(path, **kwargs)
+
+
+with mock.patch.object(Path, "rename", refuse_workspace), mock.patch.object(module.os, "unlink", refuse_stuck):
+    try:
+        module.apply_restore(root, manifest)
+    except module.RestoreError as exc:
+        assert "nothing was restored" in str(exc), exc
+    else:
+        raise SystemExit("a workspace that cannot be moved aside was restored")
+assert (root / "workspace/old").read_text() == "old"
+assert not (root / ".nase-restore/transaction.json").exists()
+left = [path.name for path in base.glob(".root-restore-candidate-*/**/*") if path.is_file()]
+assert left == ["stuck.md"], left
 
 bound_root = base / "bound-root"
 bound_root.mkdir()

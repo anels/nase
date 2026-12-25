@@ -159,7 +159,7 @@ def store_wrong_bytes(monkeypatch):
     )
 
 
-def test_archive_stored_with_wrong_bytes_is_removed(publish_run, monkeypatch):
+def test_copy_with_wrong_bytes_is_never_published(publish_run, monkeypatch):
     store_wrong_bytes(monkeypatch)
 
     assert stop_backup.main() == 1
@@ -169,39 +169,38 @@ def test_archive_stored_with_wrong_bytes_is_removed(publish_run, monkeypatch):
     lines = status_lines(publish_run.backup)
     assert len(lines) == 1
     assert lines[0].endswith(
-        "[ERROR] published archive does not match the local archive - removed"
+        "[ERROR] validated backup snapshot could not be published: "
+        "the copy does not match the local archive"
     )
+    assert list(publish_run.target.glob(".nase-backup-*.partial")) == []
 
 
 def refuse_unlink(monkeypatch, *names: str):
     real_unlink = Path.unlink
 
     def unlink(self, missing_ok=False):
-        if self.name in names:
+        if self.name in names or self.suffix in names:
             raise PermissionError(13, "held open by another process", str(self))
         real_unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "unlink", unlink)
 
 
-def test_mismatched_archive_that_cannot_be_removed_is_named(publish_run, monkeypatch):
+def test_wrong_copy_that_cannot_be_removed_has_no_backup_name(publish_run, monkeypatch):
     store_wrong_bytes(monkeypatch)
-    refuse_unlink(monkeypatch, NEW_ARCHIVE)
+    refuse_unlink(monkeypatch, ".partial")
 
     assert stop_backup.main() == 1
 
-    assert archives(publish_run) == [*OLD_ARCHIVES, NEW_ARCHIVE]
-    lines = status_lines(publish_run.backup)
-    assert levels(lines) == ["ERROR"]
-    assert NEW_ARCHIVE in lines[0]
-    assert "could not be removed" in lines[0]
+    assert archives(publish_run) == OLD_ARCHIVES
+    assert levels(status_lines(publish_run.backup)) == ["ERROR"]
 
 
 def test_archive_that_cannot_be_read_back_keeps_older_archives(publish_run, monkeypatch):
     real_sha = stop_backup.Backup.manifest_sha
 
     def manifest_sha(path):
-        if path == publish_run.zip_path:
+        if path.suffix == ".partial":
             raise PermissionError(13, "cannot read back", str(path))
         return real_sha(path)
 

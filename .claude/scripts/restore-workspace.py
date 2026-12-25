@@ -18,13 +18,19 @@ import time
 import unicodedata
 import uuid
 import zipfile
-from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from nase_fs import atomic_write, fsync_dir, sha256_bytes, sha256_file, zip_member_name
+from nase_fs import (
+    atomic_write,
+    fsync_dir,
+    retry_writable,
+    sha256_bytes,
+    sha256_file,
+    zip_member_name,
+)
 from nase_json import canonical_bytes
 from nase_script import utf8_stdio
 from workspace_lock import LockError, held
@@ -611,14 +617,6 @@ def extract_seven_zip(archive: Path, extraction: Path) -> None:
             raise RestoreError(f"7z extraction failed: {detail}")
 
 
-def retry_writable(delete: Callable[[str], None], path: str, exc: OSError) -> None:
-    """Delete once more after clearing the read-only flag, which stops a delete on Windows."""
-    if delete not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
-        raise exc
-    os.chmod(path, stat.S_IRWXU)
-    delete(path)
-
-
 def extract_candidate(
     root: Path, archive: Path, manifest: dict[str, Any], transaction_id: str
 ) -> tuple[Path, dict[str, Any]]:
@@ -868,6 +866,8 @@ def apply_restore(root: Path, manifest_path: Path) -> dict[str, Any]:
                     snapshot_dir.rmdir()
                 with contextlib.suppress(OSError):
                     shutil.rmtree(candidate, onexc=retry_writable)
+                # The first stuck file ends the delete above. This one skips it and goes on.
+                shutil.rmtree(candidate, ignore_errors=True)
                 clear_journal(root)
                 raise RestoreError(
                     f"workspace cannot be moved aside, nothing was restored: {exc}. "

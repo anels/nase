@@ -382,7 +382,8 @@ class Backup:
             self.log_status(
                 "WARNING", f"removing stale backup lock (pid={self._owner_pid or 'unknown'})"
             )
-            shutil.rmtree(lock_dir, ignore_errors=True)
+            # A failure is raised, because no other run is active and every later run would skip too.
+            shutil.rmtree(lock_dir)
             if not self._try_mkdir(lock_dir):
                 self._yield_to_other_run()
         finally:
@@ -1029,6 +1030,12 @@ def _publish(run: Run) -> int | None:
                 os.fsync(dst.fileno())
             os.close(partial_fd)
             partial_fd = None
+            # Before the rename, so that a bad copy never gets the name of a backup.
+            published_sha = ""
+            with contextlib.suppress(OSError):
+                published_sha = Backup.manifest_sha(partial_path)
+            if published_sha and published_sha != local_sha:
+                raise OSError("the copy does not match the local archive")
             if os.path.lexists(run.zip_path):
                 raise FileExistsError(run.zip_path)
             os.rename(partial_path, run.zip_path)
@@ -1048,21 +1055,8 @@ def _publish(run: Run) -> int | None:
                 os.close(dir_fd)
         except OSError:
             pass
-    except OSError:
-        backup.log_status("ERROR", "validated backup snapshot could not be published")
-        return 1
-
-    try:
-        published_sha = Backup.manifest_sha(run.zip_path)
-    except OSError:
-        published_sha = ""
-    if published_sha and published_sha != local_sha:
-        outcome = "removed"
-        try:
-            run.zip_path.unlink()
-        except OSError:
-            outcome = f"{run.zip_name} could not be removed, delete it by hand"
-        backup.log_status("ERROR", f"published archive does not match the local archive - {outcome}")
+    except OSError as error:
+        backup.log_status("ERROR", f"validated backup snapshot could not be published: {error}")
         return 1
 
     backup.log_status("OK", f"created {run.zip_name} ({Backup.human_size(run.zip_path)})")

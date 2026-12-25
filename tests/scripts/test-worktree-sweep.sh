@@ -315,6 +315,15 @@ printf '%s' "$merged_json" > "$GH_STATE/$(g -C "$BREPO" rev-parse HEAD).json"
 broken_tip=$(printf 'tree %s\nparent %040d\nauthor t <t@example.com> 1788220800 +0000\ncommitter t <t@example.com> 1788220800 +0000\n\nbroken\n' \
   "$(g -C "$BREPO" rev-parse 'HEAD^{tree}')" 1 | g -C "$BREPO" hash-object -t commit -w --stdin)
 g -C "$BREPO" update-ref refs/remotes/origin/main "$broken_tip"
+
+# No remote default branch ref at all, so nothing shows whose commit HEAD is.
+NREPO="$TMPDIR_TEST/no-default-repo"
+mkdir -p "$NREPO"
+g -C "$NREPO" init -q -b develop
+g -C "$NREPO" remote add origin https://github.com/acme/widget.git
+g -C "$NREPO" commit -q --allow-empty -m no-default-base
+g -C "$NREPO" worktree add -q -b br-no-default "$HWT/no-default" develop
+printf '%s' "$merged_json" > "$GH_STATE/$(g -C "$NREPO" rev-parse HEAD).json"
 unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
 
 HOUT="$TMPDIR_TEST/history.json"
@@ -333,6 +342,8 @@ assert_jq "young ignored-only dirt is kept without asking GitHub" "$HOUT" \
   '.items[] | select(.name=="young-ghfail-ignored") | .category=="keep-dirty"'
 assert_jq "unreadable default branch history is unreadable, never removable" "$HOUT" \
   '.items[] | select(.name=="broken-history") | .category=="keep-unreadable"'
+assert_jq "a repository without a default branch ref is unreadable, never removable" "$HOUT" \
+  '.items[] | select(.name=="no-default") | .category=="keep-unreadable" and (.reason | contains("set-head"))'
 
 python3 -I "$SCRIPT" apply --root "$HWT" --report "$HOUT" > "$TMPDIR_TEST/history-apply.txt"
 assert_absent "apply removes the worktree merged with a merge commit" "$HWT/merge-commit"

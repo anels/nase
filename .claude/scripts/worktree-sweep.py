@@ -159,7 +159,7 @@ def on_default_history(repo: Path, head: str, tips: set[str]) -> bool:
     if head in tips:
         return True
     if not tips:
-        return False
+        raise RuntimeError("no default branch ref; run: git remote set-head origin --auto")
     result = git(repo, "rev-list", "--first-parent", *sorted(tips))
     if result.returncode != 0:
         raise RuntimeError("git could not read the default branch history")

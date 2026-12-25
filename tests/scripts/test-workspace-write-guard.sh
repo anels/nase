@@ -639,10 +639,10 @@ def no_link(src, dst):
     raise OSError("injected: hard links are not supported")
 
 
-def rename(src, dst):
+def rename(src, dst, **dir_fds):
     if case == "rename-fails" and ".write-backup-" in Path(src).name:
         raise OSError("injected rename failure")
-    return original_rename(src, dst)
+    return original_rename(src, dst, **dir_fds)
 
 
 def fsync_dir(path):
@@ -663,6 +663,7 @@ else:
 backups = list(target.parent.glob(f".{target.name}.write-backup-*"))
 found = (code, message, target.exists() and target.read_text(encoding="utf-8"), backups)
 assert code == 5, found
+assert "injected: hard links" in message, found  # not an earlier failure, such as the lock
 assert staged.read_text(encoding="utf-8") == "reviewed\n", found
 if case in {"restored", "fsync-fails"}:
     assert found[2] == "original\n", found

@@ -38,11 +38,12 @@ import shutil
 import stat
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from nase_fs import retry_writable
 from nase_script import utf8_stdio
 
 NEVER = {"keep", "external-actions", ".content-hashes"}
@@ -68,6 +69,7 @@ DURABLE = [
     "workspace/skills",
     ".claude",
 ]
+DAILY_LOG = re.compile(r"20\d\d-\d\d-\d\d\.md", re.ASCII)
 PLAIN_NAME = r"[A-Za-z0-9._-]+"
 SEPARATOR = r"(?:/|\\\\|\\)"  # the middle one is a backslash escaped in JSON
 REFERENCE = re.compile(rf"workspace{SEPARATOR}tmp{SEPARATOR}({PLAIN_NAME})", re.IGNORECASE)
@@ -102,8 +104,12 @@ def source_files(sources: list[Path]) -> Iterator[Path]:
 def read_text(path: Path) -> str:
     data = path.read_bytes()
     encoding = "utf-16" if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8"
+    text = data.decode(encoding, errors="replace")
+    if "\0" not in text:
+        return text
     # Dropping NUL leaves the ASCII part of UTF-16 text without a byte order mark readable.
-    return data.decode(encoding, errors="replace").replace("\0", "")
+    # The second copy is for NUL as a separator, which would join a name to the next word.
+    return text.replace("\0", "") + "\n" + text.replace("\0", " ")
 
 
 def fixed_text(text: str) -> str:
@@ -114,9 +120,15 @@ def referenced(root: Path, log_days: int, names: list[str]) -> set[str] | None:
     """The casefolded names cited as workspace/tmp/<name> by a durable source, or None
     when a source could not be read. Names with spaces or other punctuation are searched
     as fixed text, because a regex cannot tell where such a name ends."""
-    sources = [root / p for p in DURABLE if (root / p).exists()]
-    if log_days > 0:
-        sources += sorted((root / "workspace" / "logs").glob("20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].md"))[-log_days:]
+    # lexists, because a dangling link is a source that cannot be read, not a missing one.
+    sources = [root / p for p in DURABLE if os.path.lexists(root / p)]
+    logs = root / "workspace" / "logs"
+    if log_days > 0 and os.path.lexists(logs):
+        try:
+            days = sorted(name for name in os.listdir(logs) if DAILY_LOG.fullmatch(name))
+        except OSError:
+            return None
+        sources += [logs / name for name in days[-log_days:]]
     # A name that is not UTF-8 holds lone surrogates, which no decoded text contains.
     unusual = {
         n.casefold(): fixed_text("workspace/tmp/" + n.encode("utf-8", errors="replace").decode("utf-8"))
@@ -135,15 +147,6 @@ def referenced(root: Path, log_days: int, names: list[str]) -> set[str] | None:
         return None
     # A sentence-final period is captured with the name.
     return found | {name.rstrip(".") for name in found}
-
-
-def retry_writable(delete: Callable[[str], None], path: str, exc: OSError) -> None:
-    """Delete once more after clearing the read-only flag, which stops a delete on Windows.
-    Any other failure is raised, such as the refusal of rmtree to follow a junction."""
-    if delete not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
-        raise exc
-    os.chmod(path, stat.S_IRWXU)
-    delete(path)
 
 
 def remove(path: Path) -> None:

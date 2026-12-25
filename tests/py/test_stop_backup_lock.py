@@ -202,6 +202,14 @@ def test_reclaim_file_that_cannot_be_written_keeps_the_stale_lock(workspace, mon
     assert (lock_dir / "pid").read_text(encoding="utf-8") == DEAD_PID
 
 
+def test_stale_lock_that_cannot_be_deleted_is_an_error(workspace, monkeypatch):
+    lock_dir = stale_lock(workspace / "target")
+    fail_calls(monkeypatch, "unlink", "pid", PermissionError(13, "access denied"))
+    assert_lock_error(workspace, run_hook())
+    assert (lock_dir / "pid").read_text(encoding="utf-8") == DEAD_PID
+    assert not (workspace / "target" / RECLAIM_NAME).exists()
+
+
 def test_failed_reclaim_removes_its_reclaim_file(workspace, monkeypatch):
     lock_dir = stale_lock(workspace / "target")
     real_mkdir = os.mkdir
@@ -214,6 +222,34 @@ def test_failed_reclaim_removes_its_reclaim_file(workspace, monkeypatch):
     monkeypatch.setattr(os, "mkdir", fake_mkdir)
     assert_lock_error(workspace, run_hook())
     assert not (workspace / "target" / RECLAIM_NAME).exists()
+
+
+def test_failed_reclaim_keeps_a_new_empty_lock_folder(workspace, monkeypatch):
+    lock_dir = stale_lock(workspace / "target")
+    real_mkdir = os.mkdir
+
+    def fake_mkdir(path, *args, **kwargs):
+        if Path(path) == lock_dir and not (lock_dir / "pid").exists():
+            if not lock_dir.exists():
+                real_mkdir(path, *args, **kwargs)  # another run, before it writes its pid
+            raise PermissionError(13, "access denied")
+        return real_mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "mkdir", fake_mkdir)
+    assert_lock_error(workspace, run_hook())
+    assert lock_dir.is_dir()
+
+
+def test_missing_parent_folder_is_not_retried():
+    calls = []
+
+    def create():
+        calls.append(1)
+        raise FileNotFoundError(2, "gone")
+
+    with pytest.raises(FileNotFoundError):
+        stop_backup.create_unless_present(create)
+    assert len(calls) == 1
 
 
 def test_reclaim_folder_of_an_older_hook_is_in_progress(workspace):
