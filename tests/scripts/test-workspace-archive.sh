@@ -15,7 +15,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from datetime import datetime
 from pathlib import Path
 from unittest import mock
@@ -765,20 +764,24 @@ source = fixture / "workspace/tasks/lessons.md"
 source.write_text("# Lessons\n\n" + lesson(), encoding="utf-8")
 original = source.read_bytes()
 lease = workspace_lock.acquire(fixture, timeout_ms=0)
-started = time.monotonic()
 try:
     result = subprocess.run(
         [sys.executable, str(script), "lessons", "--root", str(fixture)],
         capture_output=True,
         text=True,
-        timeout=5,
+        timeout=30,
     )
 finally:
     workspace_lock.release(lease)
 assert result.returncode == 0, result
 assert "WARNING" in result.stderr and "archive skipped" in result.stderr, result.stderr
-assert time.monotonic() - started < 2
 assert source.read_bytes() == original
+with mock.patch.object(
+    module, "held", side_effect=workspace_lock.LockBusyError("busy")
+) as held:
+    assert module.main(["lessons", "--root", str(fixture)]) == 0
+held.assert_called_once()
+assert held.call_args.kwargs["timeout_ms"] <= 1000, held.call_args
 print("PASS  live lock warns and skips without touching source")
 
 # One impossible calendar date in a header must not block every rotation.

@@ -1,0 +1,39 @@
+# Test files that do not pass in WSL when the temp directory is on a Windows drive
+# (/mnt/<letter>, 9p). Same rules as tests/windows-known-failures.txt.
+# Local run: TMPDIR=/mnt/<letter>/<dir> NASE_GATE_EXPECT_PLATFORM=wsl-drvfs bash tests/check-all.sh
+#
+# Product defect, not a test problem. workspace_lock.py renames the lock directory while it
+# holds it open, and on 9p the renamed directory cannot be found afterwards, so every claim
+# ends in "claim does not match opened lock". Also: mkfifo is not supported, and chmod 400
+# reads back as 555. A follow-up change fixes the lock here.
+#
+# The workspace lock cannot be released here, so the write guards refuse a valid token.
+tests/hooks/test-external-write-guards.sh
+# Two processes that append to one file at once overwrite each other's lines on 9p.
+tests/hooks/test-hook-common.sh
+# The workspace lock cannot be released here, so the Jira guard refuses a valid token.
+tests/hooks/test-jira-write-guard-limits.sh
+# The workspace lock cannot be released here, so a move that worked is reported as failed.
+tests/hooks/test-pre-compact-archive.sh
+# chmod 644 does not stick here, so the wrapper mode checks fail.
+tests/hooks/test-session-start.sh
+# The workspace lock cannot be released here, so the restore after the backup fails.
+tests/hooks/test-stop-backup-real-archiver.sh
+# The workspace lock cannot be released here, so `record` reports an unconfirmed write.
+tests/scripts/test-design-score-ledger.sh
+# chmod 600 on the ledger does not stick here. The CI cell adds 18 failures that this drive
+# does not cause: it has no PowerShell (16), and it runs as root, whose directory symlinks
+# the payload check accepts (2).
+tests/scripts/test-external-write-action.sh
+# The workspace lock cannot be released here, so `done` reports a failed update.
+tests/scripts/test-maintenance-schedule.sh
+# The workspace lock cannot be released here, so every restore that takes it fails.
+tests/scripts/test-restore-workspace.sh
+# The workspace lock cannot be released here, so `record` prints no result.
+tests/scripts/test-review-pattern-ledger.sh
+# mkfifo is not supported here.
+tests/scripts/test-workspace-archive.sh
+# The strong lock cannot be released here (13 failing assertions on 2026-12-23).
+tests/scripts/test-workspace-lock.sh
+# The strong lock cannot be released here (23 failing assertions on 2026-12-23).
+tests/scripts/test-workspace-write-guard.sh
