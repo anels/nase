@@ -137,6 +137,26 @@ printf 'See `CLAUDE.md %b Gone Section` for details.\n' "$ARROW" >"$repo/README.
 run_gate "$repo" cite-arrow
 [[ "$(rc_of cite-arrow)" == 1 ]] && pass "a dangling arrow citation exits 1" || fail "a dangling arrow citation exits 1 (rc=$(rc_of cite-arrow))"
 
+# --- 7. the interpreter in a command must match the script's extension ---
+repo=$(new_repo interpreter-ok)
+# shellcheck disable=SC2016
+printf '%s\n' 'Run `bash .claude/scripts/a.sh x` and `python3 .claude/scripts/b.py`.' \
+  'python3 "$NASE_ROOT/.claude/hooks/c.py"' 'run hook-dispatch.sh .claude/hooks/d.py' \
+  'python3 and .claude/scripts/a.sh are both named here' >"$repo/.claude/commands/nase/run.md"
+run_gate "$repo" interpreter-ok
+[[ "$(rc_of interpreter-ok)" == 0 ]] && pass "matching interpreters pass" || fail "matching interpreters pass (rc=$(rc_of interpreter-ok)): $(cat "$TMPROOT/interpreter-ok.out")"
+
+repo=$(new_repo interpreter-bad)
+# shellcheck disable=SC2016
+printf '%s\n' 'ok' '`python3 .claude/scripts/a.sh YYYY-MM`' 'python "$NASE_ROOT/.claude/hooks/a.sh"' \
+  'bash .claude/scripts/b.py' 'sh ./.claude/hooks/b.py' >"$repo/.claude/commands/nase/run.md"
+run_gate "$repo" interpreter-bad
+[[ "$(rc_of interpreter-bad)" == 1 ]] && pass "a mismatched interpreter exits 1" || fail "a mismatched interpreter exits 1 (rc=$(rc_of interpreter-bad))"
+for line in 2 3 4 5; do
+  assert_contains "mismatched interpreter on line $line is reported" "$TMPROOT/interpreter-bad.out" \
+    "INTERPRETER  .claude/commands/nase/run.md:$line"
+done
+
 plat_skip_summary
 if [[ "$failures" -ne 0 ]]; then
   printf '\n%d failure(s)\n' "$failures" >&2
