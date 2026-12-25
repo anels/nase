@@ -117,6 +117,8 @@ fi
 TEST_JOBS=$((10#$TEST_JOBS))
 (( TEST_JOBS > 32 )) && TEST_JOBS=32
 (( TEST_JOBS < 1 )) && TEST_JOBS=1
+# The serial runner and the pytest gate hand an override to the tests, so hand on the checked value.
+[[ -z "${NASE_TEST_JOBS:-}" ]] || export NASE_TEST_JOBS="$TEST_JOBS"
 
 SHELLCHECK_BIN=$(command -v shellcheck 2>/dev/null || true)
 SHELLCHECK_SKIP='SKIP: shellcheck is not installed locally (CI pins shellcheck-py==0.12.0.1); GitHub Actions still runs this gate.'
@@ -217,6 +219,7 @@ SCRIPT_TESTS=(tests/scripts/test-*.sh workspace/skills/scripts/test-*.sh)
 SLOW_TESTS_FIRST=(
   tests/hooks/test-stop-backup-safety.sh
   tests/hooks/test-external-cli-shell-reading-2.sh
+  tests/hooks/test-external-cli-shell-reading-3.sh
   tests/hooks/test-stop-backup-archive.sh
   tests/hooks/test-external-cli-shell-reading.sh
   tests/hooks/test-stop-backup-locks.sh
@@ -228,6 +231,16 @@ SLOW_TESTS_FIRST=(
   tests/scripts/test-fsd-review-gate.sh
   tests/hooks/test-hook-common.sh
   tests/scripts/test-external-write-action.sh
+  tests/hooks/test-guard-mutations.sh
+  tests/hooks/test-guard-corpus.sh
+  tests/hooks/test-guard-corpus-2.sh
+  tests/hooks/test-guard-corpus-3.sh
+  tests/hooks/test-guard-corpus-4.sh
+  tests/hooks/test-guard-mutations-2.sh
+  tests/hooks/test-guard-mutations-3.sh
+  tests/hooks/test-guard-mutations-4.sh
+  tests/hooks/test-guard-mutations-5.sh
+  tests/hooks/test-guard-mutations-6.sh
 )
 
 FAST_SCRIPT_TESTS=(
@@ -462,7 +475,8 @@ run_test_files() {
     {
       local start end job_rc
       start=$(date +%s)
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" \
+      # A file that starts its own workers divides the cores by this width.
+      NASE_TEST_JOBS="$TEST_JOBS" run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" \
         >"$run_dir/$idx.out" 2>&1
       # Capture before anything else runs: `$?` after the `date` below is date's status,
       # which would report every failing test as a pass.
@@ -860,7 +874,8 @@ run_changed_extras() {
   # tests/lib/ for the same reason as the scripts branch below: 3 hook tests source
   # tests/lib/assert.sh.
   # settings.json is what the hook tests assert wiring and guard registration against.
-  if grep -qE '^(\.claude/hooks/|\.claude/lib/|\.claude/settings\.json$|tests/hooks/|tests/lib/)' <<< "$changed"; then
+  # tests/hooks/test-guard-*.sh read the guard tables and edit the guard code in .claude/scripts/.
+  if grep -qE '^(\.claude/hooks/|\.claude/lib/|\.claude/settings\.json$|\.claude/scripts/(external_write/|external-write-action\.py$|shell_(scan|text)\.py$|powershell_argv\.ps1$)|tests/hooks/|tests/lib/|tests/fixtures/guard-)' <<< "$changed"; then
     test_sets+=(hook)
   fi
   # tests/lib/ is in this list because 18 script tests source tests/lib/assert.sh: editing

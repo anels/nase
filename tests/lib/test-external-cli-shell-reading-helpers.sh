@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Setup shared by test-external-cli-shell-reading.sh and its -2 file. Source it after
+# Setup shared by test-external-cli-shell-reading.sh and its -2 and -3 files. Source it after
 # ROOT is set, and end each file with shell_reading_summary.
 
 cd "$ROOT"
