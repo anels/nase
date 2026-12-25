@@ -61,7 +61,7 @@ Before Phase 3.5, confirm the applicable state above is populated; if phase isol
 
 At Phase 3.5, read `.claude/docs/fsd-implementation-loop.md` once. Execute its research, preflight, Direct/Team/TDD implementation, initial build/test loop, simplification, post-edit deterministic gates, final size guard, and candidate bundle rules in order.
 
-At Phase 6.4, read `.claude/docs/fsd-candidate-review.md`. It owns the single fresh independent review (code quality and spec conformance), the operator preflight, the deterministic reducer, and the retry budget. Only reducer-approved human blockers and `blocked-evidence` interrupt the user. A reviewer that cannot return a usable result sets `review_outcome = not-run` and stops the run with an error before Phase 7 - see that document's *When the review did not run* section.
+At Phase 6.4, read `.claude/docs/fsd-candidate-review.md`. It owns the fresh independent review (code quality and spec conformance), the repair review after `AUTOFIX`, the operator preflight, the deterministic reducer, and the retry budget. Only reducer-approved human blockers and first-review `blocked-evidence` interrupt the user. A first reviewer with no usable result sets `review_outcome = not-run` and stops the run with an error before Phase 7 - see *When the review did not run* there.
 
 ## Phase 6.5: Runtime validation gate
 

@@ -12,11 +12,11 @@ One review covers both code quality and spec conformance, and its verdict is app
 
 Run this after simplification, formatters, focused tests, canonical tests, flake checks, and the final size guard. Do not retain or reuse an earlier verdict.
 
-Because the pass happens once, an `AUTOFIX` repair applied after it is never reviewed: the deterministic gates re-run and catch a build or test regression, but nothing re-examines design, naming, or test quality in the repaired lines. That is why `AUTOFIX` sets `disclose_unreviewed_repair` and Phase 10 must name the repaired files. Silently shipping an unreviewed repair is the one outcome this design must not produce.
+An `AUTOFIX` repair gets one more review, of the repair only. See `.claude/docs/fsd-repair-review.md`. Changes that no review saw set `disclose_unreviewed_repair`, and Phase 10 must name the changed files. Never ship an unreviewed repair without naming it.
 
-An `INVALID` result or a `CONTEXT` request does not consume the pass, because neither says anything about the candidate - one is a reviewer format slip, the other a blob the bundle should have carried. Each is allowed once. Past that it is not a quality signal but an exhaustion the Actions table names: a second `INVALID` spends the malformed-result retry and stops the run with `review_outcome = not-run`, a second `CONTEXT` is `blocked-evidence` - the only `terminal_status` the reducer emits.
+In the first review, an `INVALID` result or a `CONTEXT` request does not consume the pass, because neither says anything about the candidate - one is a reviewer format slip, the other a blob the bundle should have carried. Each is allowed once. Past that it is not a quality signal but an exhaustion the Actions table names: a second `INVALID` spends the malformed-result retry and stops the run with `review_outcome = not-run`, a second `CONTEXT` is `blocked-evidence` - the only `terminal_status` the reducer emits.
 
-**The review gate is never skipped.** A reviewer that cannot produce a usable result says nothing about the candidate, but it also means nobody independent has looked at it. So an exhausted malformed-result retry, an exhausted precheck cap, or a reviewer that returns nothing stops the run: set `review_outcome = not-run` and stop with a clear error before Phase 7. Nothing is committed, pushed, or opened as a PR. `blocked-evidence` still stops, because a bundle that failed to carry what the reviewer asked for is a defect in our own payload. `NEEDS_HUMAN` still stops, because its taxonomy covers product decisions, secret uncertainty and irreversible actions - things that are unsafe to decide by default.
+**The review gate is never skipped.** A reviewer that cannot produce a usable result says nothing about the candidate, but it also means nobody independent has looked at it. So in the first review an exhausted malformed-result retry, an exhausted precheck cap, or a reviewer that returns nothing stops the run: set `review_outcome = not-run` and stop with a clear error before Phase 7. Nothing is committed, pushed, or opened as a PR. `blocked-evidence` still stops, because a bundle that failed to carry what the reviewer asked for is a defect in our own payload. `NEEDS_HUMAN` still stops, because its taxonomy covers product decisions, secret uncertainty and irreversible actions - things that are unsafe to decide by default. These stop rules apply to the first review. For the repair review, follow `.claude/docs/fsd-repair-review.md`.
 
 A stopped run is a loud failure, not a quiet downgrade. Do not offer to continue without the review, and do not mark a PR ready on the strength of the deterministic gates alone. The way forward is to fix the reviewer, then re-run the gate against the retained candidate (see *When the review did not run*).
 
@@ -45,11 +45,11 @@ A reviewer that returns nothing at all - an empty turn, an idle signal, no JSON 
 
 ### Run the reviewer
 
-Spawn one fresh-context read-only reviewer as the persisted agent `nase-verifier` (`.claude/agents/nase-verifier.md`), the enforced form of the `verifier` role in `.claude/roles.yaml`. Its frontmatter allows only `Read`, `Grep`, and `Glob`, so read-only is a tool whitelist and not an instruction. The reviewer is a local subagent, so there is no availability branch here: the gate always runs, and the only ways it stops are the result-shape failures described above. Its instructions are `Mode: verify` in `.claude/docs/review-mode-verify.md`, handed over verbatim.
+Spawn one fresh-context read-only reviewer as the persisted agent `nase-verifier` (`.claude/agents/nase-verifier.md`), the enforced form of the `verifier` role in `.claude/roles.yaml`. Its frontmatter allows only `Read`, `Grep`, and `Glob`, so read-only is a tool whitelist and not an instruction. The reviewer is a local subagent, so there is no availability branch here: the gate always runs, and the only ways the first review stops are the result-shape failures described above. Its instructions are `Mode: verify` in `.claude/docs/review-mode-verify.md`, handed over verbatim.
 
 If `nase-verifier` is not registered in the session, stop with that error. Do not fall back to a search-oriented agent: one whose own definition says it locates code and does not review or audit it accepts the spawn and then returns an empty turn, which reads exactly like an infrastructure failure and consumes the retry budget for a reason that is really agent selection. Do not substitute a project-level or plugin reviewer that holds Edit or Write, because that is read-only by instruction alone.
 
-**Reviewer for every verification gate.** The persisted `nase-verifier` is the one reviewer for the fsd candidate review and for both `/nase:address-comments` gates (`.claude/docs/address-comments-analysis.md` Step 3d, `.claude/docs/pr-review-fix-verification.md` §9). Each gate runs it as one fresh-context read-only subagent. All three are local, so none has an availability branch, and a gate that applies is never skipped. An unregistered `nase-verifier`, or a reviewer that returns no usable result, stops the run with an error; the `verifier` role is never a fallback.
+**Reviewer for every verification gate.** The persisted `nase-verifier` is the one reviewer for the fsd candidate review and for both `/nase:address-comments` gates (`.claude/docs/address-comments-analysis.md` Step 3d, `.claude/docs/pr-review-fix-verification.md` §9). Each gate runs it as one fresh-context read-only subagent. All three are local, so none has an availability branch, and a gate that applies is never skipped. An unregistered `nase-verifier`, or a reviewer that returns no usable result, stops the run with an error. The one exception is the fsd `.claude/docs/fsd-repair-review.md`, which goes on without a usable result. The `verifier` role is never a fallback.
 
 Give the reviewer exactly four things:
 
@@ -103,10 +103,10 @@ The reducer rejects unknown keys, invalid enum values, contradictory axis/findin
 
 ### Actions
 
-| Action | FSD behavior |
+| Action of the first review | FSD behavior |
 |---|---|
 | `PROCEED` | Set `approved_candidate_tree_oid` and continue to Phase 7. |
-| `AUTOFIX` | Apply every bounded finding, missing requirement, and scope repair. Do not ask the user and do not report them as blockers. Re-run the Phase 6.1 deterministic gates over the repaired tree, refreeze the candidate, then continue to Phase 7 - there is no second review. Carry `disclose_unreviewed_repair` into Phase 10. |
+| `AUTOFIX` | Apply every bounded finding, missing requirement, and scope repair. Do not ask the user and do not report them as blockers. Then read and follow `.claude/docs/fsd-repair-review.md`. It also sets the `disclose_unreviewed_repair` that Phase 10 reports. |
 | `CONTEXT` | Rebuild the bundle with `--context-request-file "{decision_json}"`, increment the round, and re-run the reviewer once. A second `CONTEXT` is `blocked-evidence`. |
 | `NEEDS_HUMAN` | Stop for the allowed blocker the reducer named. |
 | `INVALID` | Re-request a fresh result from the provider at the same round, once. A second one sets `review_outcome = not-run` and stops the run. |
@@ -116,7 +116,7 @@ Ordinary quality or spec failure is never an `AskUserQuestion`. Existing externa
 
 ### When the review did not run
 
-`review_outcome = not-run` means no verdict exists for this candidate, and the run stops here. Three things follow.
+Only the first review can set this. `review_outcome = not-run` means no verdict exists for this candidate, and the run stops here. Three things follow.
 
 - **Phase 7 never starts.** No `approved_candidate_tree_oid` exists, and `tested_candidate_tree_oid` is never promoted into its place. Nothing is committed, pushed, or opened.
 - **`closure_state` is not `done`.** The Phase 10 report says the run stopped at the review gate, so the ledger stays readable as a signal.
@@ -124,7 +124,7 @@ Ordinary quality or spec failure is never an `AskUserQuestion`. Existing externa
 
 Report what actually failed, in one line: which provider was tried, how many attempts, and what came back. "Two attempts returned an idle signal with no output" tells the next reader something; "review unavailable" does not, and it hides the agent-selection cause described above.
 
-Any code edit, test edit, formatter write, staging mismatch, or commit-tree mismatch after the review invalidates it. The only sanctioned post-review edit is the `AUTOFIX` repair itself.
+Any code edit, test edit, formatter write, staging mismatch, or commit-tree mismatch after the review invalidates it. The only sanctioned post-review edits are the `AUTOFIX` repair and, after the repair review, its last repair.
 
 ### Human blocker taxonomy
 

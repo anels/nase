@@ -925,7 +925,13 @@ def build_artifact(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, 
         raise SystemExit(
             f"--repo must be the repository root {toplevel}, not the subdirectory {repo}"
         )
-    current_base_oid = git_text(repo, "rev-parse", f"{args.base}^{{commit}}").strip()
+    if args.base_tree is None:
+        base_type, base_rev = "commit", f"{args.base}^{{commit}}"
+    else:
+        if git(repo, "cat-file", "-t", args.base_tree, check=False).strip() != b"tree":
+            raise SystemExit("--base-tree must name a tree in the repository")
+        base_type, base_rev = "tree", args.base_tree
+    current_base_oid = git_text(repo, "rev-parse", base_rev).strip()
     head_oid, current_tree_oid = candidate_tree(repo)
     inventory = load_json(args.inventory_file, [])
     raw_evidence = load_json(args.evidence_file, {})
@@ -939,8 +945,10 @@ def build_artifact(args: argparse.Namespace) -> tuple[dict[str, Any], dict[str, 
     base_oid = bound_base_oid or current_base_oid
     if git(repo, "cat-file", "-t", tree_oid, check=False).strip() != b"tree":
         raise SystemExit("bound candidate tree is not available in the repository")
-    if git(repo, "cat-file", "-t", base_oid, check=False).strip() != b"commit":
-        raise SystemExit("bound base commit is not available in the repository")
+    if git(repo, "cat-file", "-t", base_oid, check=False).strip() != base_type.encode():
+        raise SystemExit(f"bound base {base_type} is not available in the repository")
+    if args.base_tree is not None and tree_oid == base_oid:
+        raise SystemExit("the repair changed nothing")
     paths = changed_paths(repo, base_oid, tree_oid)
     evidence = validate_evidence(raw_evidence, tree_oid, args.evidence_file is not None)
     task = args.task or ""
@@ -1219,7 +1227,9 @@ def build_bundle(args: argparse.Namespace, metadata: dict[str, Any], data: dict[
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", required=True)
-    parser.add_argument("--base", required=True)
+    base = parser.add_mutually_exclusive_group(required=True)
+    base.add_argument("--base")
+    base.add_argument("--base-tree", metavar="OID")
     parser.add_argument("--task")
     parser.add_argument("--output")
     parser.add_argument("--inventory-file")

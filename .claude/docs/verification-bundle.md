@@ -23,6 +23,13 @@ python3 .claude/scripts/verify-bundle.py \
   --output "{nase_workspace}/workspace/tmp/fsd-qa-{branch_slug}-r{qa_round}.md"
 ```
 
+Pass exactly one of `--base` and `--base-tree OID`. The fsd repair review uses `--base-tree` with the reviewed tree (`.claude/docs/fsd-repair-review.md`), so the diff holds only the changes made after that tree:
+
+- `--base-tree` must name a tree, else the helper exits with `--base-tree must name a tree in the repository`. `--base` refuses a tree.
+- `base_oid` and `current_base_oid` in the metadata hold that tree.
+- When the candidate tree equals the base tree, the helper exits with `the repair changed nothing`.
+- With `--context-request-file`, the bound base must be a tree under `--base-tree` and a commit under `--base`.
+
 Keep inventory, evidence, result, state, and bundle files outside the target repository. Otherwise those artifacts become untracked candidate content.
 
 - `--task` takes the **literal** task text. Passing a path binds a bundle whose task description is the string `workspace/efforts/….md`, and the reviewer correctly returns `UNVERIFIABLE` on nearly every axis - a whole QA round spent on operator input.
