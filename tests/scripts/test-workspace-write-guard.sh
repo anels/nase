@@ -604,6 +604,81 @@ PY
 publish_race_rc=$?
 assert_cmd "publish race preserves foreign target and original backup" test "$publish_race_rc" = "0"
 
+no_link_apply() {
+  python3 - "$SCRIPT" "$TMPROOT" "$1" <<'PY'
+import argparse
+import importlib.util
+import sys
+from pathlib import Path
+
+script, root_arg, case = sys.argv[1:4]
+spec = importlib.util.spec_from_file_location("workspace_write_guard_no_link", script)
+module = importlib.util.module_from_spec(spec)
+assert spec.loader is not None
+spec.loader.exec_module(module)
+root = Path(root_arg).resolve()
+target = root / f"workspace/kb/projects/no-link-{case}.md"
+staged = root / f"workspace/tmp/staged-no-link-{case}.md"
+target.write_text("original\n", encoding="utf-8")
+staged.write_text("reviewed\n", encoding="utf-8")
+state = module.file_state(target)
+args = argparse.Namespace(
+    root=str(root),
+    target=f"workspace/kb/projects/no-link-{case}.md",
+    staged=f"workspace/tmp/staged-no-link-{case}.md",
+    expected_mtime_ns=state["mtime_ns"],
+    expected_sha256=state["sha256"],
+    expected_staged_sha256=module.sha256_file(staged),
+)
+original_rename = module.os.rename
+
+
+def no_link(src, dst):
+    if case == "recreated" and ".write-backup-" in Path(src).name:
+        target.write_text("foreign\n", encoding="utf-8")
+    raise OSError("injected: hard links are not supported")
+
+
+def rename(src, dst):
+    if case == "rename-fails" and ".write-backup-" in Path(src).name:
+        raise OSError("injected rename failure")
+    return original_rename(src, dst)
+
+
+def fsync_dir(path):
+    raise OSError("injected directory fsync failure")
+
+
+module.os.link = no_link
+module.os.rename = rename
+if case == "fsync-fails":
+    module.fsync_dir = fsync_dir
+try:
+    module.cmd_apply(args)
+except module.GuardError as exc:
+    code, message = exc.code, str(exc)
+else:
+    raise AssertionError("expected the apply to fail without hard links")
+
+backups = list(target.parent.glob(f".{target.name}.write-backup-*"))
+found = (code, message, target.exists() and target.read_text(encoding="utf-8"), backups)
+assert code == 5, found
+assert staged.read_text(encoding="utf-8") == "reviewed\n", found
+if case in {"restored", "fsync-fails"}:
+    assert found[2] == "original\n", found
+    assert not backups, found
+    assert "original preserved" not in message, found
+else:
+    assert found[2] == ("foreign\n" if case == "recreated" else False), found
+    assert [path.read_text(encoding="utf-8") for path in backups] == ["original\n"], found
+    assert f"original preserved at {module.relpath(backups[0], root)}" in message, found
+PY
+}
+assert_cmd "apply without hard links puts the original back" no_link_apply restored
+assert_cmd "a directory fsync failure after the restore is not a crash" no_link_apply fsync-fails
+assert_cmd "apply names the backup when the restore rename fails too" no_link_apply rename-fails
+assert_cmd "restore never renames over a recreated target" no_link_apply recreated
+
 python3 "$SCRIPT" stage \
   --root "$TMPROOT" \
   --target ../outside.md \

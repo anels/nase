@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import functools
 import json
@@ -302,7 +303,15 @@ def cmd_apply(args: argparse.Namespace) -> None:
             fsync_dir(target.parent)
             return ""
         except OSError:
+            if os.path.lexists(target):
+                return f"; original preserved at {relpath(backup, root)}"
+        try:
+            os.rename(backup, target)
+        except OSError:
             return f"; original preserved at {relpath(backup, root)}"
+        with contextlib.suppress(OSError):
+            fsync_dir(target.parent)
+        return ""
 
     try:
         with held(root, timeout_ms=5000):
