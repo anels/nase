@@ -99,6 +99,11 @@ expect_runs "roles.yaml edit triggers script tests" ".claude/roles.yaml" "script
 expect_runs "workflow edit triggers script tests" ".github/workflows/validate.yml" "script-tests"
 expect_runs "a gate script edit triggers script tests" "tests/check-shared-doc-refs.sh" "script-tests"
 expect_runs "settings.json edit triggers hook tests" ".claude/settings.json" "hook-tests"
+expect_runs "a guard corpus row triggers hook tests" "tests/fixtures/guard-corpus.tsv" "hook-tests"
+expect_runs "a guard mutation triggers hook tests" "tests/fixtures/guard-mutations.tsv" "hook-tests"
+expect_runs "the shell scanner triggers hook tests" ".claude/scripts/shell_scan.py" "hook-tests"
+expect_runs "the CLI guard code triggers hook tests" ".claude/scripts/external_write/guard.py" "hook-tests"
+expect_skips "another script does not trigger hook tests" ".claude/scripts/pr-github-helper.py" "hook-tests"
 expect_runs "check-all.sh edit still triggers script tests" "tests/check-all.sh" "script-tests"
 expect_runs "script edit still triggers script tests" ".claude/scripts/pr-github-helper.py" "script-tests"
 
@@ -209,6 +214,19 @@ sched_out=$(
   TEST_JOBS=2
   run_test_files "$sched_dir/test-a.sh" "$sched_dir/test-b.sh" "$sched_dir/test-c.sh" 2>&1
 )
+# A file that starts its own workers needs the width to stay within the core count.
+printf 'echo "child width ${NASE_TEST_JOBS:-unset}"\n' >"$sched_dir/test-width.sh"
+width_out=$(
+  unset NASE_TEST_JOBS
+  # shellcheck disable=SC2034 # read by run_test_files in the sourced check-all.sh
+  TEST_JOBS=2
+  run_test_files "$sched_dir/test-width.sh" 2>&1
+)
+if grep -qxF 'child width 2' <<<"$width_out"; then
+  pass "each test file sees the pool width"
+else
+  fail "a test file does not see the pool width (got: $width_out)"
+fi
 sched_results=$(grep -oE '^\[(pass|fail)\] test-[abc]\.sh' <<<"$sched_out" || true)
 if [[ "$sched_results" == $'[pass] test-a.sh\n[pass] test-b.sh\n[pass] test-c.sh' ]]; then
   pass "a free slot starts the next file, and results replay in input order"

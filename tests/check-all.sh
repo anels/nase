@@ -472,7 +472,8 @@ run_test_files() {
     {
       local start end job_rc
       start=$(date +%s)
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" \
+      # A file that starts its own workers divides the cores by this width.
+      NASE_TEST_JOBS="$TEST_JOBS" run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" \
         >"$run_dir/$idx.out" 2>&1
       # Capture before anything else runs: `$?` after the `date` below is date's status,
       # which would report every failing test as a pass.
@@ -870,7 +871,8 @@ run_changed_extras() {
   # tests/lib/ for the same reason as the scripts branch below: 3 hook tests source
   # tests/lib/assert.sh.
   # settings.json is what the hook tests assert wiring and guard registration against.
-  if grep -qE '^(\.claude/hooks/|\.claude/lib/|\.claude/settings\.json$|tests/hooks/|tests/lib/)' <<< "$changed"; then
+  # tests/hooks/test-guard-*.sh read the guard tables and edit the guard code in .claude/scripts/.
+  if grep -qE '^(\.claude/hooks/|\.claude/lib/|\.claude/settings\.json$|\.claude/scripts/(external_write/|shell_(scan|text)\.py$|powershell_argv\.ps1$)|tests/hooks/|tests/lib/|tests/fixtures/guard-)' <<< "$changed"; then
     test_sets+=(hook)
   fi
   # tests/lib/ is in this list because 18 script tests source tests/lib/assert.sh: editing

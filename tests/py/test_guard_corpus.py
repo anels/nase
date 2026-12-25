@@ -230,12 +230,32 @@ def test_replay_names_the_row_and_guard_of_a_wrong_verdict(
     assert "--- 7 pass, 1 fail ---" in capsys.readouterr().out
 
 
+GUARD_FAILURE = ["FAIL reset git: want block, got error:guard-failure"]
+
+
+@pytest.mark.parametrize(
+    ("width", "expected"), [(None, 8), ("8", 2), ("16", 1), ("32", 1)]
+)
+def test_workers_share_the_cores_with_the_files_the_gate_runs_at_once(
+    monkeypatch: pytest.MonkeyPatch, width: str | None, expected: int
+) -> None:
+    monkeypatch.setattr(gc.os, "cpu_count", lambda: 16)
+    if width is None:
+        monkeypatch.delenv("NASE_TEST_JOBS", raising=False)
+    else:
+        monkeypatch.setenv("NASE_TEST_JOBS", width)
+    assert gc.worker_count() == expected
+
+
 @pytest.mark.parametrize(
     ("reason", "expected"),
     [
-        ("scanner died", ["FAIL reset git: want block, got error:guard-failure"]),
-        # A NUL in the command causes this one, so it is a verdict on the command.
-        ("scanner output was malformed", []),
+        ("scanner died (failing closed)", GUARD_FAILURE),
+        ("PowerShell did not answer in time", GUARD_FAILURE),
+        ("PowerShell could not start", GUARD_FAILURE),
+        # The command causes these two, so each is a verdict on it.
+        ("PowerShell reports a parse error", []),
+        ("scanner output was malformed (failing closed)", []),
     ],
 )
 def test_a_guard_that_fails_closed_is_not_a_block_verdict(
@@ -246,7 +266,7 @@ def test_a_guard_that_fails_closed_is_not_a_block_verdict(
     expected: list[str],
 ) -> None:
     (root / GIT_HOOK).write_text(
-        HOOK_HEAD + f"echo 'BLOCKED: {reason} (failing closed)' >&2\nexit 2\n",
+        HOOK_HEAD + f"echo 'BLOCKED: {reason}' >&2\nexit 2\n",
         encoding="utf-8",
         newline="\n",
     )

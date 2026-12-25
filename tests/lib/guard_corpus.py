@@ -27,10 +27,25 @@ GUARDS = {
     "ghapi": ".claude/hooks/gh-api-read-guard.sh",
 }
 COPY_DIRS = (".claude/hooks", ".claude/scripts", ".claude/lib")
-WORKERS = min(8, os.cpu_count() or 2)
 HOOK_TIMEOUT_S = 60
 MAX_EDITS = 3
 CONTROL_ID = "control-allow"
+# The guard refuses the command when PowerShell itself fails, whatever the command says.
+POWERSHELL_FAILURE_RE = re.compile(
+    rb"no PowerShell was found|PowerShell did not answer in time"
+    rb"|PowerShell could not start|PowerShell exited with code"
+    rb"|PowerShell's answer could not be read"
+)
+
+
+def worker_count() -> int:
+    # check-all.sh runs NASE_TEST_JOBS files at once. More hooks than cores make
+    # PowerShell miss the guard's time limit, here and in the other files of the pool.
+    files_at_once = int(os.environ.get("NASE_TEST_JOBS") or 1)
+    return max(1, min(8, (os.cpu_count() or 2) // files_at_once))
+
+
+WORKERS = worker_count()
 
 
 class TableError(ValueError):
@@ -294,10 +309,9 @@ def run_guard(root: Path, guard: str, row: Row, work: Path) -> str:
     verdict = {0: "allow", 2: "block"}.get(code, f"error:{code}")
     # A guard that crashes also exits 2, and that is not a verdict on the command.
     # A "malformed" refusal is a verdict: a NUL in the command splits the fields.
-    if (
-        verdict == "block"
-        and b"failing closed" in stderr
-        and b"malformed" not in stderr
+    if verdict == "block" and (
+        (b"failing closed" in stderr and b"malformed" not in stderr)
+        or POWERSHELL_FAILURE_RE.search(stderr)
     ):
         verdict = "error:guard-failure"
     if verdict not in ("allow", row.want[guard]):
