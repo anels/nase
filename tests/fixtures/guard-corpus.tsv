@@ -1,6 +1,9 @@
 # id<TAB>kind<TAB>origin<TAB>guard<TAB>tool<TAB>git<TAB>cli<TAB>ghapi<TAB>command (JSON string body).
-# Replayed by tests/hooks/test-guard-corpus.sh. The column named by `guard` is the verdict the
-# origin commit asserted; the other two record what the sibling guards answered when the row was added.
+# `kind` is `bypass` for a command the guard must refuse, which includes a read it refuses out of caution,
+# `falseblock` for one it must allow, and `canary`. `skip` leaves a sibling guard's verdict unchecked.
+# Replayed in parts by tests/hooks/test-guard-corpus*.sh. The column named by `guard` is the verdict the
+# origin asserted; the other two record what the sibling guards answered when the row was added.
+# `origin` is the 7-digit commit of the fix, or `pr<number>` for a fix whose commit does not exist yet.
 # The rows of d884a07 are in guard-corpus-d884a07.tsv, because a review bundle cuts one file's diff at 64 KiB.
 
 # Canary rows: every mutant of a row's own guard must leave them blocked.
@@ -502,7 +505,7 @@ cli-8dc1477-007	bypass	8dc1477	cli	Bash	allow	block	allow	echo hi |bash
 cli-8dc1477-008	falseblock	8dc1477	cli	Bash	allow	allow	allow	python3 - <<'PY'\nprint(1)\nPY\nbash -n file.sh
 cli-8dc1477-009	falseblock	8dc1477	cli	Bash	allow	allow	allow	cat > f.md <<'EOF'\nsee `Foo` rows\nEOF\nbash -n f.sh
 
-cli-25fe765-001	falseblock	25fe765	cli	Bash	allow	allow	allow	printf 'see `AppRequests` rows\n' >> workspace/logs/example.md
+cli-25fe765-001	falseblock	25fe765	cli	Bash	allow	allow	allow	printf 'see `AppRequests` rows\\n' >> workspace/logs/example.md
 cli-25fe765-002	falseblock	25fe765	cli	Bash	allow	allow	allow	grep -n 'cost $(one)' workspace/tmp/example.md
 cli-25fe765-003	falseblock	25fe765	cli	Bash	allow	allow	allow	sed -i '' 's|old|new `Foo.cs:12`|' workspace/tmp/example.md
 cli-7103208-001	bypass	7103208	cli	Bash	allow	block	allow	su -c'gh pr merge 1'

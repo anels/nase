@@ -102,6 +102,9 @@ expect_runs "settings.json edit triggers hook tests" ".claude/settings.json" "ho
 expect_runs "a guard corpus row triggers hook tests" "tests/fixtures/guard-corpus.tsv" "hook-tests"
 expect_runs "a guard mutation triggers hook tests" "tests/fixtures/guard-mutations.tsv" "hook-tests"
 expect_runs "the shell scanner triggers hook tests" ".claude/scripts/shell_scan.py" "hook-tests"
+expect_runs "the shell reader triggers hook tests" ".claude/scripts/shell_text.py" "hook-tests"
+expect_runs "the PowerShell parser triggers hook tests" ".claude/scripts/powershell_argv.ps1" "hook-tests"
+expect_runs "the CLI guard entry point triggers hook tests" ".claude/scripts/external-write-action.py" "hook-tests"
 expect_runs "the CLI guard code triggers hook tests" ".claude/scripts/external_write/guard.py" "hook-tests"
 expect_skips "another script does not trigger hook tests" ".claude/scripts/pr-github-helper.py" "hook-tests"
 expect_runs "check-all.sh edit still triggers script tests" "tests/check-all.sh" "script-tests"
@@ -179,7 +182,7 @@ width() {
     set --
     # shellcheck source=../check-all.sh
     source "$ROOT/tests/check-all.sh"
-    printf '%s\n' "$TEST_JOBS"
+    printf '%s\n' "$TEST_JOBS${NASE_TEST_JOBS:+ exported $NASE_TEST_JOBS}"
   )
 }
 expect_width() {
@@ -190,7 +193,9 @@ expect_width() {
 }
 expect_width "Windows caps the default width at 8" 8 MINGW64_NT-10.0 16
 expect_width "Windows below the cap uses the core count" 4 MINGW64_NT-10.0 4
-expect_width "NASE_TEST_JOBS overrides the Windows cap" 16 MINGW64_NT-10.0 16 16
+expect_width "NASE_TEST_JOBS overrides the Windows cap" "16 exported 16" MINGW64_NT-10.0 16 16
+expect_width "a zero override is exported as 1" "1 exported 1" Linux 16 0
+expect_width "a non-numeric override is exported as 1" "1 exported 1" Linux 16 abc
 expect_width "other platforms double the core count" 32 Linux 16
 
 # --- scheduler: a free slot is filled while an earlier file is still running ---

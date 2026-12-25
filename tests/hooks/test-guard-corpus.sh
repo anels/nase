@@ -5,4 +5,5 @@
 # Run from repo root:  bash tests/hooks/test-guard-corpus.sh
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
-PYTHONDONTWRITEBYTECODE=1 python3 tests/lib/guard_corpus.py replay 1/4
+# exec, so the time limit of the gate stops the runner and not only this shell.
+PYTHONDONTWRITEBYTECODE=1 exec python3 tests/lib/guard_corpus.py replay 1/4

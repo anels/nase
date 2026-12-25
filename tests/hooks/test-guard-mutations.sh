@@ -4,4 +4,4 @@
 # Run from repo root:  bash tests/hooks/test-guard-mutations.sh
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
-PYTHONDONTWRITEBYTECODE=1 python3 tests/lib/guard_corpus.py mutate 1/6
+PYTHONDONTWRITEBYTECODE=1 exec python3 tests/lib/guard_corpus.py mutate 1/6

@@ -132,8 +132,10 @@ def load_corpus(*paths: Path) -> list[Row]:
             raise TableError(f"{where}: duplicate id {row_id}")
         if kind not in ("bypass", "falseblock", "canary"):
             raise TableError(f"{where}: bad kind {kind!r}")
-        if not re.fullmatch(r"[0-9a-f]{7}|canary", origin):
-            raise TableError(f"{where}: bad origin {origin!r}")
+        if not re.fullmatch(r"[0-9a-f]{7}|pr\d+|canary", origin):
+            raise TableError(
+                f"{where}: bad origin {origin!r}, want a 7-digit commit or pr<number>"
+            )
         if guard not in GUARDS:
             raise TableError(f"{where}: bad guard {guard!r}")
         if tool not in ("Bash", "PowerShell"):
@@ -284,7 +286,9 @@ def check_tables(
     return problems
 
 
-def run_guard(root: Path, guard: str, row: Row, work: Path) -> str:
+def run_guard(
+    root: Path, guard: str, row: Row, work: Path, want: str | None = None
+) -> str:
     repo = work / "repo"
     payload = {
         "tool_name": row.tool,
@@ -314,7 +318,7 @@ def run_guard(root: Path, guard: str, row: Row, work: Path) -> str:
         or POWERSHELL_FAILURE_RE.search(stderr)
     ):
         verdict = "error:guard-failure"
-    if verdict not in ("allow", row.want[guard]):
+    if verdict not in ("allow", want or row.want[guard]):
         print(
             f"{row.id} {guard}: {verdict}\n{stderr.decode('utf-8', 'replace')}",
             file=sys.stderr,
@@ -382,9 +386,9 @@ def _run_mutant(
                 ]
             path.write_bytes(data.replace(find, edit.replace.encode()))
         failures = [
-            f"SURVIVOR {mutant.id}: row {row.id} still blocked"
+            f"SURVIVOR {mutant.id}: row {row.id} got {verdict}"
             for row in named
-            if run_guard(scratch, row.guard, row, work) != "allow"
+            if (verdict := run_guard(scratch, row.guard, row, work, "allow")) != "allow"
         ]
         guards = {row.guard for row in named}
         failures.extend(
@@ -411,7 +415,8 @@ def mutate(
         for line in failures:
             print(line)
         return failures
-    mutants = take_part(mutants, part)
+    # Each part takes an equal share of the mutants with many rows, which run longest.
+    mutants = take_part(sorted(mutants, key=lambda m: -len(m.rows)), part)
 
     by_id = {row.id: row for row in rows}
     named_ids = {row_id for mutant in mutants for row_id in mutant.rows}
@@ -467,6 +472,7 @@ def mutate(
 
     for line in failures:
         print(line)
+    print(f"MUTANTS {len(mutants)}, part {part[0]} of {part[1]}")
     print(f"UNPROVEN {len(unproven)}")
     return failures
 

@@ -132,6 +132,10 @@ def test_load_corpus_rejects(tmp_path: Path, lines: list[str], message: str) -> 
         corpus(tmp_path, *lines)
 
 
+def test_load_corpus_accepts_a_pull_request_as_origin(tmp_path: Path) -> None:
+    assert corpus(tmp_path, line("x", "c", origin="pr282"))[-1].origin == "pr282"
+
+
 def test_load_corpus_decodes_command_and_keeps_sibling_skip(tmp_path: Path) -> None:
     row = corpus(tmp_path, line("x", 'a\\u00a0\\"b\\"', cli="skip"))[-1]
     assert row.command == 'a\u00a0"b"'
@@ -230,6 +234,34 @@ def test_replay_names_the_row_and_guard_of_a_wrong_verdict(
     assert "--- 7 pass, 1 fail ---" in capsys.readouterr().out
 
 
+def test_a_hook_that_hangs_is_an_error(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_hook(root, "git", "sleep 3\n")
+    monkeypatch.setattr(gc, "HOOK_TIMEOUT_S", 1)
+    row = corpus(tmp_path, line("reset", "git reset", cli="skip", ghapi="skip"))[-1]
+    failures = gc.replay(root, [row], tmp_path / "work")
+    assert failures == ["FAIL reset git: want block, got error:timeout"]
+
+
+def test_the_fixture_repo_ignores_an_inherited_git_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    git(caller, "init", "-q")
+    config = (caller / ".git/config").read_bytes()
+    monkeypatch.setenv("GIT_DIR", (caller / ".git").as_posix())
+    monkeypatch.setenv("GIT_WORK_TREE", caller.as_posix())
+    monkeypatch.setenv("GIT_INDEX_FILE", (caller / ".git/index").as_posix())
+
+    gc._prepare_work(tmp_path / "work")
+
+    assert (tmp_path / "work/repo/.git").is_dir()
+    assert (caller / ".git/config").read_bytes() == config
+    assert not any((caller / ".git/refs/heads").iterdir())
+
+
 GUARD_FAILURE = ["FAIL reset git: want block, got error:guard-failure"]
 
 
@@ -253,6 +285,9 @@ def test_workers_share_the_cores_with_the_files_the_gate_runs_at_once(
         ("scanner died (failing closed)", GUARD_FAILURE),
         ("PowerShell did not answer in time", GUARD_FAILURE),
         ("PowerShell could not start", GUARD_FAILURE),
+        ("no PowerShell was found", GUARD_FAILURE),
+        ("PowerShell exited with code 1", GUARD_FAILURE),
+        ("PowerShell's answer could not be read", GUARD_FAILURE),
         # The command causes these two, so each is a verdict on it.
         ("PowerShell reports a parse error", []),
         ("scanner output was malformed (failing closed)", []),
@@ -266,7 +301,7 @@ def test_a_guard_that_fails_closed_is_not_a_block_verdict(
     expected: list[str],
 ) -> None:
     (root / GIT_HOOK).write_text(
-        HOOK_HEAD + f"echo 'BLOCKED: {reason}' >&2\nexit 2\n",
+        HOOK_HEAD + f'echo "BLOCKED: {reason}" >&2\nexit 2\n',
         encoding="utf-8",
         newline="\n",
     )
@@ -310,12 +345,16 @@ def test_mutate_kills_on_a_copy_and_reports_a_survivor(
         mutant("half", "*-fdx*", "never", "clean"),
     )
     monkeypatch.setenv("FAKE_REAL_ROOT", root.as_posix())
+    # One worker, so all mutants share one copy and an edit that is not undone shows.
+    monkeypatch.setattr(gc, "WORKERS", 1)
     before = git(root, "status", "--porcelain", "--untracked-files=all")
 
     # "gone" is not refused by any fake hook, and no mutant names it.
-    assert gc.mutate(root, rows, *table) == ["SURVIVOR half: row clean still blocked"]
+    assert gc.mutate(root, rows, *table) == ["SURVIVOR half: row clean got block"]
 
-    assert "UNPROVEN 1" in capsys.readouterr().out
+    printed = capsys.readouterr()
+    assert "MUTANTS 3, part 1 of 1\nUNPROVEN 1" in printed.out
+    assert "clean git: block\n" in printed.err
     assert git(root, "status", "--porcelain", "--untracked-files=all") == before
     work = tmp_path / "work"
     (work / "repo").mkdir(parents=True)
@@ -331,7 +370,7 @@ case "$input" in *'reset --hard'*) exit 2 ;; esac
 exit 2
 """,
             DROP_RESET,
-            ["SURVIVOR drop-reset: row reset still blocked"],
+            ["SURVIVOR drop-reset: row reset got block"],
             id="default-refusal",
         ),
         pytest.param(
@@ -351,7 +390,7 @@ exit 2
                 "*'reset --hard'*) exit 1",
                 "reset",
             ),
-            ["SURVIVOR crash: row reset still blocked"],
+            ["SURVIVOR crash: row reset got error:1"],
             id="error-verdict",
         ),
         pytest.param(
@@ -435,7 +474,7 @@ def test_main_exit_status(
 
     write(table=mutant("noop", "*'reset --hard'*", "*'reset --hard'*", "reset"))
     assert gc.main(["mutate"]) == 1
-    assert "SURVIVOR noop: row reset still blocked" in capsys.readouterr().out
+    assert "SURVIVOR noop: row reset got block" in capsys.readouterr().out
 
     assert gc.main(["nothing"]) == 2
     assert gc.main(["replay", "3/2"]) == 2
@@ -447,7 +486,7 @@ def test_mutate_part_runs_only_its_mutants(root: Path, tmp_path: Path) -> None:
     table = mutants(tmp_path, DROP_RESET, survivor)
     assert gc.mutate(root, rows, *table, (1, 2)) == []
     assert gc.mutate(root, rows, *table, (2, 2)) == [
-        "SURVIVOR noop: row clean still blocked"
+        "SURVIVOR noop: row clean got block"
     ]
 
 
