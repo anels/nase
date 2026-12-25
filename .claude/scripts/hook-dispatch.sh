@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Resolve and run one hook registered in .claude/settings.json.
 #
-# Centralising the root lookup here keeps the 25 hook registrations to one line
-# each. Before this, each entry repeated `WORKSPACE=$(git rev-parse ...)`, which
-# made a root-resolution change a 25-site edit.
+# Centralising the root lookup here keeps each hook registration to one line.
+# Before this, each entry repeated `WORKSPACE=$(git rev-parse ...)`, which made
+# a root-resolution change an edit at every registration.
 #
 # Usage: hook-dispatch.sh <hook-file> [args...]
 #   hook-file is a basename under .claude/hooks/, e.g. stop-backup.sh.

@@ -36,32 +36,21 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from frontmatter_scalar import frontmatter_entry
 from nase_fs import atomic_write
 from nase_script import utf8_stdio
-from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
+from nase_skill_meta import (
+    FORWARDED_KEYS,
+    IMPORTED_MARKER_KEY,
+    INVOCATION_KEY,
+    NATIVE_MARKER,
+    PRIVILEGED_KEYS,
+)
 
 # A stub name has to be a safe command name: lowercase, digits and dashes.
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
-# A frontmatter key line, used to find the end of a captured block.
-KEY_RE = re.compile(r"^[A-Za-z0-9_-]+:")
 # A YAML block scalar header, e.g. `description: |`.
 BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?$")
 
-# Frontmatter keys the wrapper forwards, in the order the wrapper prints them.
-FORWARDED_KEYS = (
-    "argument-hint",
-    "when_to_use",
-    "model",
-    "effort",
-    "context",
-    "agent",
-    "allowed-tools",
-    "disallowed-tools",
-)
-# The key that marks a skill as user-invoked only.
-INVOCATION_KEY = "disable-model-invocation"
-
 MAX_DESCRIPTION = 240
 STUB_MODE = 0o644
-NATIVE_MARKER = "<!-- NASE-GENERATED-WORKSPACE-SKILL"
 
 
 def split_frontmatter(lines: list[str]) -> tuple[list[str], list[str]]:
@@ -94,13 +83,11 @@ def description_source(front: list[str], body: list[str]) -> list[str]:
     collecting = False
     for line in front:
         if collecting:
-            if KEY_RE.match(line):
-                # A new key ends the block. Anything captured so far is the
-                # description, even when that is nothing.
-                return captured
             if line == "" or line[:1] in (" ", "\t"):
                 captured.append(line.lstrip())
                 continue
+            # A new key ends the block. Anything captured so far is the
+            # description, even when that is nothing.
             return captured
         if line.startswith("description:"):
             value = line[len("description:") :].lstrip()

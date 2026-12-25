@@ -32,7 +32,7 @@ from nase_fs import atomic_write
 from nase_git import resolve_root
 from nase_json import parse_jsonl_objects
 from nase_script import utf8_stdio
-from nase_time import parse_ts
+from nase_time import format_ts, parse_ts
 from workspace_lock import LockError, held
 
 LEDGER = pathlib.Path("workspace") / "stats" / "review-patterns.jsonl"
@@ -55,10 +55,6 @@ class Parser(argparse.ArgumentParser):
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-def format_ts(value: datetime) -> str:
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def validate(args: argparse.Namespace) -> None:

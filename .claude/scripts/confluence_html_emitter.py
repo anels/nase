@@ -193,13 +193,12 @@ class HtmlPlusEmitter(HTMLParser):
             self.emit_gap()
 
     def check_nesting(self, tag: str) -> None:
-        probe = "panel" if tag == "panel" else tag
         for container, forbidden, description in NESTING_RULES:
             if container == "cell":
                 present = "td" in self.stack or "th" in self.stack
             else:
                 present = container in self.stack
-            if present and probe in forbidden:
+            if present and tag in forbidden:
                 raise NestingViolationError(
                     description, self.current_heading or "(before the first heading)"
                 )
@@ -368,8 +367,6 @@ class HtmlPlusEmitter(HTMLParser):
             if match and "pre" in self.stack:
                 return f'<code class="language-{match.group(1)}">'
             return "<code>"
-        if tag == "table":
-            return "<table>"
         return f"<{tag}>"
 
     def handle_startendtag(self, tag, attrs):

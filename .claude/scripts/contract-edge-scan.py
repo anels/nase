@@ -234,7 +234,7 @@ def strip_diff_path(raw: str, prefix: str) -> str | None:
     value = raw.split("\t", 1)[0].strip()
     if value == "/dev/null":
         return None
-    return value[len(prefix) :] if value.startswith(prefix) else value
+    return value.removeprefix(prefix)
 
 
 def parse_diff(text: str) -> list[tuple[str, str, int, str]]:
@@ -455,8 +455,7 @@ def scan_repo(
     hits: list[tuple[dict[str, Any], dict[str, Any]]] = []
     prefix = f"{ref}:"
     for line in result.stdout.splitlines()[:MAX_PARSED_GREP_LINES]:
-        body = line[len(prefix) :] if line.startswith(prefix) else line
-        match = GREP_LINE_RE.match(body)
+        match = GREP_LINE_RE.match(line.removeprefix(prefix))
         if not match:
             continue
         file_path, lineno, text = match.group(1), int(match.group(2)), match.group(3)

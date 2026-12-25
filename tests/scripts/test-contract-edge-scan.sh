@@ -9,28 +9,7 @@ SCRIPT="$ROOT/.claude/scripts/contract-edge-scan.py"
 pass=0
 fail=0
 
-assert_eq() {
-  local desc="$1" expected="$2" actual="$3"
-  if [ "$actual" = "$expected" ]; then
-    pass=$((pass + 1))
-    printf 'PASS  %s\n' "$desc"
-  else
-    fail=$((fail + 1))
-    printf 'FAIL  %s\n  expected: %s\n  actual:   %s\n' "$desc" "$expected" "$actual" >&2
-  fi
-}
-
-assert_contains() {
-  local desc="$1" actual="$2" needle="$3"
-  if grep -qF -- "$needle" <<< "$actual"; then
-    pass=$((pass + 1))
-    printf 'PASS  %s\n' "$desc"
-  else
-    fail=$((fail + 1))
-    printf 'FAIL  %s\n  expected to contain: %s\n  actual: %s\n' "$desc" "$needle" "$actual" >&2
-  fi
-}
-
+source "$ROOT/tests/lib/assert-text.sh"
 source "$ROOT/tests/lib/platform.sh"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/contract-edge-test.XXXXXX")

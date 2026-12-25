@@ -163,17 +163,14 @@ def apply_cap(
         if len(kept) + len(addition) > cap:
             continue
         kept |= addition
-        for member in sorted(addition, key=lambda item: (item not in candidates, item)):
-            if member not in ordered:
-                ordered.append(member)
+        ordered.extend(sorted(addition, key=lambda item: (item not in candidates, item)))
     dropped = [node for node in candidates if node not in kept]
     # A dropped branch drags its dependents out with it; treating the missing
     # decision as settled is the failure this prevents.
     for dependent in dependents_closure(graph, set(dropped)):
         if dependent in kept:
             kept.discard(dependent)
-            if dependent in ordered:
-                ordered.remove(dependent)
+            ordered.remove(dependent)
             dropped.append(dependent)
     return ordered, dropped
 
@@ -201,9 +198,8 @@ def compute(payload: dict[str, Any]) -> dict[str, Any]:
 
     candidates = [node for node in graph if node not in resolved and node not in out_of_tree]
     # Load-bearing first, then declaration order, per the doc's prioritisation.
-    candidates.sort(
-        key=lambda node: (not bool(graph[node].get("load_bearing")), list(graph).index(node))
-    )
+    # `candidates` is already in declaration order and the sort is stable.
+    candidates.sort(key=lambda node: not graph[node].get("load_bearing"))
     kept, cap_dropped = apply_cap(graph, candidates, cap, resolved)
 
     frontier = [

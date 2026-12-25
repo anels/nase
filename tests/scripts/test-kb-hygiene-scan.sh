@@ -11,27 +11,7 @@ trap 'rm -rf "$FIXTURE"' EXIT
 pass=0
 fail=0
 
-assert_contains() {
-  local desc="$1" actual="$2" needle="$3"
-  if grep -qF -- "$needle" <<< "$actual"; then
-    pass=$((pass + 1))
-    printf 'PASS  %s\n' "$desc"
-  else
-    fail=$((fail + 1))
-    printf 'FAIL  %s\n  expected to contain: %s\n  actual: %s\n' "$desc" "$needle" "$actual" >&2
-  fi
-}
-
-assert_not_contains() {
-  local desc="$1" actual="$2" needle="$3"
-  if grep -qF -- "$needle" <<< "$actual"; then
-    fail=$((fail + 1))
-    printf 'FAIL  %s\n  expected NOT to contain: %s\n  actual: %s\n' "$desc" "$needle" "$actual" >&2
-  else
-    pass=$((pass + 1))
-    printf 'PASS  %s\n' "$desc"
-  fi
-}
+source "$ROOT/tests/lib/assert-text.sh"
 
 mkdir -p "$FIXTURE/repo/.github/workflows" "$FIXTURE/repo/.pipelines" "$FIXTURE/repo/src/alpha" "$FIXTURE/repo/src/beta" "$FIXTURE/repo/api" "$FIXTURE/repo/db" "$FIXTURE/workspace/kb/projects" "$FIXTURE/workspace/kb/general"
 

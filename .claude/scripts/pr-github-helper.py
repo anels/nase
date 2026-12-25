@@ -797,6 +797,25 @@ def thread_dossier(
     }
 
 
+def feedback_surfaces(
+    raw: dict[str, Any], max_body_chars: int, *, viewer_login: str
+) -> dict[str, Any]:
+    """Submissions with an empty body carry nothing a thread does not already hold, and
+    reading a body-less APPROVED as feedback inflates the count, so they are dropped.
+    """
+    submissions = [
+        summarize_review(item, max_body_chars, viewer_login=viewer_login)
+        for item in flatten_json_items(raw["reviews"])
+    ]
+    return {
+        "reviewSubmissions": [item for item in submissions if item["body"]],
+        "issueComments": [
+            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
+            for item in flatten_json_items(raw["issue_comments"])
+        ],
+    }
+
+
 def other_feedback_surfaces(
     pr: dict[str, Any], max_body_chars: int, *, viewer_login: str
 ) -> dict[str, Any]:
@@ -805,7 +824,6 @@ def other_feedback_surfaces(
     Bots split across all three: SonarCloud posts its verdict as an issue comment and
     `claude-code-review` posts findings in a review submission body, so a thread-only
     read returns an honest zero while real feedback sits one API call away.
-    Submissions with an empty body carry nothing a thread does not already hold.
     """
     raw = run_gh_all(
         {
@@ -813,19 +831,7 @@ def other_feedback_surfaces(
             "issue_comments": gh_issue_comments_args(pr),
         }
     )
-    reviews = flatten_json_items(raw["reviews"])
-    issue_comments = flatten_json_items(raw["issue_comments"])
-    submissions = [
-        summarize_review(item, max_body_chars, viewer_login=viewer_login)
-        for item in reviews
-    ]
-    return {
-        "reviewSubmissions": [item for item in submissions if item["body"]],
-        "issueComments": [
-            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
-            for item in issue_comments
-        ],
-    }
+    return feedback_surfaces(raw, max_body_chars, viewer_login=viewer_login)
 
 
 CHECK_NAMES_MAX = 10
@@ -937,12 +943,7 @@ def review_context(
         else len(paths)
     )
     comments = flatten_json_items(raw["comments"])
-    reviews = flatten_json_items(raw["reviews"])
     viewer_login = raw["viewer"].strip()
-    submissions = [
-        summarize_review(item, max_body_chars, viewer_login=viewer_login)
-        for item in reviews
-    ]
     return {
         "pr": pr,
         "viewerLogin": viewer_login,
@@ -959,14 +960,7 @@ def review_context(
             summarize_comment(item, max_body_chars, viewer_login=viewer_login)
             for item in comments
         ],
-        # Same empty-body filter the other two callers get from
-        # other_feedback_surfaces: a body-less APPROVED carries nothing a thread
-        # does not already hold, and reading it as feedback inflates the count.
-        "reviewSubmissions": [item for item in submissions if item["body"]],
-        "issueComments": [
-            summarize_comment(item, max_body_chars, viewer_login=viewer_login)
-            for item in flatten_json_items(raw["issue_comments"])
-        ],
+        **feedback_surfaces(raw, max_body_chars, viewer_login=viewer_login),
         "kbMentions": kb_mentions_for_paths(paths, max_kb_paths),
     }
 
@@ -982,10 +976,7 @@ def normalize_repo_slug(url: str) -> str:
         match = re.match(r"^https?://(?:[^/@]+@)?github\.com/", slug)
         if match:
             slug = slug[match.end() :]
-    slug = slug.rstrip("/")
-    if slug.endswith(".git"):
-        slug = slug[: -len(".git")]
-    return slug.lower()
+    return slug.rstrip("/").removesuffix(".git").lower()
 
 
 def same_repo_guards(

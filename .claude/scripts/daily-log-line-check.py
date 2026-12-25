@@ -22,7 +22,6 @@ Escape hatch is handled by the hook wrapper: NASE_DAILY_LOG_GUARD=0.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import pathlib
 import re
@@ -31,12 +30,10 @@ from collections import Counter
 
 _here = pathlib.Path(__file__).resolve().parent
 try:
-    _spec = importlib.util.spec_from_file_location("daily_log_append", _here / "daily-log-append.py")
-    assert _spec and _spec.loader
-    _writer = importlib.util.module_from_spec(_spec)
     sys.path.insert(0, str(_here))
-    _spec.loader.exec_module(_writer)
-    from nase_script import utf8_stdio
+    from nase_script import load_script, utf8_stdio
+
+    _writer = load_script("daily_log_append", _here / "daily-log-append.py")
 except Exception as exc:
     print(f"[daily-log-format-guard] not checked: {type(exc).__name__}", file=sys.stderr)
     sys.exit(0)

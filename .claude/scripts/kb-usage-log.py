@@ -23,7 +23,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nase_git import resolve_root
 from nase_json import parse_jsonl_objects
 from nase_script import utf8_stdio
-from nase_time import parse_ts
+from nase_time import format_ts, parse_ts
 
 ALLOWED_ACCESS = {"read", "resolve", "search-result", "section-read"}
 ALLOWED_SOURCE = {
@@ -40,10 +40,6 @@ DEDUP_SECONDS = 60
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-def format_ts(value: datetime) -> str:
-    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def session_id(explicit: str | None = None) -> str:

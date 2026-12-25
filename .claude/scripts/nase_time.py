@@ -78,3 +78,8 @@ def utc_now_iso(*, microseconds: bool = True) -> str:
     if not microseconds:
         now = now.replace(microsecond=0)
     return now.isoformat().replace("+00:00", "Z")
+
+
+def format_ts(value: datetime) -> str:
+    """An aware instant as a whole-second UTC string ending in `Z`."""
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

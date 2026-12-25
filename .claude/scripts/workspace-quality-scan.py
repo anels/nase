@@ -80,8 +80,6 @@ def log_files(root: pathlib.Path, days: int) -> list[pathlib.Path]:
     cutoff = date_cutoff(days)
     selected: list[pathlib.Path] = []
     for path in sorted(logs.glob("*.md")):
-        if path.name.endswith("-sre-tracker.md"):
-            continue
         match = LOG_NAME_RE.match(path.name)
         if not match:
             continue
