@@ -137,13 +137,22 @@ Runs on the in-memory effort-doc draft updated by the Codebase Grill Pass.
 
 ### 4a. Score the design
 
+Each pass through 4a is one scoring round, and so is each re-score in 4d or 4e, with the next `--round`. Brief, files and commands: `.claude/docs/design-scorecard.md`.
+
+1. Write the draft to `workspace/tmp/draft-{slug}.md`.
+2. Run `python3 .claude/scripts/design-precheck.py workspace/tmp/draft-{slug}.md`, then both Step 5a commands on that file. Keep the first pass's finding count for `--precheck-findings`. Fix and rerun, at most three passes, while the pre-check or `citation-validator.py` exits 1 or `validate_effort.py` reports an error. Exit codes of the validator read as in 5a. These passes are not scoring iterations. What is still open, a pre-check exit 2 or a crash never holds up scoring: it joins the 4c list, goes under `### Implementation notes` with its id if the round ends `approved`, and is never a `--blocker`.
+3. Spawn the scorer below with the draft path and the brief from the contract. After a round that left parts unread, add "Read these parts first: {list}".
+
 Score via a fresh-context, read-only `verifier` from `.claude/roles.yaml`. Give it only the draft, criteria table, and cited references, never the authoring reasoning. For each FAIL or WEAK, record the specific gap, and have the verifier label each WEAK blocking or non-blocking per `design.md → Approval bar`.
+
+4. Save the answer and run `python3 .claude/scripts/design-score-ledger.py record` with `--mode auto` (`interactive` from `design.md` step 6) and one `--blocker` per failed assumption from the check below. Its JSON is the round's verdict. On exit 2 (an answer with no table counts), spawn one fresh verifier with the same brief plus the error line. If that is invalid too, the round has no verdict: record nothing, count the iteration, and start the next one with a fresh verifier. If that was the third iteration, end as `max-iterations` and say in the final report that the last round has no verdict.
+5. On `incomplete`, spawn a follow-up verifier with the same brief plus "Score only these parts: {unread list}. Write `NS` for a criterion you cannot judge from these parts." Run `record` again with both files. At most three verifiers per round, retries included. Then add `--accept-unread`. A follow-up whose retry is also invalid, or a third answer that is invalid, is dropped: run `record` on the valid files with `--accept-unread`. Write what is still unread under `### Implementation notes` as "not read by the scorer: {list}" and name it in the final report.
 
 Also check: has any codebase or KB data gathered in Steps 1–3 revealed assumptions in the design that don't hold?
 
 ### 4b. Exit condition
 
-The bar is `.claude/commands/nase/design.md → Approval bar`. No `FAIL` and no blocking `WEAK` → verdict: **APPROVED**. Exit loop → 4e. Write each non-blocking `WEAK` under `### Implementation notes` in the draft.
+The bar is `.claude/commands/nase/design.md → Approval bar`. `record` applies it, so take the verdict from its JSON, not from your own reading of the rows. `approved` → verdict: **APPROVED**. Exit loop → 4e. `needs-revision` → 4c with the `fail` and `blocking_weak` rows and every `--blocker` text. Write each non-blocking `WEAK` under `### Implementation notes` in the draft.
 
 ### 4c. Resolve remaining issues
 
