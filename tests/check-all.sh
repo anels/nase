@@ -228,6 +228,16 @@ SLOW_TESTS_FIRST=(
   tests/scripts/test-fsd-review-gate.sh
   tests/hooks/test-hook-common.sh
   tests/scripts/test-external-write-action.sh
+  tests/hooks/test-guard-mutations-6.sh
+  tests/hooks/test-guard-corpus.sh
+  tests/hooks/test-guard-corpus-2.sh
+  tests/hooks/test-guard-corpus-3.sh
+  tests/hooks/test-guard-corpus-4.sh
+  tests/hooks/test-guard-mutations.sh
+  tests/hooks/test-guard-mutations-2.sh
+  tests/hooks/test-guard-mutations-3.sh
+  tests/hooks/test-guard-mutations-4.sh
+  tests/hooks/test-guard-mutations-5.sh
 )
 
 FAST_SCRIPT_TESTS=(
