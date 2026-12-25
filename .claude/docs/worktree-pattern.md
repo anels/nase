@@ -149,8 +149,8 @@ actionable, and only those are ever deleted:
 
 - `removable` - the worktree holds nothing unique. Either it is clean and GitHub ties
   its HEAD commit to a merged PR, or it is stale and one of these holds: no PR contains
-  the commit, a closed PR contains it without merging, HEAD sits at the default branch
-  tip, or only ignored files dirty it.
+  the commit, a closed PR contains it without merging, HEAD is a default branch commit,
+  or only ignored files dirty it and no open PR contains the commit.
 - `salvageable` - stale and unpushed (GitHub lacks the HEAD commit). `apply` pins the
   commit with a local `nase-salvage/{name}` branch unless another local ref already
   contains it, then removes the directory. The commit survives; only the checkout goes.
@@ -162,10 +162,10 @@ fresh.
 
 Every `keep-*` category is a reason to leave the worktree: `keep-open-pr`,
 `keep-dirty` (tracked, untracked, index-flag, or submodule state, and ignored-only dirt
-that is not stale yet), `keep-unpushed` (the commit is young), `keep-locked` (locked by
-something other than the quarantine, however old), `keep-in-use`, and
-`keep-unreadable`. An unknown answer from git or GitHub is `keep-unreadable`, never
-actionable.
+that is not stale yet), `keep-unpushed` (the commit is young), `keep-no-pr` (not stale, and
+no merged or open PR has the commit or it is a default branch commit), `keep-locked`
+(locked by something other than the quarantine, however old), `keep-in-use`, and
+`keep-unreadable`. An unknown answer from git or GitHub is `keep-unreadable`, never actionable.
 
 The evidence for PR state is the commit-to-PR association, not a branch ref. A squash
 merge deletes the remote branch, so a ref check cannot tell a merged branch from lost
