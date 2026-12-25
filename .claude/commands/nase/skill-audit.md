@@ -99,6 +99,9 @@ Scanned: {N} files
 ### Summary
 - {N} PASS, {N} WARN, {N} FAIL
 - {recommendation: "All clear" or "Remove/quarantine FAIL files before use"}
+
+## Unconfirmed
+- {each claim labelled `unconfirmed:` above, or `None`}
 ```
 
 ## Mitigation: permission deny rules
