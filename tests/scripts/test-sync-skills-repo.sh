@@ -47,7 +47,8 @@ assert_contains "unconfigured mirror prints guidance" "$TMPROOT/unconfigured.out
 # --- 2. first sync pushes the skills ---
 tree=$(new_tree configured)
 remote="$TMPROOT/remote.git"
-git init --bare -q "$remote"
+# Its default branch is not main, so a new clone does not check out what the script pushed.
+git init --bare -q -b master "$remote"
 printf '%s\n' "$remote" >"$tree/workspace/.skills-repo-remote"
 printf 'skill a\n' >"$tree/workspace/skills/a.md"
 printf 'skill b\n' >"$tree/workspace/skills/b.md"
@@ -73,6 +74,43 @@ run_sync "$tree" changed
 mirrored=$(git -C "$remote" ls-tree -r --name-only main | sort | tr '\n' ' ')
 [[ "$mirrored" == "skills/a.md skills/c.md " ]] && pass "changed sync adds and removes" \
   || fail "changed sync adds and removes (got: $mirrored)"
+
+# --- 5. a mirror with a broken .git: the outer repository is untouched ---
+git init -q -b main "$tree"
+git init --bare -q "$TMPROOT/outer.git"
+printf 'committed\n' >"$tree/notes.txt"
+printf 'workspace/\n' >"$tree/.gitignore"
+git -C "$tree" add -A
+git -C "$tree" commit -qm base
+git -C "$tree" remote add origin "$TMPROOT/outer.git"
+git -C "$tree" push -q origin main
+mirror="$tree/workspace/tmp/skills-mirror"
+for damage in head empty; do
+  printf 'uncommitted edit\n' >"$tree/notes.txt"
+  if [[ $damage == head ]]; then
+    rm "$mirror/.git/HEAD"
+  else
+    rm -rf "$mirror/.git"
+    mkdir "$mirror/.git"
+  fi
+  printf 'skill d %s\n' "$damage" >"$tree/workspace/skills/d.md"
+  run_sync "$tree" "broken-$damage"
+  [[ "$(rc_of "broken-$damage")" == 0 ]] && pass "broken mirror ($damage) sync exits 0" \
+    || fail "broken mirror ($damage) sync exits 0 (rc=$(rc_of "broken-$damage"))"
+  [[ "$(cat "$tree/notes.txt")" == "uncommitted edit" ]] && pass "broken mirror ($damage) keeps the outer edit" \
+    || fail "broken mirror ($damage) keeps the outer edit (got: $(cat "$tree/notes.txt"))"
+  [[ -z "$(git -C "$mirror" rev-parse --show-prefix 2>&1)" ]] && pass "broken mirror ($damage) is cloned again" \
+    || fail "broken mirror ($damage) is cloned again"
+  [[ "$(git -C "$remote" show main:skills/d.md)" == "skill d $damage" ]] && pass "broken mirror ($damage) still pushes" \
+    || fail "broken mirror ($damage) still pushes"
+done
+
+# --- 6. a clone that fails leaves no folder behind ---
+tree=$(new_tree unreachable)
+printf '%s\n' "$TMPROOT/no-such-remote.git" >"$tree/workspace/.skills-repo-remote"
+run_sync "$tree" unreachable
+[[ "$(rc_of unreachable)" == 1 ]] && pass "failed clone exits 1" || fail "failed clone exits 1 (rc=$(rc_of unreachable))"
+[[ ! -e "$tree/workspace/tmp/skills-mirror" ]] && pass "failed clone leaves no mirror" || fail "failed clone leaves no mirror"
 
 if (( failures > 0 )); then
   printf '\n%d sync-skills assertion(s) failed.\n' "$failures" >&2
