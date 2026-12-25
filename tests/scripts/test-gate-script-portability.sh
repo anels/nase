@@ -21,6 +21,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(os.environ["NASE_TEST_ROOT"])
 SCRIPTS = ROOT / ".claude" / "scripts"
@@ -66,19 +67,16 @@ class SubprocessDecoding(unittest.TestCase):
             self.assertEqual(done.stdout.strip(), UNDECODABLE_IN_CP1252)
             self.assertIsInstance(nase_git.run("log", "-1", repo=repo).stdout, bytes)
 
-    def test_tmp_prune_grep_failures_are_a_failed_scan(self):
+    def test_tmp_prune_unreadable_source_is_a_failed_scan(self):
         prune = load("tmp-prune")
-        real = subprocess.run
-        try:
-            def missing(*args, **kwargs):
-                raise FileNotFoundError("grep")
-
-            prune.subprocess.run = missing
-            self.assertIsNone(prune._grep(["x"], []))
-            prune.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, None, None)
-            self.assertIsNone(prune._grep(["x"], []))
-        finally:
-            prune.subprocess.run = real
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work) / "workspace" / "context.md"
+            source.parent.mkdir()
+            source.write_text("see workspace/tmp/report.md\n", encoding="utf-8")
+            self.assertEqual(prune.referenced(Path(work), 0, ["report.md"]), {"report.md"})
+            refused = PermissionError(13, "held open by another process")
+            with mock.patch.object(Path, "read_bytes", side_effect=refused):
+                self.assertIsNone(prune.referenced(Path(work), 0, ["report.md"]))
 
 
 class ProseLint(unittest.TestCase):

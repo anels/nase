@@ -29,14 +29,16 @@ a reference scan that could not read every source, or an unwritable manifest
 from __future__ import annotations
 
 import argparse
+import codecs
 import contextlib
 import json
 import os
 import re
 import shutil
-import subprocess
+import stat
 import sys
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -67,6 +69,8 @@ DURABLE = [
     ".claude",
 ]
 PLAIN_NAME = r"[A-Za-z0-9._-]+"
+SEPARATOR = r"(?:/|\\\\|\\)"  # the middle one is a backslash escaped in JSON
+REFERENCE = re.compile(rf"workspace{SEPARATOR}tmp{SEPARATOR}({PLAIN_NAME})", re.IGNORECASE)
 
 
 def protected(name: str) -> bool:
@@ -77,46 +81,79 @@ def protected(name: str) -> bool:
     )
 
 
-def _grep(args: list[str], sources: list[Path], stdin: str | None = None) -> set[str] | None:
-    try:
-        # Bytes, not text mode: on Windows text mode writes each newline as CRLF, and
-        # `grep -F -f -` then keeps the CR as part of the pattern.
-        proc = subprocess.run(
-            ["grep", "-rhoI", *args, *map(str, sources)],
-            input=None if stdin is None else stdin.encode("utf-8", errors="replace"),
-            capture_output=True,
-            check=False,
-        )
-    except OSError:
-        return None
-    if proc.returncode > 1 or proc.stdout is None:
-        return None
-    lines = proc.stdout.decode("utf-8", errors="replace").splitlines()
-    return {line.removeprefix("workspace/tmp/") for line in lines}
+def _raise(exc: OSError) -> None:
+    raise exc
+
+
+def source_files(sources: list[Path]) -> Iterator[Path]:
+    """Every regular file in the durable sources. Raises OSError when one cannot be listed."""
+    for source in sources:
+        if not source.is_dir():
+            yield source
+            continue
+        for folder, subfolders, names in os.walk(source, onerror=_raise):
+            subfolders[:] = [name for name in subfolders if name != "__pycache__"]
+            for name in names:
+                path = Path(folder, name)
+                if stat.S_ISREG(path.lstat().st_mode):
+                    yield path
+
+
+def read_text(path: Path) -> str:
+    data = path.read_bytes()
+    encoding = "utf-16" if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8"
+    # Dropping NUL leaves the ASCII part of UTF-16 text without a byte order mark readable.
+    return data.decode(encoding, errors="replace").replace("\0", "")
+
+
+def fixed_text(text: str) -> str:
+    return text.casefold().replace("\\\\", "/").replace("\\", "/")
 
 
 def referenced(root: Path, log_days: int, names: list[str]) -> set[str] | None:
-    """The names cited as workspace/tmp/<name> by a durable source, or None when grep
-    could not read every source. Plain names go through one fast regex scan; names
-    with spaces or other punctuation get a fixed-string scan of their own, because
-    `grep -F -f` with every name is far slower over the same sources."""
+    """The casefolded names cited as workspace/tmp/<name> by a durable source, or None
+    when a source could not be read. Names with spaces or other punctuation are searched
+    as fixed text, because a regex cannot tell where such a name ends."""
     sources = [root / p for p in DURABLE if (root / p).exists()]
     if log_days > 0:
         sources += sorted((root / "workspace" / "logs").glob("20[0-9][0-9]-[0-9][0-9]-[0-9][0-9].md"))[-log_days:]
-    if not sources:
-        return set()
-    found = _grep(["-E", f"workspace/tmp/{PLAIN_NAME}"], sources)
-    if found is None:
+    # A name that is not UTF-8 holds lone surrogates, which no decoded text contains.
+    unusual = {
+        n.casefold(): fixed_text("workspace/tmp/" + n.encode("utf-8", errors="replace").decode("utf-8"))
+        for n in names
+        if not re.fullmatch(PLAIN_NAME, n)
+    }
+    found: set[str] = set()
+    try:
+        for path in source_files(sources):
+            text = read_text(path)
+            found.update(name.casefold() for name in REFERENCE.findall(text))
+            if unusual:
+                fixed = fixed_text(text)
+                found.update(name for name, term in unusual.items() if term in fixed)
+    except OSError:
         return None
     # A sentence-final period is captured with the name.
-    found |= {t.rstrip(".") for t in found}
-    unusual = [n for n in names if not re.fullmatch(PLAIN_NAME, n)]
-    if unusual:
-        extra = _grep(["-F", "-f", "-"], sources, "".join(f"workspace/tmp/{n}\n" for n in unusual))
-        if extra is None:
-            return None
-        found |= extra
-    return found
+    return found | {name.rstrip(".") for name in found}
+
+
+def retry_writable(delete: Callable[[str], None], path: str, exc: OSError) -> None:
+    """Delete once more after clearing the read-only flag, which stops a delete on Windows.
+    Any other failure is raised, such as the refusal of rmtree to follow a junction."""
+    if delete not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
+        raise exc
+    os.chmod(path, stat.S_IRWXU)
+    delete(path)
+
+
+def remove(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, onexc=retry_writable)
+        return
+    try:
+        os.unlink(path)
+    except OSError as exc:
+        retry_writable(os.unlink, str(path), exc)
 
 
 def tree_stats(path: Path) -> tuple[float, int]:
@@ -169,13 +206,13 @@ def main() -> int:
         else:
             old.append((entry.name, size))
 
-    # A name with a newline cannot be a grep pattern line, so it is never a target.
+    # A name with a newline would split its manifest line, so it is never a target.
     old = [(n, b) for n, b in old if "\n" not in n]
     refs = referenced(root, args.log_days, [n for n, _ in old]) if old else set()
     if refs is None:
         print("tmp-prune: reference scan failed; nothing deleted", file=sys.stderr)
         return 2
-    targets = [(name, size) for name, size in old if name not in refs]
+    targets = [(name, size) for name, size in old if name.casefold() not in refs]
     kept["referenced"] = len(old) - len(targets)
 
     if args.manifest:
@@ -192,10 +229,7 @@ def main() -> int:
         for name, _ in targets:
             path = tmp / name
             try:
-                if path.is_dir() and not path.is_symlink():
-                    shutil.rmtree(path)
-                else:
-                    path.unlink()
+                remove(path)
             except OSError as exc:
                 failed[name] = str(exc)
 

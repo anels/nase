@@ -130,9 +130,7 @@ assert_cmd "non-positive --days exits 2" test $? -eq 2
 python3 "$HELPER" --root "$R" --days nan >/dev/null 2>&1
 assert_cmd "nan --days exits 2" test $? -eq 2
 
-# Names the regex scan cannot match are passed to grep as fixed-string patterns on stdin.
-# A CR added to a pattern there stops a reference in an LF file from matching, and
-# --apply then deletes the referenced entry.
+# Names the reference regex cannot match are searched as fixed text.
 N="$TMP/unusual"
 mkdir -p "$N/workspace/tmp/run (a)" "$N/workspace/kb"
 printf x >"$N/workspace/tmp/run (a)/out.txt"
@@ -145,10 +143,9 @@ assert_cmd "apply keeps a referenced directory with an unusual name" test -f "$N
 assert_cmd "apply keeps a referenced file with an unusual name" test -f "$N/workspace/tmp/notes (b).md"
 assert_cmd "apply still removes an unreferenced unusual name" test ! -e "$N/workspace/tmp/gone (c).md"
 
-# A name with bytes that are not UTF-8 reaches the pattern list as lone surrogates. Encoding
-# them strictly would stop the whole run, so they are replaced, as text mode used to do.
+# A name with bytes that are not UTF-8 reaches the scan with lone surrogates.
 printf 'see workspace/tmp/a?b here\n' >"$N/workspace/kb/ref.md"
-python3 - "$HELPER" "$N/workspace/kb/ref.md" <<'PY'
+python3 - "$HELPER" "$N" <<'PY'
 import importlib.util
 import sys
 from pathlib import Path
@@ -156,10 +153,104 @@ from pathlib import Path
 spec = importlib.util.spec_from_file_location("tmp_prune", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-found = module._grep(["-F", "-f", "-"], [Path(sys.argv[2])], "workspace/tmp/a\udcffb\n")
-assert found == {"a?b"}, found
+name = "a\udcffb"
+found = module.referenced(Path(sys.argv[2]), 0, [name])
+assert name in found, found
 PY
 assert_cmd "a name that is not UTF-8 does not stop the reference scan" test $? -eq 0
+
+E="$TMP/evidence"
+mkdir -p "$E/workspace/tmp" "$E/workspace/kb/__pycache__"
+evidence=(utf16.md utf16-nomark.md nul.md backslash.md json.md Case-Report.md "Spaced (Case).md" "spaced back (1).md")
+for f in "${evidence[@]}" unmentioned.md cached.md; do
+  printf x >"$E/workspace/tmp/$f"
+  age 10 "$E/workspace/tmp/$f"
+done
+python3 - "$E/workspace/kb" <<'PY'
+import sys
+from pathlib import Path
+
+kb = Path(sys.argv[1])
+(kb / "utf16.md").write_bytes("see workspace/tmp/utf16.md\n".encode("utf-16"))
+(kb / "utf16-nomark.md").write_bytes("see workspace/tmp/utf16-nomark.md\n".encode("utf-16-le"))
+(kb / "nul.md").write_bytes(b"\0 see workspace/tmp/nul.md\n")
+(kb / "backslash.md").write_bytes(b"see D:\\nase\\workspace\\tmp\\backslash.md and workspace\\tmp\\spaced back (1).md\n")
+(kb / "ledger.json").write_bytes(b'{"path": "workspace\\\\tmp\\\\json.md"}\n')
+(kb / "case.md").write_bytes(b"see Workspace/TMP/case-report.md and workspace/tmp/spaced (case).md\n")
+(kb / "__pycache__" / "x.pyc").write_bytes(b"workspace/tmp/cached.md")
+PY
+python3 "$HELPER" --root "$E" --apply --json >"$TMP/evidence.json"
+labels=("a UTF-16 source" "a UTF-16 source without a byte order mark" "a source with a NUL byte" "a path with backslashes" \
+  "a JSON-escaped path" "a path in other letter case" "an unusual name in other letter case" "an unusual name after backslashes")
+for i in "${!evidence[@]}"; do
+  assert_cmd "a mention in ${labels[$i]} protects the entry" test -f "$E/workspace/tmp/${evidence[$i]}"
+done
+assert_cmd "an unmentioned entry beside them is still removed" test ! -e "$E/workspace/tmp/unmentioned.md"
+assert_cmd "a mention inside __pycache__ does not protect" test ! -e "$E/workspace/tmp/cached.md"
+
+# Runs on every platform: the chmod 000 case above cannot make a file unreadable on Windows.
+printf x >"$E/workspace/tmp/unmentioned.md"
+age 10 "$E/workspace/tmp/unmentioned.md"
+python3 - "$HELPER" "$E" <<'PY'
+import importlib.util
+import os
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("tmp_prune", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+root = Path(sys.argv[2])
+real_scandir, real_read = os.scandir, Path.read_bytes
+
+
+def deny(real, suffix):
+    def call(path, *args):
+        if str(path).endswith(suffix):
+            raise PermissionError(13, "denied", str(path))
+        return real(path, *args)
+    return call
+
+
+os.scandir = deny(real_scandir, "kb")
+assert module.referenced(root, 0, ["unmentioned.md"]) is None, "unlistable folder"
+os.scandir = real_scandir
+Path.read_bytes = deny(real_read, "nul.md")
+assert module.referenced(root, 0, ["unmentioned.md"]) is None, "unreadable file"
+sys.argv = ["tmp-prune.py", "--root", str(root), "--apply"]
+assert module.main() == 2
+PY
+assert_cmd "a folder or file that cannot be read stops the scan with exit 2" test $? -eq 0
+assert_cmd "a failed scan deletes nothing" test -f "$E/workspace/tmp/unmentioned.md"
+
+O="$TMP/readonly"
+mkdir -p "$O/workspace/tmp/clone/objects"
+printf x >"$O/workspace/tmp/clone/objects/pack"
+printf x >"$O/workspace/tmp/single.md"
+age 10 "$O/workspace/tmp/clone/objects/pack" "$O/workspace/tmp/single.md" "$O/workspace/tmp/clone/objects" "$O/workspace/tmp/clone"
+chmod 444 "$O/workspace/tmp/clone/objects/pack" "$O/workspace/tmp/single.md"
+python3 "$HELPER" --root "$O" --apply --json >"$TMP/readonly.json"
+assert_cmd "a folder with a read-only file is removed" test ! -e "$O/workspace/tmp/clone"
+assert_cmd "a read-only file is removed" test ! -e "$O/workspace/tmp/single.md"
+assert_cmd "read-only entries are not reported as failed" json_is "$TMP/readonly.json" "d['removed']==2 and not d['failed']"
+
+python3 - "$HELPER" <<'PY'
+import importlib.util
+import os
+import sys
+
+spec = importlib.util.spec_from_file_location("tmp_prune", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+refusal = OSError("Cannot call rmtree on a symbolic link")
+try:
+    module.retry_writable(os.path.islink, "entry", refusal)
+except OSError as exc:
+    assert exc is refusal, exc
+else:
+    raise AssertionError("a refused junction was counted as removed")
+PY
+assert_cmd "a refusal to follow a link is not retried" test $? -eq 0
 
 plat_skip_summary
 printf '\n%d failed\n' "$failures"
