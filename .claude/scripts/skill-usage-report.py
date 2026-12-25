@@ -108,14 +108,8 @@ def aggregate(
         last = max(timestamps, default=None)
         result[skill] = {
             "total": len(timestamps),
-            "last_30d": sum(
-                end - value <= timedelta(days=30)
-                for value in timestamps
-                if value <= end
-            ),
-            "last_7d": sum(
-                end - value <= timedelta(days=7) for value in timestamps if value <= end
-            ),
+            "last_30d": sum(end - value <= timedelta(days=30) for value in timestamps),
+            "last_7d": sum(end - value <= timedelta(days=7) for value in timestamps),
             "last_used": last.date().isoformat() if last else "never",
             "days_since_last": max(0, (report_date - last.date()).days)
             if last

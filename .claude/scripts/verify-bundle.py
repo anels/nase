@@ -356,7 +356,7 @@ def validate_evidence(value: Any, tree_oid: str, supplied: bool) -> dict[str, An
     return value
 
 
-def project_payload(data: bytes, limit: int = ITEM_LIMIT) -> dict[str, Any]:
+def project_payload(data: bytes) -> dict[str, Any]:
     result: dict[str, Any] = {"byte_count": len(data), "sha256": sha256_bytes(data)}
     try:
         text = data.decode("utf-8", "strict")
@@ -364,13 +364,11 @@ def project_payload(data: bytes, limit: int = ITEM_LIMIT) -> dict[str, Any]:
         result.update({"encoding": "binary", "truncated": True, "content": None})
         return result
     result["encoding"] = "utf-8"
-    if limit <= 0:
-        result.update({"truncated": bool(data), "content": None})
-    elif len(data) <= limit:
+    if len(data) <= ITEM_LIMIT:
         result.update({"truncated": False, "content": text})
     else:
         marker = "\n... truncated ...\n"
-        available = max(0, limit - len(marker.encode("utf-8")))
+        available = max(0, ITEM_LIMIT - len(marker.encode("utf-8")))
         head_bytes = available // 2
         tail_bytes = available - head_bytes
         head = data[:head_bytes].decode("utf-8", "ignore")

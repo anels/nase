@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nase_git import resolve_root
 from nase_json import parse_jsonl_objects
 from nase_script import utf8_stdio
-from nase_time import parse_ts
+from nase_time import parse_ts, utc_now_iso
 from workspace_lock import held
 
 LEDGER = pathlib.Path("workspace") / "stats" / "design-scores.jsonl"
@@ -166,7 +166,7 @@ def cmd_record(args: argparse.Namespace, root: pathlib.Path) -> int:
     status = 0
     if verdict != "incomplete" and not args.check:
         entry = {
-            "ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "ts": utc_now_iso(microseconds=False),
             "slug": args.slug,
             "mode": args.mode,
             "round": args.round,

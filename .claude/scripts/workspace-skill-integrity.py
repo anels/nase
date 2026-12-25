@@ -16,10 +16,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontmatter_scalar import frontmatter_entry
 from nase_fs import atomic_write
 from nase_script import utf8_stdio
-from nase_skill_meta import IMPORTED_MARKER_KEY, PRIVILEGED_KEYS
+from nase_skill_meta import (
+    FORWARDED_KEYS,
+    IMPORTED_MARKER_KEY,
+    INVOCATION_KEY,
+    NATIVE_MARKER,
+    PRIVILEGED_KEYS,
+)
 
 MANIFEST_VERSION = 1
-MARKER = "<!-- NASE-GENERATED-WORKSPACE-SKILL"
 
 
 def digest(text: str) -> str:
@@ -37,19 +42,6 @@ def source_files(root: Path) -> dict[str, Path]:
     }
 
 
-RUNTIME_METADATA = (
-    "argument-hint",
-    "when_to_use",
-    "model",
-    "effort",
-    "context",
-    "agent",
-    "allowed-tools",
-    "disallowed-tools",
-    "disable-model-invocation",
-)
-
-
 def mirror_errors(root: Path, sources: dict[str, Path]) -> list[str]:
     """Return source-to-generated-wrapper parity and legacy-mirror errors."""
     errors: list[str] = []
@@ -63,7 +55,7 @@ def mirror_errors(root: Path, sources: dict[str, Path]) -> list[str]:
             if f"Read `workspace/skills/{name}.md`" not in wrapper_text:
                 errors.append(f"{name}: wrapper points at the wrong source")
             imported = frontmatter_entry(source, IMPORTED_MARKER_KEY) is not None
-            for key in RUNTIME_METADATA:
+            for key in (*FORWARDED_KEYS, INVOCATION_KEY):
                 if imported and key in PRIVILEGED_KEYS:
                     if frontmatter_entry(wrapper_text, key) is not None:
                         errors.append(
@@ -78,7 +70,7 @@ def mirror_errors(root: Path, sources: dict[str, Path]) -> list[str]:
         (root / ".claude" / "skills").glob("nase-workspace-*/SKILL.md")
     ):
         native_text = native.read_text(encoding="utf-8")
-        if MARKER in native_text:
+        if NATIVE_MARKER in native_text:
             errors.append(f"{native}: obsolete generated native mirror remains")
     return errors
 

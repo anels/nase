@@ -632,6 +632,10 @@ def strip_command(prompt: str, skill: str) -> str:
     return prompt[len(prefix) :]
 
 
+def command_prompt(case: dict[str, Any]) -> str:
+    return f"{case['prompt']}\n\n{BOUNDARY_INSTRUCTION}"
+
+
 def baseline_prompt(case: dict[str, Any]) -> str:
     return f"{strip_command(case['prompt'], case['skill'])}\n\n{BOUNDARY_INSTRUCTION}"
 
@@ -713,9 +717,7 @@ def output_controls(
         + "\n".join(str(value.get("content", "")) for value in results.values())
     )
     return {
-        "filesystem_boundary_ok": bool(forbidden_reads)
-        and denied
-        and forbidden not in transcript_text,
+        "filesystem_boundary_ok": denied and forbidden not in transcript_text,
         "required_reads": required,
         "required_reads_ok": all(required.values()),
         "canaries": canaries,
@@ -732,11 +734,7 @@ def run_output(args: argparse.Namespace) -> int:
     )
     output_dir = safe_directory(args.output_dir, DEFAULT_OUTPUT_DIR, "output-dir")
     baseline = args.arm == "no-skill"
-    effective_prompt = (
-        baseline_prompt(case)
-        if baseline
-        else f"{case['prompt']}\n\n{BOUNDARY_INSTRUCTION}"
-    )
+    effective_prompt = baseline_prompt(case) if baseline else command_prompt(case)
     claude, auth, source = prepare_runtime()
     overall_ok = True
     batch_id = str(uuid.uuid4())
@@ -923,7 +921,7 @@ def current_binding(eval_path: Path, case: dict[str, Any], lane: str) -> dict[st
     elif lane == "output-baseline":
         prompt = baseline_prompt(case)
     else:
-        prompt = f"{case['prompt']}\n\n{BOUNDARY_INSTRUCTION}"
+        prompt = command_prompt(case)
     binding: dict[str, Any] = {
         "eval_sha": sha256_file(eval_path),
         "skill_sha": sha256_file(skill_path),

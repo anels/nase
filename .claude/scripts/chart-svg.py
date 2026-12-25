@@ -25,7 +25,7 @@ Usage:
     python3 .claude/scripts/chart-svg.py line --data merges.json
 
 `--data -` reads stdin. Both kinds print the fragment to stdout; paste it into
-the report's HTML. `--check` self-tests the three algorithms against values
+the report's HTML. `check` self-tests the three algorithms against values
 captured from d3 7.9.0 and exits non-zero on any drift.
 
 Colors come from CSS custom properties the host report defines

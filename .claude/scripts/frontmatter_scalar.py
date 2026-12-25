@@ -93,13 +93,10 @@ def frontmatter_entry(text: str, key: str) -> str | None:
     if not match:
         return None
     key_pattern = re.compile(rf"^{re.escape(key)}\s*:", re.IGNORECASE)
-    next_key = re.compile(r"^[A-Za-z0-9_-]+\s*:")
     captured: list[str] = []
     collecting = False
     for line in match.group(1).splitlines():
         if collecting:
-            if next_key.match(line):
-                break
             if line == "" or line[:1] in (" ", "\t"):
                 captured.append(line)
                 continue

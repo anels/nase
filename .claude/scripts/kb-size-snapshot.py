@@ -13,13 +13,13 @@ import argparse
 import json
 import pathlib
 import sys
-from datetime import UTC, datetime
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 from nase_domain_map import is_reserved_kb_path
 from nase_json import read_jsonl_objects
 from nase_script import utf8_stdio
+from nase_time import utc_now_iso
 
 DEFAULT_BUDGET = 800
 # Line count misses files with very long paragraphs, so size in bytes is checked too (~15k tokens).
@@ -109,7 +109,7 @@ def main() -> int:
 
     if not args.no_write:
         ledger.parent.mkdir(parents=True, exist_ok=True)
-        entry = {"ts": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "total": total, "files": files}
+        entry = {"ts": utc_now_iso(microseconds=False), "total": total, "files": files}
         with ledger.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(entry, sort_keys=True) + "\n")
     return 0

@@ -622,8 +622,6 @@ def _commit_summary(run: Run) -> None:
         hashes = []
         for line in repo_log.splitlines():
             parts = line.split(" ", 1)
-            if not parts:
-                continue
             hashes.append(parts[0])
             rest = re.sub(r"^[^ ]+ ?", "", line, count=1)
             display.append(f"{parts[0][:7]} {rest}")

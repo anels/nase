@@ -1,23 +1,6 @@
 #!/usr/bin/env python3
-"""Convert a local Markdown/HTML artifact into Confluence-ready page bodies.
-
-Subcommands:
-
-    plan            parse, classify visuals, emit page bodies, measure, split
-    render          rasterize the captured charts and layout blocks
-    attach          upload the PNGs and swap placeholders for media nodes
-    ledger-append   record one published page
-    ledger-lookup   resolve create/update per page for a re-publish
-
-`plan` owns the split because it owns the measurement. Emitting needs no
-browser, so it produces the real bodies and splits on real bytes; a split
-computed from an estimate and only checked later would let a user confirm
-"single page" and then hard-fail with no re-split path.
-
-`plan` and `render` never touch the network, which is what lets
-tests/scripts/test-confluence-publish.sh run without credentials. `attach` is
-the one networked subcommand: Confluence exposes attachment upload only on
-REST v1, so it cannot go through the Atlassian MCP.
+"""Constants and markup helpers shared by confluence-publish.py and
+confluence_html_emitter.py.
 
 See .claude/docs/confluence-publish-conversion.md for the mapping contract.
 """

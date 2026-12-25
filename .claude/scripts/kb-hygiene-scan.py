@@ -755,12 +755,6 @@ def curation_scan(
         # collecting this month's findings is not nominated along with them.
         body = lines[section["start"] : section["end"]]
         dates = [own]
-        dates += [
-            found
-            for nested in sections
-            if section["start"] <= nested["start"] <= section["end"]
-            and (found := heading_date(nested["title"])) is not None
-        ]
         dates += [found for line in body if (found := heading_date(line)) is not None]
         when = max(dates)
         age = (today - when).days
