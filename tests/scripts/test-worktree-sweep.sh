@@ -45,6 +45,11 @@ assert_absent() {
   if [[ ! -e "$path" ]]; then report 0 "$name"; else report 1 "$name" "still present $path"; fi
 }
 
+# assert_skip <name> <apply output> <worktree> <reason>
+assert_skip() {
+  if grep -qF "SKIP $3 - $4" "$2"; then report 0 "$1"; else report 1 "$1" "$(cat "$2")"; fi
+}
+
 g() { git -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com
@@ -276,7 +281,9 @@ g -C "$HREPO" init -q -b main
 g -C "$HREPO" remote add origin https://github.com/acme/widget.git
 printf '.env\n' > "$HREPO/.git/info/exclude"
 export GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE"
-g -C "$HREPO" commit -q --allow-empty -m history-base
+echo base > "$HREPO/tracked.txt"
+g -C "$HREPO" add tracked.txt
+g -C "$HREPO" commit -q -m history-base
 base_sha=$(g -C "$HREPO" rev-parse HEAD)
 printf '%s' "$merged_json" > "$GH_STATE/$base_sha.json"
 g -C "$HREPO" worktree add -q -b br-behind "$HWT/behind" main
@@ -299,6 +306,13 @@ for name in aged-open-ignored aged-ghfail-ignored young-ghfail-ignored; do
   echo SECRET=1 > "$HWT/$name/.env"
 done
 touch -t "$OLD_TOUCH" "$HWT/aged-open-ignored" "$HWT/aged-ghfail-ignored"
+# `git status` does not report a change behind an assume-unchanged flag.
+hist_wt hidden-change json "$merged_json"
+g -C "$HWT/hidden-change" update-index --assume-unchanged tracked.txt
+echo wip > "$HWT/hidden-change/tracked.txt"
+# Clean at scan time. Each one changes before apply.
+late_worktrees=(late-ignored late-untracked late-locked late-merge)
+for name in "${late_worktrees[@]}"; do hist_wt "$name" json "$merged_json"; done
 g -C "$HREPO" merge -q --no-ff -m merge-pr br-merge-commit
 g -C "$HREPO" update-ref refs/remotes/origin/main main
 g -C "$HREPO" update-ref refs/remotes/origin/HEAD main
@@ -345,17 +359,37 @@ assert_jq "unreadable default branch history is unreadable, never removable" "$H
 assert_jq "a repository without a default branch ref is unreadable, never removable" "$HOUT" \
   '.items[] | select(.name=="no-default") | .category=="keep-unreadable" and (.reason | contains("set-head"))'
 
+assert_jq "a change behind an index flag keeps a merged worktree" "$HOUT" \
+  '.items[] | select(.name=="hidden-change") | .category=="keep-dirty"'
+assert_jq "worktrees that change after the scan start as removable" "$HOUT" \
+  '[.items[] | select(.name | startswith("late-")) | .category] == ["removable","removable","removable","removable"]'
+
+echo SECRET=1 > "$HWT/late-ignored/.env"
+echo wip > "$HWT/late-untracked/scratch.txt"
+g -C "$HREPO" worktree lock "$HWT/late-locked"
+g -C "$HWT/late-merge" rev-parse HEAD > "$(g -C "$HWT/late-merge" rev-parse --path-format=absolute --git-path MERGE_HEAD)"
+
 python3 -I "$SCRIPT" apply --root "$HWT" --report "$HOUT" > "$TMPDIR_TEST/history-apply.txt"
+assert_exists "apply keeps an ignored .env created after the scan" "$HWT/late-ignored/.env"
+assert_skip "apply names the new ignored files" "$TMPDIR_TEST/history-apply.txt" late-ignored "ignored files, not stale"
+assert_exists "apply keeps an untracked file created after the scan" "$HWT/late-untracked/scratch.txt"
+assert_skip "apply names the new changes" "$TMPDIR_TEST/history-apply.txt" late-untracked "changed since scan"
+assert_exists "apply keeps a worktree locked after the scan" "$HWT/late-locked"
+assert_skip "apply names the new lock" "$TMPDIR_TEST/history-apply.txt" late-locked "locked outside this workflow"
+assert_exists "apply keeps a worktree with a merge started after the scan" "$HWT/late-merge"
+assert_skip "apply names the merge in progress" "$TMPDIR_TEST/history-apply.txt" late-merge "git operation in progress"
 assert_absent "apply removes the worktree merged with a merge commit" "$HWT/merge-commit"
 assert_exists "apply keeps the worktree behind the default branch" "$HWT/behind"
 assert_exists "apply keeps the ignored .env of an open PR" "$HWT/aged-open-ignored/.env"
 
 # A forged report must not turn into deletion outside the root.
 OUTSIDE="$TMPDIR_TEST/outside"
-mkdir -p "$OUTSIDE"
-jq --arg p "$OUTSIDE" '.items = [{name:"outside",path:$p,repo:"x",head:"x",category:"removable"}]' "$OUT" > "$TMPDIR_TEST/forged.json"
+g -C "$REPO" worktree add -q -b br-outside "$OUTSIDE" main
+jq --arg p "$OUTSIDE" --arg h "$(g -C "$OUTSIDE" rev-parse HEAD)" \
+  '.items = [{name:"outside",path:$p,repo:"x",head:$h,category:"removable"}]' "$OUT" > "$TMPDIR_TEST/forged.json"
 python3 -I "$SCRIPT" apply --root "$WT" --report "$TMPDIR_TEST/forged.json" > "$TMPDIR_TEST/forged.txt"
 assert_exists "apply refuses a path outside the root" "$OUTSIDE"
+assert_skip "apply names the path outside the root" "$TMPDIR_TEST/forged.txt" outside "path is not a direct child of the root"
 
 # A malformed item is skipped, not a traceback that aborts the rest of the report.
 jq '.items=[{name:"nopath",category:"removable"}]' "$OUT" > "$TMPDIR_TEST/nopath.json"

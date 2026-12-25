@@ -17,20 +17,27 @@ NASE_PYTHON_MIN_MINOR=14
 #   0 = the first python3 on PATH meets the floor
 #   1 = it is older than the floor
 #   2 = no python3 on PATH
+#   3 = python3 did not start, so its version is unknown
 # Prints one line on failure, nothing on success.
 nase_python_floor_check() {
-  local label=${1:-nase} found
+  local label=${1:-nase} found rc
   if ! command -v python3 >/dev/null 2>&1; then
     printf '%s: python3 is required but was not found on PATH\n' "$label" >&2
     return 2
   fi
   # tuple(map(int, ...)) and % formatting are ancient syntax: this code must
   # parse and run on the oldest interpreter it might judge.
-  if python3 -c 'import sys; raise SystemExit(0 if sys.version_info[:2] >= tuple(map(int, sys.argv[1:3])) else 1)' \
-    "$NASE_PYTHON_MIN_MAJOR" "$NASE_PYTHON_MIN_MINOR" 2>/dev/null; then
-    return 0
+  # It prints the version only when that is too old, so a failure without output
+  # is a start failure.
+  found=$(python3 -c 'import sys
+if sys.version_info[:2] < tuple(map(int, sys.argv[1:3])):
+    sys.stdout.write("%d.%d" % sys.version_info[:2])
+    sys.exit(1)' "$NASE_PYTHON_MIN_MAJOR" "$NASE_PYTHON_MIN_MINOR" 2>/dev/null) && return 0
+  rc=$?
+  if [ -z "$found" ]; then
+    printf '%s: python3 did not start (exit %d); run python3 --version to see why\n' "$label" "$rc" >&2
+    return 3
   fi
-  found=$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || printf 'unknown')
   printf '%s: python3 >= %d.%d is required (found %s); see README.md\n' \
     "$label" "$NASE_PYTHON_MIN_MAJOR" "$NASE_PYTHON_MIN_MINOR" "$found" >&2
   return 1

@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import lzma
 import os
 import re
 import shutil
@@ -18,6 +19,7 @@ import time
 import unicodedata
 import uuid
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -629,7 +631,16 @@ def extract_candidate(
     try:
         if archive.suffix.lower() == ".zip":
             candidate.mkdir(mode=0o700)
-            extract_zip(archive, candidate, members)
+            try:
+                extract_zip(archive, candidate, members)
+            except (
+                zipfile.BadZipFile,
+                zlib.error,
+                lzma.LZMAError,
+                EOFError,
+                NotImplementedError,
+            ) as exc:
+                raise RestoreError(f"cannot extract zip archive: {exc}") from exc
         else:
             extraction = parent / f".{root.name}-restore-extract-{transaction_id}"
             extraction.mkdir(mode=0o700)
@@ -774,10 +785,16 @@ def promote_candidate(root: Path, journal: dict[str, Any]) -> None:
         )
     validate_recovery_candidate(candidate, journal.get("candidate_inventory_hash"))
     candidate.rename(workspace)
-    fsync_dir(root)
-    fsync_dir(root.parent)
-    journal["state"] = "new_promoted"
-    write_journal(root, journal)
+    try:
+        fsync_dir(root)
+        fsync_dir(root.parent)
+        journal["state"] = "new_promoted"
+        write_journal(root, journal)
+    except Exception:
+        # Recovery refuses a live workspace that the journal does not call promoted.
+        with contextlib.suppress(OSError):
+            workspace.rename(candidate)
+        raise
 
 
 def finish_promoted(root: Path, journal: dict[str, Any]) -> dict[str, Any]:

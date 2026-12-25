@@ -336,7 +336,9 @@ def salvage_commit(repo: Path, head: str, name: str) -> str | None:
     return None
 
 
-def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
+def remove_one(
+    root: Path, item: dict[str, Any], max_age_days: int
+) -> tuple[bool, str, int, str]:
     raw_path = item.get("path")
     if not isinstance(raw_path, str):
         return False, "item has no path", 0, ""
@@ -364,6 +366,8 @@ def remove_one(root: Path, item: dict[str, Any]) -> tuple[bool, str, int, str]:
         return False, "git could not read the worktree", 0, ""
     if head.stdout.strip() != item.get("head"):
         return False, "HEAD moved since scan", 0, ""
+    if kind == "ignored-only" and not staleness(path, item["head"], max_age_days):
+        return False, "ignored files, not stale", 0, ""
     if any((admin / marker).exists() for marker in cleanup.IN_PROGRESS):
         return False, "git operation in progress", 0, ""
     locked = (admin / "locked").exists()
@@ -403,7 +407,8 @@ def apply(args: argparse.Namespace) -> int:
         report = json.loads(Path(args.report).read_text())
         report_root = Path(str(report["root"])).resolve()
         items = [i for i in report["items"] if i.get("category") in ACTIONABLE]
-    except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+        max_age_days = int(report["max_age_days"])
+    except (OSError, KeyError, TypeError, AttributeError, ValueError) as exc:
         print(f"worktree-sweep: unreadable report: {exc}", file=sys.stderr)
         return 2
     if report_root != root:
@@ -417,7 +422,7 @@ def apply(args: argparse.Namespace) -> int:
     skipped: list[tuple[str, str]] = []
     repos: set[str] = set()
     for item in items:
-        ok, why, freed, repo = remove_one(root, item)
+        ok, why, freed, repo = remove_one(root, item, max_age_days)
         if ok:
             removed += 1
             freed_kb += freed

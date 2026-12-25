@@ -81,6 +81,67 @@ assert_cmd "7z metadata Path is not treated as a member" bash -c '! jq -e --arg 
 python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" >/dev/null
 assert_cmd "real 7z payload restores" test "$(cat "$case_dir/root/workspace/context.md")" = seven
 
+# expect_damaged <name> <archive>: the archive lists cleanly but its data is damaged.
+expect_damaged() {
+  local name=$1 archive=$2 rc
+  mkdir -p "$case_dir/root/workspace"
+  printf 'old\n' > "$case_dir/root/workspace/context.md"
+  python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$archive" --manifest-out "$case_dir/manifest.json" >/dev/null
+  assert_cmd "$name inspects" test "$?" = 0
+  python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" >/dev/null 2> "$case_dir/err"
+  rc=$?
+  assert_cmd "$name exits 2 (rc=$rc)" test "$rc" = 2
+  assert_cmd "$name reports an error" test "$(head -c 7 "$case_dir/err")" = "ERROR: "
+  assert_cmd "$name leaves the workspace alone" test "$(cat "$case_dir/root/workspace/context.md")" = old
+  assert_cmd "$name leaves no partial files" test -z "$(find "$case_dir" -maxdepth 1 -name '.root-restore-*')"
+}
+
+# overwrite <file> <offset>
+overwrite() {
+  printf '\377\377\377\377\377\377\377\377' | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+
+# The member data of a zip starts after the 30-byte header, the name and the extra field.
+zip_data_offset() {
+  local name_length extra_length
+  read -r name_length extra_length < <(od -An -tu2 -j26 -N4 "$1")
+  echo $((30 + name_length + extra_length))
+}
+
+case_dir="$TMPROOT/damaged-zip"
+mkdir -p "$case_dir/source"
+seq 1 2000 > "$case_dir/source/context.md"
+make_zip "$case_dir/source" "$case_dir/archive.zip"
+overwrite "$case_dir/archive.zip" "$(zip_data_offset "$case_dir/archive.zip")"
+expect_damaged "zip with a broken stream" "$case_dir/archive.zip"
+
+case_dir="$TMPROOT/damaged-zip-crc"
+mkdir -p "$case_dir/source"
+printf 'new context\n' > "$case_dir/source/context.md"
+make_zip "$case_dir/source" "$case_dir/archive.zip"
+overwrite "$case_dir/archive.zip" "$(zip_data_offset "$case_dir/archive.zip")"
+expect_damaged "zip with a wrong checksum" "$case_dir/archive.zip"
+
+case_dir="$TMPROOT/damaged-7z"
+mkdir -p "$case_dir/source/workspace"
+printf 'new context\n' > "$case_dir/source/workspace/context.md"
+(cd "$case_dir/source" && "$SEVEN_ZIP" a -t7z "$case_dir/archive.7z" workspace >/dev/null)
+overwrite "$case_dir/archive.7z" 34
+expect_damaged "7z with damaged data" "$case_dir/archive.7z"
+
+case_dir="$TMPROOT/pending-journal"
+mkdir -p "$case_dir/root/workspace" "$case_dir/root/.nase-restore" "$case_dir/source"
+printf 'old\n' > "$case_dir/root/workspace/context.md"
+printf 'new\n' > "$case_dir/source/context.md"
+printf '{}\n' > "$case_dir/root/.nase-restore/transaction.json"
+make_zip "$case_dir/source" "$case_dir/archive.zip"
+python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/archive.zip" --manifest-out "$case_dir/manifest.json" >/dev/null
+python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" >/dev/null 2> "$case_dir/err"
+assert_cmd "apply refuses while a restore journal is pending" test "$?" = 2
+assert_contains "pending journal points at recover" "$case_dir/err" "restore journal already exists; run recover"
+assert_cmd "pending journal is kept" test "$(cat "$case_dir/root/.nase-restore/transaction.json")" = '{}'
+assert_cmd "pending journal leaves the workspace alone" test "$(cat "$case_dir/root/workspace/context.md")" = old
+
 case_dir="$TMPROOT/drift"
 mkdir -p "$case_dir/root/workspace" "$case_dir/source"
 printf 'old\n' > "$case_dir/root/workspace/context.md"
@@ -424,6 +485,33 @@ assert (root / "workspace/old").read_text() == "old"
 assert not (root / ".nase-restore/transaction.json").exists()
 left = [path.name for path in base.glob(".root-restore-candidate-*/**/*") if path.is_file()]
 assert left == ["stuck.md"], left
+
+# Recovery refuses a promoted workspace whose journal still says old_moved, so a failed
+# journal write must not leave that state behind.
+journal_root = base / "journal-root"
+(journal_root / "workspace").mkdir(parents=True)
+(journal_root / "workspace/old").write_text("old")
+manifest.unlink()
+module.inspect_archive(journal_root, archive, manifest)
+real_write_journal = module.write_journal
+
+
+def fail_promoted_write(call_root, journal):
+    if journal["state"] == "new_promoted":
+        raise OSError(28, "injected journal failure")
+    real_write_journal(call_root, journal)
+
+
+with mock.patch.object(module, "write_journal", fail_promoted_write):
+    try:
+        module.apply_restore(journal_root, manifest)
+    except OSError as exc:
+        assert "injected journal failure" in str(exc), exc
+    else:
+        raise SystemExit("injected journal failure did not escape")
+assert [path.name for path in (journal_root / "workspace").iterdir()] == ["old"]
+assert not (journal_root / ".nase-restore/transaction.json").exists()
+assert not list(base.glob(".journal-root-restore-candidate-*"))
 
 bound_root = base / "bound-root"
 bound_root.mkdir()
