@@ -958,6 +958,60 @@ def scope_signature(item: dict[str, Any]) -> str:
     return digest(f"scope\0{item['path']}".encode())
 
 
+def repair_items(
+    validated: dict[str, Any], inventory: list[dict[str, str]]
+) -> list[tuple[str, str, str]]:
+    """(signature, inventory id, summary) for every problem an AUTOFIX has to repair.
+
+    `smallest_fix` stays out of the summaries: a different correct fix must pass.
+    """
+    summaries = {item["ref"]: item["summary"] for item in inventory}
+    items = []
+    for number, finding in enumerate(validated["findings"], 1):
+        place = (
+            f"{finding['path']}:{finding['line']}"
+            if finding["path"]
+            else "the verification evidence"
+        )
+        items.append(
+            (
+                quality_signature(finding),
+                f"repair-finding-{number}",
+                f"Fixed: {finding['behavior']} Consequence: {finding['consequence']} "
+                f"At {place}. Check: {finding['verification']}",
+            )
+        )
+    items += [
+        (
+            spec_signature(item),
+            f"repair-requirement-{item['ref']}",
+            f"Now satisfied: {summaries[item['ref']]}. "
+            f"Was missing because: {'; '.join(item['evidence'])}",
+        )
+        for item in validated["requirement_exceptions"]
+        if item["status"] == "MISSING"
+    ]
+    items += [
+        (
+            scope_signature(item),
+            f"repair-scope-{number}",
+            "Removed, or now traceable to a requirement: "
+            f"{item['behavior']} At {item['path']}:{item['line']}",
+        )
+        for number, item in enumerate(validated["scope_creep"], 1)
+    ]
+    assessment = validated["inventory_assessment"]
+    if assessment["status"] == "INCOMPLETE":
+        items.append(
+            (
+                inventory_signature(),
+                "repair-inventory-gap",
+                f"Now covered: {assessment['reason']}",
+            )
+        )
+    return items
+
+
 def dedupe_contexts(requests: list[dict[str, str]]) -> list[dict[str, str]]:
     result: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -1041,6 +1095,7 @@ def load_state(path: Path) -> dict[str, Any]:
         "candidate_tree_oid",
         "bundle_sha256",
         "contract_inventory_sha256",
+        "repair_inventory_sha256",
     }
     if not isinstance(state, dict) or not {
         "schema_version",
@@ -1119,7 +1174,19 @@ def validate_combined_transition(
         raise InvalidResultError(f"next combined QA attempt must be round {expected}")
 
 
-def contract() -> dict[str, Any]:
+# The reviewer treats the bundle as untrusted data, so these can only come from here.
+REPAIR_RULES = (
+    "This is a repair review. The bundle diff holds only the repair made after the "
+    "first review. Read the repository for context, and judge whether each inventory "
+    "item is fixed and whether the repair adds a defect.",
+    "The inventory lists repairs. The original requirements in the task text are "
+    "context, so their absence from the inventory is not INCOMPLETE.",
+    "Do not search for defects outside the repair. If you still see a P0 or P1 there, "
+    "report it as a finding.",
+)
+
+
+def contract(repair: bool = False) -> dict[str, Any]:
     artifact = {
         "base_oid": "copy exactly from the trusted artifact identity",
         "candidate_tree_oid": "copy exactly from the trusted artifact identity",
@@ -1155,6 +1222,7 @@ def contract() -> dict[str, Any]:
             "`requirements` is an object mapping every inventory ref, in inventory order, to SATISFIED, MISSING, or UNVERIFIABLE. Do not echo the summaries back.",
             "Every non-SATISFIED requirement needs exactly one matching entry in `requirement_exceptions` carrying the evidence.",
             "FAIL needs a linked P0/P1 finding; UNVERIFIABLE needs a linked context request or a human blocker.",
+            *(REPAIR_RULES if repair else ()),
         ],
         "result_schema": {
             "schema_version": 1,
@@ -1338,11 +1406,37 @@ def precheck(args: argparse.Namespace) -> dict[str, Any]:
     return {"status": "invalid" if problems else "ok", "problems": problems}
 
 
+def record_entry(
+    state_path: Path, state: dict[str, Any], decision: dict[str, Any], repair: bool
+) -> dict[str, Any]:
+    if repair:
+        decision["pass"] = "repair"  # noqa: S105 - the review pass, not a password
+    state["history"].append(decision)
+    write_state(state_path, state)
+    return decision
+
+
+def check_repair_transition(args: argparse.Namespace, state: dict[str, Any]) -> None:
+    """What `reduce --repair` requires before it reads the result or writes state."""
+    reviewed_tree = first_autofix(state["history"]).get("candidate_tree_oid")
+    if args.expected_base_oid != reviewed_tree:
+        raise InvalidResultError("--expected-base-oid is not the reviewed tree")
+    inventory = validate_inventory(read_json(Path(args.inventory)))
+    if digest(canonical_bytes(inventory)) != state.get("repair_inventory_sha256"):
+        raise InvalidResultError("--inventory is not the repair inventory")
+    validate_combined_transition(pass_entries(state["history"], True), args.round)
+
+
 def reduce(args: argparse.Namespace) -> dict[str, Any]:
     state_path = Path(args.state)
     try:
         state = load_state(state_path)
-        validate_combined_transition(state["history"], args.round)
+        if args.repair:
+            check_repair_transition(args, state)
+        else:
+            validate_combined_transition(
+                pass_entries(state["history"], False), args.round
+            )
     except InvalidResultError as exc:
         return invalid_decision(args.kind, args.round, str(exc))
     try:
@@ -1360,9 +1454,7 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
         metadata, bundle_sha = parse_bundle(Path(args.bundle))
     except InvalidResultError as exc:
         decision = invalid_decision(args.kind, args.round, str(exc))
-        state["history"].append(decision)
-        write_state(state_path, state)
-        return decision
+        return record_entry(state_path, state, decision, args.repair)
 
     inventory_sha = digest(canonical_bytes(inventory))
     expected = {
@@ -1420,23 +1512,9 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
             "context_requests": [],
             "p2_deferred": 0,
         }
-        state["history"].append(decision)
-        write_state(state_path, state)
-        return decision
+        return record_entry(state_path, state, decision, args.repair)
 
-    missing = [
-        item
-        for item in validated["requirement_exceptions"]
-        if item["status"] == "MISSING"
-    ]
-    scope = validated["scope_creep"]
-    signatures = (
-        [quality_signature(item) for item in validated["findings"]]
-        + [spec_signature(item) for item in missing]
-        + [scope_signature(item) for item in scope]
-    )
-    if validated["inventory_assessment"]["status"] == "INCOMPLETE":
-        signatures.append(inventory_signature())
+    signatures = [signature for signature, _, _ in repair_items(validated, inventory)]
     p2_deferred = len(validated["deferred"])
     human = human_blockers(validated)
     if "QA_REPAIR_EXHAUSTED" in human:
@@ -1445,9 +1523,7 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
             args.round,
             "QA_REPAIR_EXHAUSTED is reducer-owned",
         )
-        state["history"].append(decision)
-        write_state(state_path, state)
-        return decision
+        return record_entry(state_path, state, decision, args.repair)
     contexts = dedupe_contexts(validated["context_requests"])
     gaps = dedupe_gaps(
         metadata["evidence_gaps"]
@@ -1458,20 +1534,24 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
         ]
         + context_gaps(Path(args.repo).resolve(), metadata, contexts)
     )
-    previous = set(state["pending_repairs"].get(args.kind, []))
+    # The repair pass renumbers the refs, so nothing compares across the two passes.
+    previous = (
+        set() if args.repair else set(state["pending_repairs"].get(args.kind, []))
+    )
     no_progress = sorted(previous.intersection(signatures))
     previous_history = [
-        item for item in state["history"] if item.get("kind") == args.kind
+        item
+        for item in pass_entries(state["history"], args.repair)
+        if item.get("kind") == args.kind
     ]
     previous_tree = (
         previous_history[-1].get("candidate_tree_oid") if previous_history else None
     )
     no_change = bool(previous and previous_tree == metadata["candidate_tree_oid"])
 
-    # One pass: the reviewer's verdict is applied, not re-litigated. AUTOFIX is
-    # therefore terminal for the pass - repairs land and the deterministic gates
-    # re-run, but no reviewer sees the repaired tree, which is why the decision
-    # carries the flag that forces Phase 10 to say so out loud.
+    # The reviewer's verdict is applied, not re-litigated, so AUTOFIX ends a pass.
+    # Repairs of the first review get one repair review. Nothing reviews what comes
+    # after that, so the decision carries the flag that makes Phase 10 say so.
     if human:
         action, human_blocker, terminal_status = "NEEDS_HUMAN", human[0], None
     elif contexts or gaps:
@@ -1502,9 +1582,14 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
         decision["terminal_status"] = terminal_status
     decision["reviewed_candidate_tree_oid"] = metadata["candidate_tree_oid"]
     decision["deferred"] = validated["deferred"]
-    # Set only when repairs will land after the single review, so the tree that
-    # ships is not the tree that was reviewed. Phase 10 must disclose this.
-    decision["disclose_unreviewed_repair"] = action == "AUTOFIX"
+    # True when this pass leaves a repair that no review has cleared. After a first
+    # review that holds only until the repair review returns PROCEED.
+    decision["disclose_unreviewed_repair"] = (
+        action != "PROCEED" if args.repair else action == "AUTOFIX"
+    )
+    if action == "AUTOFIX":
+        # Signatures cover only axis, severity and path, so repair-inventory needs this.
+        decision["result_sha256"] = digest(canonical_bytes(raw_result))
     state["qa_round"] = args.round
     state["base_oid"] = metadata["base_oid"]
     state["candidate_tree_oid"] = metadata["candidate_tree_oid"]
@@ -1514,9 +1599,69 @@ def reduce(args: argparse.Namespace) -> dict[str, Any]:
         state["pending_repairs"][args.kind] = signatures
     elif action == "PROCEED":
         state["pending_repairs"][args.kind] = []
-    state["history"].append(decision)
+    return record_entry(state_path, state, decision, args.repair)
+
+
+def pass_entries(
+    history: list[dict[str, Any]], repair: bool
+) -> list[dict[str, Any]]:
+    """History of one pass. Entries without a `pass` key belong to the first review."""
+    return [item for item in history if ("pass" in item) == repair]
+
+
+def first_autofix(history: list[dict[str, Any]]) -> dict[str, Any]:
+    mine = [
+        item
+        for item in pass_entries(history, False)
+        if item.get("kind") == "combined"
+    ]
+    if not mine or mine[-1].get("action") != "AUTOFIX":
+        raise InvalidResultError("the first review did not end in AUTOFIX")
+    return mine[-1]
+
+
+def repair_inventory(args: argparse.Namespace) -> None:
+    """Write what the repair review checks. A failed check writes nothing."""
+    state_path = Path(args.state)
+    state = load_state(state_path)
+    entry = first_autofix(state["history"])
+    if "result_sha256" not in entry:
+        raise InvalidResultError(
+            "the AUTOFIX entry has no result_sha256; an older version wrote this state"
+        )
+    raw_result = read_json(Path(args.result))
+    if digest(canonical_bytes(raw_result)) != entry["result_sha256"]:
+        raise InvalidResultError("--result is not the result that returned AUTOFIX")
+    inventory = validate_inventory(read_json(Path(args.inventory)))
+    if digest(canonical_bytes(inventory)) != entry.get("contract_inventory_sha256"):
+        raise InvalidResultError("--inventory is not the inventory of the first review")
+    validated = validate_combined(raw_result, inventory)
+    keeps = (
+        "repair-keeps-requirements",
+        "The repair breaks none of the original requirements listed in the task text.",
+    )
+    repairs = validate_inventory(
+        [
+            {"ref": f"REQ-{number:03d}", "id": item_id, "summary": summary}
+            for number, (item_id, summary) in enumerate(
+                [item[1:] for item in repair_items(validated, inventory)] + [keeps], 1
+            )
+        ]
+    )
+    task = [
+        "Repair review: check that the inventory items are fixed and that the repair "
+        "adds no new defect.",
+        "Original requirements, for context:",
+    ] + [
+        f"- ORIG-{item['ref'].removeprefix('REQ-')}: {' '.join(item['summary'].split())}"
+        for item in inventory
+    ]
+    state["repair_inventory_sha256"] = digest(canonical_bytes(repairs))
+    nase_fs.atomic_write(
+        Path(args.output_inventory), canonical_bytes(repairs) + b"\n"
+    )
+    nase_fs.atomic_write(Path(args.output_task), ("\n".join(task) + "\n").encode())
     write_state(state_path, state)
-    return decision
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1524,6 +1669,7 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     contract_parser = subparsers.add_parser("contract")
     contract_parser.add_argument("--kind", choices=KINDS, required=True)
+    contract_parser.add_argument("--repair", action="store_true")
     precheck_parser = subparsers.add_parser(
         "precheck",
         help="validate reducer inputs without writing state or spending a retry",
@@ -1544,18 +1690,36 @@ def build_parser() -> argparse.ArgumentParser:
     reduce_parser.add_argument("--expected-base-oid", required=True)
     reduce_parser.add_argument("--result", required=True)
     reduce_parser.add_argument("--state", required=True)
+    reduce_parser.add_argument(
+        "--repair", action="store_true", help="review only the repair after AUTOFIX"
+    )
+    inventory_parser = subparsers.add_parser(
+        "repair-inventory", help="write what the repair review has to check"
+    )
+    inventory_parser.add_argument("--state", required=True)
+    inventory_parser.add_argument("--inventory", required=True)
+    inventory_parser.add_argument("--result", required=True)
+    inventory_parser.add_argument("--output-inventory", required=True)
+    inventory_parser.add_argument("--output-task", required=True)
     return parser
 
 
 def main() -> int:
     args = build_parser().parse_args()
     if args.command == "contract":
-        print(json.dumps(contract(), ensure_ascii=False, indent=2))
+        print(json.dumps(contract(args.repair), ensure_ascii=False, indent=2))
         return 0
     if args.command == "precheck":
         result = precheck(args)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return 0 if result["status"] == "ok" else 1
+    if args.command == "repair-inventory":
+        try:
+            repair_inventory(args)
+        except (InvalidResultError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+        return 0
     try:
         decision = reduce(args)
     except GitProbeError as exc:

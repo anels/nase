@@ -203,7 +203,7 @@ python3 .claude/scripts/pr-review-eval.py validate evals/core-workflows/evals.js
 
 - `/nase:design` handles complex tasks: KB + external-doc research, 2–3 approaches, tradeoffs, a tracked junior-implementable effort doc. By default it runs an end-to-end auto pass (research → multi-persona grill → review) and asks any genuine human-input questions in one batch at the end; use `--interactive` to steer it turn by turn. Skip it for simple fixes.
 - `/nase:fsd` handles code → test → fix → commit → push → draft PR, then marks it ready when every gate is green. For large features use **Direct with Phase isolation**; for hard TDD use **Yes** at the TDD prompt.
-- `/nase:fsd` and `/nase:address-comments` each run one fresh-context read-only verifier subagent before pushing or replying. The reviewer is local, so the gate always runs.
+- `/nase:fsd` and `/nase:address-comments` each run one fresh-context read-only verifier subagent before pushing or replying. The reviewer is local, so the gate always runs. When `/nase:fsd` fixes what that review found, a second fresh verifier checks the fix.
 - Reviewer discovery uses KB → git history → CODEOWNERS, then stages Slack DM drafts.
 - Review feedback is handled interactively: obvious fixes applied, ambiguous comments discussed one by one.
 
