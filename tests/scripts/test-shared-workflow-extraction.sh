@@ -319,6 +319,26 @@ assert_contains "fsd conditional closure excludes blockers" .claude/docs/fsd-clo
 assert_not_contains "fsd conditional wording does not admit blockers" .claude/docs/fsd-closeout.md 'waivers/blockers named'
 assert_contains "prep-merge uses the effort lifecycle doc" .claude/commands/nase/prep-merge.md 'Per-Skill Edits'
 assert_contains "prep-merge uses shared repo task flow" .claude/commands/nase/prep-merge.md 'repo-task-flow\.md'
+# rebase.updateRefs=true moves the user's local branch even from a detached worktree.
+assert_contains "prep-merge rebases without moving local branches" .claude/commands/nase/prep-merge.md 'rebase --no-update-refs'
+assert_contains "prep-merge stays on a detached HEAD" .claude/commands/nase/prep-merge.md 'never run `checkout -B`'
+assert_contains "prep-merge Cancel restores the PR head" .claude/commands/nase/prep-merge.md '"Cancel" runs `git -C \{work_root\} checkout --detach \{pr_head\}`'
+assert_not_contains "prep-merge does not claim the gate precedes the rewrite" .claude/commands/nase/prep-merge.md 'before any history rewrite'
+assert_contains "prep-merge pushes the worktree HEAD under a pinned lease" .claude/commands/nase/prep-merge.md 'git -C \{work_root\} push --force-with-lease=refs/heads/\{branch\}:\{pr_head\} origin HEAD:refs/heads/\{branch\}'
+assert_contains "prep-merge lists unpushed local commits before the rewrite" .claude/commands/nase/prep-merge.md 'rev-list --oneline origin/\{branch\}\.\.refs/heads/\{branch\}'
+assert_contains "prep-merge squashes onto the fetched base" .claude/commands/nase/prep-merge.md 'squash onto `\{fetched_base\}`'
+assert_contains "KB template has the PR checks section" .claude/docs/kb-template.md '^## Required PR Checks$'
+assert_contains "PR gates read required checks from the new section" .claude/docs/pr-gates-consumption.md 'Read `required_checks` from the `## Required PR Checks` section'
+assert_contains "PR gates still read the older KB section" .claude/docs/pr-gates-consumption.md 'can still hold a `## PR Gates` section\. Use its required check names'
+assert_contains "PR gates do not call the older KB section stale" .claude/docs/pr-gates-consumption.md 'neither `## Required PR Checks` nor the older `## PR Gates`'
+for doc in fsd-intake-and-setup address-comments-analysis; do
+  assert_contains "$doc reads the KB section the template defines" ".claude/docs/$doc.md" '`## Required PR Checks`'
+done
+assert_not_contains "PR gates do not name the retired section as the template shape" .claude/docs/pr-gates-consumption.md 'kb-template\.md → ## PR Gates'
+# CLAUDE.md requires this section in every review or audit report.
+for file in commands/nase/skill-audit commands/nase/tech-debt-audit commands/nase/kb-review commands/nase/validate docs/discuss-pr-output docs/ship-playbook; do
+  assert_contains "$file ends its report with Unconfirmed" ".claude/$file.md" '## Unconfirmed'
+done
 assert_contains "address-comments uses shared repo task flow" .claude/commands/nase/address-comments.md 'repo-task-flow\.md'
 assert_contains "discuss-pr loads analysis on demand" .claude/commands/nase/discuss-pr.md 'discuss-pr-analysis\.md'
 assert_contains "discuss-pr loads output on demand" .claude/commands/nase/discuss-pr.md 'discuss-pr-output\.md'

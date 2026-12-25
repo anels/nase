@@ -1,8 +1,8 @@
 # PR Gates Consumption - Shared Reference
 
-Consumers (`fsd`, `address-comments`, `prep-merge`) read the repo's `## PR Gates` KB section so the commit subject, PR title, PR body, size, and local lint gates they draft already satisfy the repo's merge-blocking checks. Gates like conventional-commit format, Jira key in title, required PR-body sections, and size labels fail *fast* - but only after a push round-trip, so satisfying them up front saves a full push/fail/fix cycle.
+Consumers (`fsd`, `address-comments`, `prep-merge`) read the repo's required checks from its KB file and the gate rules from the repo itself, so the commit subject, PR title, PR body, size, and local lint gates they draft already satisfy the repo's merge-blocking checks. Gates like conventional-commit format, Jira key in title, required PR-body sections, and size labels fail *fast* - but only after a push round-trip, so satisfying them up front saves a full push/fail/fix cycle.
 
-**Producer:** `/nase:onboard` → `## Single repo` writes the `## PR Gates` section (branch-protection required checks, every `on: pull_request` workflow, what each checks, fail mode, fix recipe, skip mechanism, `Required?`, action pins, config files). Section shape lives in `.claude/docs/kb-template.md → ## PR Gates`.
+**Producer:** `/nase:onboard` writes the `## Required PR Checks` section, which holds only the branch-protection context names. Its shape lives in `.claude/docs/kb-template.md → ## Required PR Checks`. Workflow rules, sidecar configs, and skip labels are not copied to the KB, because they are readable in the repo.
 
 This doc is the *consumer* side. It never writes the KB - if the section is stale it points the user back at `/nase:onboard`.
 
@@ -12,12 +12,12 @@ This doc is the *consumer* side. It never writes the KB - if the section is stal
 
 Inputs: `{repo_path}`, `{kb_file}` (the repo's `workspace/kb/projects/{domain}.md`), `{owner}/{repo}`, and the target `{base_branch}`.
 
-For a long `## PR Gates` section in `{kb_file}`, use the compact read in `.claude/docs/repo-resolution.md` and expand relevant or ambiguous dated notes. Check actionable rules against the workflow or config at the target ref, retaining its path and ref. Check branch protection live when it matters. From the section and verified evidence extract a `gate_profile`:
+Read `required_checks` from the `## Required PR Checks` section in `{kb_file}`, and check branch protection live when it matters. Read every other field from the `on: pull_request` workflows in `.github/workflows/` and the configs they name, at the target ref, retaining each path and ref, and read the PR template through `.claude/docs/pr-creation-pattern.md` Step 1. A KB file written before the rename can still hold a `## PR Gates` section. Use its required check names and treat its rules as leads to check against the repo. Extract a `gate_profile`:
 
-- **commit_format** - allowed `type` set, whether a `scope` is required, subject rules, banned markers (`fixup!`/`squash!`). Source: the Commit-Lint row + `.commitlintrc*` / `commitlint.config.*` companion file.
+- **commit_format** - allowed `type` set, whether a `scope` is required, subject rules, banned markers (`fixup!`/`squash!`). Source: the commit-lint workflow + `.commitlintrc*` / `commitlint.config.*`.
 - **pr_title** - ticket/Jira-key requirement and its placement (prefix vs suffix), length or prefix rules. Often the same gate as commit_format when the repo lints the PR title.
-- **pr_body** - required sections and their minimum lengths (from the PR Description Check row, e.g. `## What` ≥ 20 chars, `## Testing` ≥ 15 chars).
-- **size** - line thresholds and which bucket requires a filled `## How to Review` (from the PR Size Check row).
+- **pr_body** - required sections and their minimum lengths (from the PR description workflow, e.g. `## What` ≥ 20 chars, `## Testing` ≥ 15 chars).
+- **size** - line thresholds and which bucket requires a filled `## How to Review` (from the PR size workflow).
 - **lint_gates** - the subset of PR workflows that map to a *locally runnable* linter/formatter/analyzer (super-linter, eslint, golangci-lint, dotnet format, etc.). These become pre-push local gates.
 - **required_checks** - the exact branch-protection required context strings + the protected branch (the authoritative merge blockers).
 - **skip_labels** - label / exempt-actor / branch-prefix exemptions. Read-only knowledge; never auto-apply them to bypass a gate.
@@ -27,7 +27,7 @@ If a field has no corresponding gate, leave it empty - a repo with no commit-lin
 
 ## 2. Freshness / empty fallback (live-fetch)
 
-The `## PR Gates` section is **stale or empty** when: the section header is absent, the repo was onboarded before this section existed, or every data cell still holds a template placeholder (value wrapped in `{...}`). Detect placeholder rows with `^\s*\|?\s*\{.*\}` on the data cells.
+The required-check list is **stale or empty** when the KB file has neither `## Required PR Checks` nor the older `## PR Gates`, or when every entry still holds a template placeholder such as `{exact context string}`.
 
 When stale/empty, do a **bounded live read** at consume-time. Do not write the KB here.
 
@@ -37,12 +37,9 @@ gh api "repos/{owner}/{repo}/branches/{base_branch}/protection" \
   --jq '((.required_status_checks.contexts // []) + ((.required_status_checks.checks // []) | map(.context))) | .[]' 2>/dev/null
 ```
 
-- **PR template** - discover via `.claude/docs/pr-creation-pattern.md` Step 1.
-- **Commit format** - look for `.commitlintrc*`, `commitlint.config.*`, or a `.github/workflows/*commit*` workflow in `{repo_path}`; read the type/scope rules only if present.
+If the branch-protection call fails (no admin scope), note it and use the rules read from the repo alone. If the KB, the live read, and the repo all yield nothing (no protection, no template, no PR workflow), set `gate_profile = generic` and proceed with default `pr-creation-pattern.md` behavior - the repo simply has no discoverable gates to satisfy.
 
-If the branch-protection call fails (no admin scope), note it and fall back to the PR-template + commitlint findings alone. If KB *and* live read both yield nothing (no protection, no template, no commit lint), set `gate_profile = generic` and proceed with default `pr-creation-pattern.md` behavior - the repo simply has no discoverable gates to satisfy.
-
-Whenever the live path is used, add one line to the caller's final report: `KB \`## PR Gates\` was empty/stale — used a live read. Run \`/nase:onboard {repo}\` to persist.`
+Whenever the live path is used, add one line to the caller's final report: `KB \`## Required PR Checks\` was empty/stale - used a live read. Run \`/nase:onboard {repo}\` to persist.`
 
 ## 3. Apply to drafted artifacts
 

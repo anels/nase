@@ -35,8 +35,9 @@ Order in chat:
 8. Triage classifications from Step 3 - if any unresolved comments existed
 9. Inline open questions - one bullet each for domain inputs code tracing cannot answer.
 10. **Declined ledger** - one line per dropped candidate (claim plus why it was dropped), from the Step 4c record; chat-only, and its convention-shaped reasons feed the pattern ledger at Step 8.5.
+11. `## Unconfirmed` - one line per pending lead from item 7 and per other claim labelled `unconfirmed:`, or `None`. Always present and chat-only.
 
-Render the ten items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
+Render the eleven items as one block and continue through the automatic traces and drafts in the same turn. Step 8 owns the submission question.
 
 ### Sense Check block
 
@@ -130,7 +131,7 @@ Collect remaining trace-worthy items:
 
 If none, say "No additional deep-dive candidates - auto-dive covered everything." and proceed to Step 7.
 
-Otherwise auto-run the traces - no `AskUserQuestion`. Rank the candidates by how much a trace could move the verdict and spawn Explore agents (role `worker` per `.claude/roles.yaml` - the trace-role receipt covers Step 5b only, so 6.5 stays `worker`; `.claude/docs/model-routing.md` → Precedence says which model an unrouted spawn runs on) for the top items in parallel (cap at 4 to bound cost; if more remain, note the ones you deferred and why). Use the same pattern as Step 5b: each spawn prompt carries `.claude/docs/pr-review-verification.md` §13 copied verbatim. Update findings with the evidence returned, then proceed to Step 7.
+Otherwise auto-run the traces - no `AskUserQuestion`. Rank the candidates by how much a trace could move the verdict and spawn Explore agents (role `worker` per `.claude/roles.yaml` - the trace-role receipt covers Step 5b only, so 6.5 stays `worker`; `.claude/docs/model-routing.md` → Precedence says which model an unrouted spawn runs on) for the top items in parallel (cap at 4 to bound cost; if more remain, note the ones you deferred and why). Use the same pattern as Step 5b: each spawn prompt carries `.claude/docs/pr-review-verification.md` §13 copied verbatim. Update findings with the evidence returned, reprint `## Unconfirmed` if the traces changed it, then proceed to Step 7.
 
 ## Step 7 - Stage 3: draft automatically
 

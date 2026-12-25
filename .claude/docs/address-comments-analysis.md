@@ -27,7 +27,7 @@ If a guard is false, do not update `.local-paths` automatically; ask for the cor
 
 **Module-inventory extraction:** capture KB `## Modules` / `## Components`. If absent, set `module_inventory = needs-grep`; derive it in Phase 5 from the PR worktree, not the pre-worktree checkout.
 
-**Load the PR gate profile.** Follow `.claude/docs/pr-gates-consumption.md` §1–2 to read the repo's `## PR Gates` KB section (with the live-fetch fallback when stale/empty) into `gate_profile`. Phases 8 and 8b use it so the commit subject and any PR-body restructure satisfy the repo's commit-lint and PR-description gates.
+**Load the PR gate profile.** Follow `.claude/docs/pr-gates-consumption.md` §1–2 to read the repo's `## Required PR Checks` KB section (with the live-fetch fallback when stale/empty) and the repo's own gate rules into `gate_profile`. Phases 8 and 8b use it so the commit subject and any PR-body restructure satisfy the repo's commit-lint and PR-description gates.
 
 **Load the design intent.** Find the effort doc by grepping `workspace/efforts/*.md` for the PR URL in the `## Lifecycle` rows, and read its `### Intent` section (`Why:`, `Done looks like:`, `Not wanted:`) plus `### Success Criteria` as `design_intent`. If no effort doc names the PR, use the purpose stated in the PR description. That source is weaker, so a scope-guard hit from it is flagged to the user, not declined on its own. If neither exists, set `design_intent = none`, skip the scope guard in Phase 3, and say so in the plan.
 
