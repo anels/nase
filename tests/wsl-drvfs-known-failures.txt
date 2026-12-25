@@ -19,6 +19,12 @@ tests/hooks/test-pre-compact-archive.sh
 tests/hooks/test-session-start.sh
 # The workspace lock cannot be released here, so the restore after the backup fails.
 tests/hooks/test-stop-backup-real-archiver.sh
+# The workspace lock cannot be released here, so `record` reports an unconfirmed write.
+tests/scripts/test-design-score-ledger.sh
+# chmod 600 on the ledger does not stick here. The CI cell adds 18 failures that this drive
+# does not cause: it has no PowerShell (16), and it runs as root, whose directory symlinks
+# the payload check accepts (2).
+tests/scripts/test-external-write-action.sh
 # The workspace lock cannot be released here, so `done` reports a failed update.
 tests/scripts/test-maintenance-schedule.sh
 # The workspace lock cannot be released here, so every restore that takes it fails.

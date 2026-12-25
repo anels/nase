@@ -1,15 +1,9 @@
 # Test files that do not pass on native Windows (Git Bash) yet. A local gate skips them
 # there, with a count. CI sets NASE_KNOWN_FAILURES=run, so it runs them and fails when one
-# passes. Other platforms run them as normal tests. One repo-relative path
+# passes. Every platform reads only its own list. One repo-relative path
 # per line. tests/scripts/test-known-failure-lists.sh fails when a path no longer
 # names a tracked file. Remove a path once the file passes on Windows. The comment above
 # each path says why it is still listed.
-# Two cases fail on a Windows 11 host. `jira concurrent batch respects max_ops`: of 16
-# parallel calls on max_ops=3 only 1 is admitted under the weak lock, and the rest give up
-# on the guard's 2 s lock wait. The guard fails closed; passing needs a hook or lock change.
-# `jira setup failure returns blocking status`: it relies on `chmod 500` making a directory
-# unwritable, and Windows leaves it writable.
-tests/hooks/test-external-write-guards.sh
 # Symlinked body files, the ledger's 0600 mode, claim and lock-wait cases, and path
 # spelling comparisons.
 tests/scripts/test-external-write-action.sh
