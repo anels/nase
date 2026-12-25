@@ -29,13 +29,18 @@ probe() {
     printf "TIMEOUT=%s\n" "${NASE_TEST_TIMEOUT-unset}"
     printf "TERMS=%s\n" "${NASE_BOUNDARY_TERMS_FILE-unset}"
     printf "SOURCE_ONLY=%s\n" "${NASE_CHECK_ALL_SOURCE_ONLY-unset}"
+    printf "KNOWN=%s\n" "${NASE_KNOWN_FAILURES-unset}"
+    printf "EXPECT=%s\n" "${NASE_GATE_EXPECT_PLATFORM-unset}"
+    printf "CHILD_KNOWN=%s\n" "$(bash -c '\''printf %s "${NASE_KNOWN_FAILURES-unset}"'\'')"
+    printf "CHILD_EXPECT=%s\n" "$(bash -c '\''printf %s "${NASE_GATE_EXPECT_PLATFORM-unset}"'\'')"
     printf "GIT_GLOBAL=%s\n" "${GIT_CONFIG_GLOBAL-unset}"
     printf "GIT_NOSYSTEM=%s\n" "${GIT_CONFIG_NOSYSTEM-unset}"
   ' _ "$ROOT"
 }
 
 out=$(probe NASE_PROSE_LINT=0 NASE_DAILY_LOG_GUARD=0 NASE_FACT_FORCE=0 NASE_SOMETHING_NEW=1 \
-  NASE_TEST_JOBS=3 NASE_TEST_TIMEOUT=77 NASE_BOUNDARY_TERMS_FILE=/probe/terms.txt)
+  NASE_TEST_JOBS=3 NASE_TEST_TIMEOUT=77 NASE_BOUNDARY_TERMS_FILE=/probe/terms.txt \
+  NASE_KNOWN_FAILURES=run NASE_GATE_EXPECT_PLATFORM=probe-cell)
 
 assert_has() {
   local name="$1" line="$2"
@@ -50,6 +55,10 @@ assert_has "NASE_TEST_JOBS survives" "JOBS=3"
 assert_has "NASE_TEST_TIMEOUT survives" "TIMEOUT=77"
 assert_has "NASE_BOUNDARY_TERMS_FILE survives" "TERMS=/probe/terms.txt"
 assert_has "NASE_CHECK_ALL_SOURCE_ONLY survives" "SOURCE_ONLY=1"
+assert_has "NASE_KNOWN_FAILURES survives" "KNOWN=run"
+assert_has "NASE_GATE_EXPECT_PLATFORM survives" "EXPECT=probe-cell"
+assert_has "NASE_KNOWN_FAILURES is not passed to child processes" "CHILD_KNOWN=unset"
+assert_has "NASE_GATE_EXPECT_PLATFORM is not passed to child processes" "CHILD_EXPECT=unset"
 assert_has "git global config is isolated" "GIT_GLOBAL=/dev/null"
 assert_has "git system config is isolated" "GIT_NOSYSTEM=1"
 

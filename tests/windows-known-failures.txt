@@ -1,6 +1,7 @@
-# Test files that do not pass on native Windows (Git Bash) yet. tests/check-all.sh
-# skips them there, with a count, and runs them everywhere else. One repo-relative path
-# per line. tests/scripts/test-windows-known-failures.sh fails when a path no longer
+# Test files that do not pass on native Windows (Git Bash) yet. A local gate skips them
+# there, with a count. CI sets NASE_KNOWN_FAILURES=run, so it runs them and fails when one
+# passes. Other platforms run them as normal tests. One repo-relative path
+# per line. tests/scripts/test-known-failure-lists.sh fails when a path no longer
 # names a tracked file. Remove a path once the file passes on Windows. The comment above
 # each path says why it is still listed.
 # Two cases fail on a Windows 11 host. `jira concurrent batch respects max_ops`: of 16

@@ -12,7 +12,10 @@
 #
 # NASE_TEST_TIMEOUT overrides the per-test cap in seconds (default 600).
 # NASE_TEST_JOBS overrides the test width. NASE_BOUNDARY_TERMS_FILE points the boundary gate
-# at the CI term list. Every other NASE_* variable is unset and git's
+# at the CI term list. NASE_KNOWN_FAILURES=run runs the files listed in
+# tests/<platform>-known-failures.txt and fails on one that passes (default: skip them).
+# NASE_GATE_EXPECT_PLATFORM fails the gate when the detected platform is another one.
+# Every other NASE_* variable is unset and git's
 # global and system config are ignored, so a developer shell cannot change what a test sees.
 # Exit 0 = all gates pass, exit N = N failed gates.
 
@@ -27,10 +30,13 @@ set -uo pipefail
 while IFS= read -r _nase_var; do
   case "$_nase_var" in
     NASE_TEST_TIMEOUT|NASE_TEST_JOBS|NASE_CHECK_ALL_SOURCE_ONLY|NASE_BOUNDARY_TERMS_FILE) ;;
+    NASE_KNOWN_FAILURES|NASE_GATE_EXPECT_PLATFORM) ;;
     *) unset "$_nase_var" ;;
   esac
 done < <(compgen -e | grep '^NASE_' || true)
 unset _nase_var
+# The gate reads these two, and no test file it starts may inherit them.
+export -n NASE_KNOWN_FAILURES NASE_GATE_EXPECT_PLATFORM
 # A developer's global git config (hooksPath, commit.gpgsign, diff.noprefix, identity)
 # changes what every git-fixture test sees. CI has none, so match it.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -302,7 +308,11 @@ run_test_files_serially() {
   for test_file in "$@"; do
     start=$(date +%s)
     printf '[gate] %s\n' "$(basename "$test_file")"
-    run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file"
+    if runs_known_failure "$test_file"; then
+      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" >/dev/null 2>&1
+    else
+      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file"
+    fi
     rc=$?
     end=$(date +%s)
     # 142 is the Python alarm mode (128 + SIGALRM). 124 is coreutils `timeout`.
@@ -312,8 +322,7 @@ run_test_files_serially() {
     fi
     # Record the plain rerun command, not `run_with_timeout ...`: that helper is a
     # function in this shell and would not resolve in the copied command.
-    record_gate_result "$(basename "$test_file")" "$rc" "$((end - start))" \
-      bash "$test_file"
+    record_test_file_result "$test_file" "$rc" "$((end - start))"
   done
 }
 
@@ -325,20 +334,59 @@ run_test_files_serially() {
 # `failures+=` cannot run in a job: a background subshell gets a copy of the array and
 # the parent never sees the append. Jobs write an rc file instead and the parent does the
 # accounting, which is also what keeps `failed` accurate.
-IS_WINDOWS=0
-case "$(uname -s)" in
-  MINGW* | MSYS* | CYGWIN*) IS_WINDOWS=1 ;;
-esac
-WINDOWS_KNOWN_FAILURES="$ROOT/tests/windows-known-failures.txt"
-skipped_windows=0
+
+# Prints windows, wsl-drvfs or posix.
+gate_platform() {
+  local fstype
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) printf 'windows\n'; return ;;
+  esac
+  case "$(uname -r)" in
+    *[Mm]icrosoft*)
+      fstype=$(df --output=fstype "${TMPDIR:-/tmp}" 2>/dev/null | tail -n 1)
+      case "$fstype" in
+        9p | drvfs) printf 'wsl-drvfs\n'; return ;;
+      esac
+      ;;
+  esac
+  printf 'posix\n'
+}
+GATE_PLATFORM=$(gate_platform)
+KNOWN_FAILURES_FILE="$ROOT/tests/${GATE_PLATFORM}-known-failures.txt"
+known_skipped=0
+known_run=0
+known_xpass=0
 
 # The list holds repo-relative paths, so a same-named file in another directory is not
 # skipped by accident.
-windows_known_failure() {
+known_failure() {
   local rel="${1#"$ROOT"/}"
-  (( IS_WINDOWS == 1 )) || return 1
-  [[ -f "$WINDOWS_KNOWN_FAILURES" ]] || return 1
-  grep -qxF "${rel#./}" "$WINDOWS_KNOWN_FAILURES"
+  [[ -f "$KNOWN_FAILURES_FILE" ]] || return 1
+  grep -qxF "${rel#./}" "$KNOWN_FAILURES_FILE"
+}
+
+runs_known_failure() {
+  [[ "${NASE_KNOWN_FAILURES:-skip}" == run ]] && known_failure "$1"
+}
+
+# known_failure_outcome RC -> expected-fail | xpass
+known_failure_outcome() {
+  if (( $1 != 0 )); then printf 'expected-fail\n'; else printf 'xpass\n'; fi
+}
+
+record_test_file_result() {
+  local test_file="$1" rc="$2" duration="$3"
+  if runs_known_failure "$test_file"; then
+    known_run=$((known_run + 1))
+    if [[ "$(known_failure_outcome "$rc")" == expected-fail ]]; then
+      printf '[known-failure] %s failed as listed (exit %s, %ss)\n' "$test_file" "$rc" "$duration"
+      return 0
+    fi
+    known_xpass=$((known_xpass + 1))
+    printf '[xpass] %s passed: remove it from %s\n' "$test_file" "${KNOWN_FAILURES_FILE#"$ROOT"/}" >&2
+    rc=1
+  fi
+  record_gate_result "$(basename "$test_file")" "$rc" "$duration" bash "$test_file"
 }
 
 run_test_files() {
@@ -357,9 +405,9 @@ run_test_files() {
       continue
     fi
     already_ran_test_file "$test_file" && continue
-    if windows_known_failure "$test_file"; then
-      printf '[skip] known Windows failure: %s\n' "$test_file"
-      skipped_windows=$((skipped_windows + 1))
+    if [[ "${NASE_KNOWN_FAILURES:-skip}" != run ]] && known_failure "$test_file"; then
+      printf '[skip] known failure: %s\n' "$test_file"
+      known_skipped=$((known_skipped + 1))
       # Recorded so a file listed in two test sets is skipped, and counted, once.
       ran_test_files+=("$test_file")
       continue
@@ -435,8 +483,8 @@ run_test_files() {
     if [ "$rc" -eq 142 ] || [ "$rc" -eq 124 ]; then
       printf '[timeout] %s exceeded %ss (NASE_TEST_TIMEOUT)\n' "$gate" "$TEST_TIMEOUT_SECONDS" >&2
     fi
-    cat "$run_dir/$idx.out" 2>/dev/null
-    record_gate_result "$gate" "$rc" "$duration" bash "$test_file"
+    runs_known_failure "$test_file" || cat "$run_dir/$idx.out" 2>/dev/null
+    record_test_file_result "$test_file" "$rc" "$duration"
     idx=$((idx + 1))
   done
   # Explicit, not a RETURN trap: a trap set inside a function is not function-scoped, so
@@ -910,9 +958,13 @@ run_full() {
 
 print_summary() {
   local row section_name gate exit_code duration rerun
-  if (( skipped_windows > 0 )); then
-    printf '[warn] %s test file(s) skipped as known Windows failures (tests/windows-known-failures.txt).\n' \
-      "$skipped_windows" >&2
+  if (( known_skipped > 0 )); then
+    printf '[warn] %s test file(s) skipped as known failures (%s).\n' \
+      "$known_skipped" "${KNOWN_FAILURES_FILE#"$ROOT"/}" >&2
+  fi
+  if (( known_run > 0 )); then
+    printf '[known-failure] %s listed file(s) run, %s unexpected pass(es) (%s).\n' \
+      "$known_run" "$known_xpass" "${KNOWN_FAILURES_FILE#"$ROOT"/}"
   fi
   if [[ "$failed" -eq 0 ]]; then
     printf '\nAll gates passed.\n'
@@ -936,6 +988,19 @@ print_summary() {
 if [[ -n "${NASE_CHECK_ALL_SOURCE_ONLY:-}" ]]; then
   return 0
 fi
+
+printf '[platform] %s\n' "$GATE_PLATFORM"
+if [[ -n "${NASE_GATE_EXPECT_PLATFORM:-}" && "$NASE_GATE_EXPECT_PLATFORM" != "$GATE_PLATFORM" ]]; then
+  printf '[platform] expected %s, got %s\n' "$NASE_GATE_EXPECT_PLATFORM" "$GATE_PLATFORM" >&2
+  exit 2
+fi
+case "${NASE_KNOWN_FAILURES:-skip}" in
+  skip | run) ;;
+  *)
+    printf 'ERROR: NASE_KNOWN_FAILURES must be skip or run, got: %s\n' "$NASE_KNOWN_FAILURES" >&2
+    exit 2
+    ;;
+esac
 
 if [[ "$MODE" == "--list" ]]; then
   list_modes
