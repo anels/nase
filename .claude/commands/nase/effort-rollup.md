@@ -15,7 +15,7 @@ evidence chain.
 1. Resolve `YYYY-MM`; default to the previous calendar month.
 
 2. Collect the month's terminal efforts:
-   `python3 .claude/scripts/month-efforts.sh YYYY-MM workspace/efforts/done`
+   `bash .claude/scripts/month-efforts.sh YYYY-MM workspace/efforts/done`
    and the same for `workspace/efforts/archive/{YYYY}` (tracking-only deliveries land
    there). `month-efforts.sh` buckets by UTC mtime and prints each doc's frontmatter
    and every PR URL/number plus Jira key it cites.

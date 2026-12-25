@@ -152,7 +152,8 @@ STALE_RE = re.compile(
 CORRECTION_RE = re.compile(r"\*\*(Correction|Superseded by)\*\*", re.I)
 LAST_UPDATED_RE = re.compile(r"Last updated:\s*(20[0-9]{2}-[0-9]{2}-[0-9]{2})", re.I)
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+# Same rule as kb-section.py: no backtick may follow on the opening line of a backtick fence.
+FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})")
 DATED_HEADING_RE = re.compile(r"^###\s+(20[0-9]{2}-[0-9]{2}-[0-9]{2})\s+[—-]\s+(.+?)\s*$")
 BACKTICK_RE = re.compile(r"`([^`\n]+)`")
 PROJECT_KB_RE = re.compile(r"(?:^|/)workspace/kb/projects/")

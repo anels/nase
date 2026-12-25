@@ -7,8 +7,8 @@ PRs merged long ago. This script removes what holds no work worth keeping:
 
 - clean, and GitHub ties its HEAD commit to a merged PR, or
 - stale (HEAD commit and directory mtime both older than --max-age-days) and holding
-  nothing unique: no PR holds the commit, a closed PR holds it unmerged, HEAD sits at
-  the default branch tip, or only ignored files dirty it.
+  nothing unique: no PR holds the commit, a closed PR holds it unmerged, HEAD is a
+  default branch commit, or only ignored files dirty it and no open PR holds the commit.
 - unpushed but stale.
 
 Before removing any directory, whatever its category, `apply` pins HEAD with a local
@@ -26,7 +26,7 @@ every directory under the root:
 - `keep-unpushed`   - GitHub does not have the HEAD commit and the worktree is not
                       stale, so removal could lose young work.
 - `keep-no-pr`      - GitHub has the commit but no merged or open PR contains it, or
-                      HEAD sits at the default branch tip, and the worktree is not
+                      HEAD is a default branch commit, and the worktree is not
                       stale.
 - `keep-locked`     - locked by something other than this workflow's own quarantine.
 - `keep-in-use`     - the current directory is inside it.
@@ -153,6 +153,19 @@ def default_tips(repo: Path) -> set[str]:
     return {line.strip() for line in result.stdout.splitlines() if line.strip()}
 
 
+def on_default_history(repo: Path, head: str, tips: set[str]) -> bool:
+    """Whether `head` was itself a default branch commit, so a merged PR that holds it
+    is not this worktree's work."""
+    if head in tips:
+        return True
+    if not tips:
+        raise RuntimeError("no default branch ref; run: git remote set-head origin --auto")
+    result = git(repo, "rev-list", "--first-parent", *sorted(tips))
+    if result.returncode != 0:
+        raise RuntimeError("git could not read the default branch history")
+    return head in result.stdout.split()
+
+
 def dirt_kind(worktree: Path) -> tuple[str, int]:
     """Return ("clean" | "ignored-only" | "dirty", item count).
 
@@ -237,6 +250,10 @@ def classify(worktree: Path, max_age_days: int) -> dict[str, Any]:
     if head.returncode != 0 or origin.returncode != 0:
         return done("keep-unreadable", "git could not read the worktree")
     item["head"] = head.stdout.strip()
+    try:
+        default_commit = on_default_history(repo, item["head"], tips)
+    except RuntimeError as exc:
+        return done("keep-unreadable", str(exc))
     if any((admin / marker).exists() for marker in cleanup.IN_PROGRESS):
         return done("keep-dirty", "git operation in progress")
     match = SLUG_RE.search(origin.stdout.strip())
@@ -245,19 +262,21 @@ def classify(worktree: Path, max_age_days: int) -> dict[str, Any]:
     stale = staleness(worktree, item["head"], max_age_days)
     if kind == "dirty":
         return done("keep-dirty", f"{dirt_count} changed paths")
-    if kind == "ignored-only":
-        if stale:
-            return done("removable", f"only {dirt_count} ignored files; {stale}")
+    if kind == "ignored-only" and not stale:
         return done("keep-dirty", f"{dirt_count} ignored files, not stale yet")
-    if item["head"] in tips:
+    if default_commit:
         if stale:
-            return done("removable", f"default branch tip; {stale}")
+            return done("removable", f"default branch commit; {stale}")
         return done(
             "keep-no-pr",
-            "HEAD is the default branch tip, so the merged PR is not this worktree's work",
+            "HEAD is a default branch commit, so the merged PR is not this worktree's work",
         )
     category, reason, number = pr_evidence("/".join(match.groups()), item["head"])
-    if category in ("removable", "keep-open-pr", "keep-unreadable") or not stale:
+    if category in ("keep-open-pr", "keep-unreadable"):
+        return done(category, reason, pr=number)
+    if kind == "ignored-only":
+        return done("removable", f"only {dirt_count} ignored files; {stale}")
+    if category == "removable" or not stale:
         return done(category, reason, pr=number)
     if category == "keep-unpushed":
         return done("salvageable", f"{reason}; {stale}")

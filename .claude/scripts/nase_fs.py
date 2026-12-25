@@ -76,6 +76,16 @@ def lock_exclusive(handle: typing.IO[typing.Any], timeout_seconds: float = 30.0)
             time.sleep(0.05)
 
 
+def retry_writable(delete: typing.Callable[[str], None], path: str, exc: OSError) -> None:
+    """`onexc` for shutil.rmtree: delete once more after clearing the read-only flag, which
+    stops a delete on Windows. Any other failure is raised, such as the refusal of rmtree to
+    follow a junction. A link is never changed, because chmod would act on its target."""
+    if delete not in (os.unlink, os.rmdir) or os.path.islink(path) or os.path.isjunction(path):
+        raise exc
+    os.chmod(path, stat.S_IRWXU)
+    delete(path)
+
+
 def fsync_dir(path: pathlib.Path | str) -> None:
     """Flush a directory entry, which is what makes a rename survive a crash.
 

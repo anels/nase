@@ -23,15 +23,19 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import unicodedata
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NoReturn
 
 HOOK_LABEL = "stop-backup"
 ARCHIVE_RE = re.compile(r"nase-backup-(\d{8})-(\d{6})\.zip")
 ARCHIVE_NAME_RE = re.compile(r"^nase-backup-\d{8}-\d{6}\.zip$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 DRIVE_RE = re.compile(r"^[A-Za-z]:")
+LOCK_RETRY_SECONDS = 1.0
 
 
 def native_path(raw: str) -> Path:
@@ -149,6 +153,51 @@ def tool_argv(tool: str, *args: str) -> list[str]:
     if os.name == "nt" and Path(tool).suffix.lower() not in (".exe", ".cmd", ".bat", ".com"):
         return [bash_bin(), tool, *args]
     return [tool, *args]
+
+
+def positive_or_none(value: str) -> int | None:
+    """`value` as a non-negative int. isdigit() alone also accepts "\u00b2", and int() caps the length."""
+    if not value.isdigit():
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+def name_collisions(names: Iterable[str]) -> list[tuple[str, str]]:
+    """Pairs of names that restore-workspace.py refuses to restore side by side."""
+    first_with_key: dict[str, str] = {}
+    pairs = []
+    for name in names:
+        key = unicodedata.normalize("NFC", name).casefold()
+        first = first_with_key.setdefault(key, name)
+        if first != name:
+            pairs.append((first, name))
+    return pairs
+
+
+def create_unless_present(create: Callable[[], None]) -> bool:
+    """Run `create`; False when its path is already there.
+
+    Windows answers "access denied" for a path that is still being deleted, so
+    other errors are retried before they are raised. A missing parent folder is
+    raised at once: another run may put its own folder there during the wait.
+    """
+    deadline = time.monotonic() + LOCK_RETRY_SECONDS
+    while True:
+        try:
+            create()
+        except FileExistsError:
+            return False
+        except FileNotFoundError:
+            raise
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+        else:
+            return True
 
 
 class Backup:
@@ -277,13 +326,20 @@ class Backup:
     # --- locking ----------------------------------------------------------
     @staticmethod
     def claim_file(path: Path) -> bool:
-        try:
+        def create() -> None:
+            # Windows reports an existing folder as PermissionError, and the
+            # reclaim mutex of older hooks was a folder.
+            if path.is_dir():
+                raise FileExistsError(path)
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
-        except OSError:
-            return False
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(f"{os.getpid()}\n")
-        return True
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(f"{os.getpid()}\n")
+            except OSError:
+                remove_path(path)
+                raise
+
+        return create_unless_present(create)
 
     def lock_is_stale(self, lock_dir: Path, lock_pid: Path) -> bool:
         self._owner_pid = ""
@@ -306,41 +362,55 @@ class Backup:
             return False
         return age >= 60
 
+    def _yield_to_other_run(self) -> NoReturn:
+        self.log_status("WARNING", "another backup is already in progress - skipping this run")
+        raise SystemExit(0)
+
+    def _replace_stale_lock(self, lock_dir: Path, lock_pid: Path, reclaim: Path) -> None:
+        if not self.lock_is_stale(lock_dir, lock_pid):
+            self._yield_to_other_run()
+        if not self.claim_file(reclaim):
+            try:
+                if time.time() - reclaim.stat().st_mtime >= 60:
+                    remove_path(reclaim)
+            except OSError:
+                pass
+            self._yield_to_other_run()
+        try:
+            if not self.lock_is_stale(lock_dir, lock_pid):
+                self._yield_to_other_run()
+            self.log_status(
+                "WARNING", f"removing stale backup lock (pid={self._owner_pid or 'unknown'})"
+            )
+            # A failure is raised, because no other run is active and every later run would skip too.
+            shutil.rmtree(lock_dir)
+            if not self._try_mkdir(lock_dir):
+                self._yield_to_other_run()
+        finally:
+            remove_path(reclaim)
+
     def acquire_lock(self, target: Path) -> None:
         lock_dir = target / ".backup-lock"
         lock_pid = lock_dir / "pid"
         reclaim = target / ".backup-lock.reclaim"
-        if not self._try_mkdir(lock_dir):
-            if self.lock_is_stale(lock_dir, lock_pid):
-                if not self.claim_file(reclaim):
-                    try:
-                        if time.time() - reclaim.stat().st_mtime >= 60:
-                            remove_path(reclaim)
-                    except OSError:
-                        pass
-                    self.log_status("WARNING", "another backup is already in progress - skipping this run")
-                    raise SystemExit(0)
-                if not self.lock_is_stale(lock_dir, lock_pid):
-                    remove_path(reclaim)
-                    self.log_status("WARNING", "another backup is already in progress - skipping this run")
-                    raise SystemExit(0)
-                self.log_status(
-                    "WARNING", f"removing stale backup lock (pid={self._owner_pid or 'unknown'})"
-                )
-                shutil.rmtree(lock_dir, ignore_errors=True)
-                if not self._try_mkdir(lock_dir):
-                    remove_path(reclaim)
-                    self.log_status("WARNING", "another backup is already in progress - skipping this run")
-                    raise SystemExit(0)
-                remove_path(reclaim)
-            else:
-                self.log_status("WARNING", "another backup is already in progress - skipping this run")
-                raise SystemExit(0)
-        if not self.claim_file(lock_pid):
-            self.lock_dir = lock_dir
-            self.lock_pid = lock_pid
-            self.log_status("WARNING", "another backup is already in progress - skipping this run")
-            raise SystemExit(0)
+        made_lock_dir = False
+        try:
+            if not self._try_mkdir(lock_dir):
+                self._replace_stale_lock(lock_dir, lock_pid, reclaim)
+            made_lock_dir = True
+            try:
+                claimed = self.claim_file(lock_pid)
+            except FileNotFoundError:
+                claimed = False
+            if not claimed:
+                self._yield_to_other_run()
+        except OSError as error:
+            if made_lock_dir:
+                # Not rmtree: a pid file in it belongs to a run that took the lock over.
+                with contextlib.suppress(OSError):
+                    lock_dir.rmdir()
+            self.log_status("ERROR", f"cannot create the backup lock in {target}: {error}")
+            raise SystemExit(1) from error
         self.lock_dir = lock_dir
         self.lock_pid = lock_pid
         self.running_mark = self.root / ".nase-locks/backup-running"
@@ -352,11 +422,7 @@ class Backup:
 
     @staticmethod
     def _try_mkdir(path: Path) -> bool:
-        try:
-            path.mkdir()
-        except OSError:
-            return False
-        return True
+        return create_unless_present(path.mkdir)
 
     # --- helpers ----------------------------------------------------------
     @staticmethod
@@ -590,8 +656,9 @@ def _throttle(run: Run) -> int | None:
         value = value.replace(" ", "")
         if rc == 0:
             if value:
-                if value.isdigit():
-                    min_interval = int(value)
+                configured = positive_or_none(value)
+                if configured is not None:
+                    min_interval = configured
                 else:
                     backup.log_status(
                         "WARNING",
@@ -719,7 +786,21 @@ def _snapshot(run: Run) -> int | None:
     except OSError:
         backup.log_status("ERROR", "private workspace snapshot manifest could not be bound")
         return 1
+    _warn_about_collisions(run)
     return None
+
+
+def _warn_about_collisions(run: Run) -> None:
+    collisions = name_collisions(
+        path.relative_to(run.snapshot_workspace).as_posix()
+        for path in sorted(run.snapshot_workspace.rglob("*"))
+    )
+    if collisions:
+        first, second = collisions[0]
+        run.backup.log_status(
+            "WARNING",
+            f"{len(collisions)} pair(s) of names differ only in case or Unicode form, first {first!r} and {second!r} - restore will refuse this backup until one is renamed",
+        )
 
 
 def _retention_config(run: Run) -> None:
@@ -751,13 +832,14 @@ def _retention_config(run: Run) -> None:
         if not clause:
             continue
         clause_type, _, clause_value = clause.partition(":")
-        if not clause_value.isdigit() or int(clause_value) == 0:
+        amount = positive_or_none(clause_value)
+        if not amount:
             invalid_clause = clause
             continue
         if clause_type == "count":
-            run.retention_count = int(clause_value)
+            run.retention_count = amount
         elif clause_type == "days":
-            run.retention_days = int(clause_value)
+            run.retention_days = amount
         else:
             invalid_clause = clause
     if invalid_clause:
@@ -768,9 +850,12 @@ def _retention_config(run: Run) -> None:
         )
     run.retention_cutoff = None
     if run.retention_days:
-        run.retention_cutoff = (
-            datetime.datetime.now().astimezone().date() - datetime.timedelta(days=run.retention_days)
-        ).strftime("%Y%m%d")
+        try:
+            run.retention_cutoff = (
+                datetime.datetime.now().astimezone().date() - datetime.timedelta(days=run.retention_days)
+            ).strftime("%Y%m%d")
+        except OverflowError:
+            run.retention_cutoff = "00000000"
 
 
 def _dedup(run: Run) -> int | None:
@@ -924,6 +1009,7 @@ def _publish(run: Run) -> int | None:
     backup = run.backup
     # --- publish ------------------------------------------------------------
     try:
+        local_sha = Backup.manifest_sha(run.local_zip)
         partial_path = run.target / f".nase-backup-{secrets.token_hex(6)}.partial"
         source_fd = os.open(
             run.local_zip,
@@ -944,6 +1030,12 @@ def _publish(run: Run) -> int | None:
                 os.fsync(dst.fileno())
             os.close(partial_fd)
             partial_fd = None
+            # Before the rename, so that a bad copy never gets the name of a backup.
+            published_sha = ""
+            with contextlib.suppress(OSError):
+                published_sha = Backup.manifest_sha(partial_path)
+            if published_sha and published_sha != local_sha:
+                raise OSError("the copy does not match the local archive")
             if os.path.lexists(run.zip_path):
                 raise FileExistsError(run.zip_path)
             os.rename(partial_path, run.zip_path)
@@ -963,35 +1055,39 @@ def _publish(run: Run) -> int | None:
                 os.close(dir_fd)
         except OSError:
             pass
-    except OSError:
-        backup.log_status("ERROR", "validated backup snapshot could not be published")
+    except OSError as error:
+        backup.log_status("ERROR", f"validated backup snapshot could not be published: {error}")
         return 1
 
     backup.log_status("OK", f"created {run.zip_name} ({Backup.human_size(run.zip_path)})")
-
-    try:
-        published_sha = Backup.manifest_sha(run.zip_path)
-    except OSError:
-        published_sha = ""
-    if published_sha:
-        try:
-            tmp_state = run.state_file.with_suffix(".tmp")
-            tmp_state.write_text(
-                f"last-content-fingerprint={run.content_fingerprint}\n"
-                f"last-archive={run.zip_name}\n"
-                f"last-archive-sha256={published_sha}\n",
-                encoding="utf-8",
-            )
-            os.replace(tmp_state, run.state_file)
-        except OSError:
-            backup.log_status(
-                "WARNING", "could not record backup fingerprint - next run will re-archive"
-            )
-    else:
+    if not published_sha:
         backup.log_status(
             "WARNING", "could not verify published backup fingerprint - next run will re-archive"
         )
+        return 0
+    try:
+        tmp_state = run.state_file.with_suffix(".tmp")
+        tmp_state.write_text(
+            f"last-content-fingerprint={run.content_fingerprint}\n"
+            f"last-archive={run.zip_name}\n"
+            f"last-archive-sha256={published_sha}\n",
+            encoding="utf-8",
+        )
+        os.replace(tmp_state, run.state_file)
+    except OSError:
+        backup.log_status(
+            "WARNING", "could not record backup fingerprint - next run will re-archive"
+        )
     return None
+
+
+def _remove_old_backup(backup: Backup, archive: Path) -> bool:
+    try:
+        archive.unlink(missing_ok=True)
+    except OSError:
+        backup.log_status("WARNING", f"could not remove old backup {archive.name}")
+        return False
+    return True
 
 
 def _retention(run: Run) -> int | None:
@@ -1005,6 +1101,7 @@ def _retention(run: Run) -> int | None:
             continue
         backups.append(candidate)
     deleted = 0
+    undeletable: set[Path] = set()
     if (run.retention_count or run.retention_days) and backups:
         new_bytes = run.zip_path.stat().st_size
         largest = 0
@@ -1024,18 +1121,19 @@ def _retention(run: Run) -> int | None:
         for candidate in backups:
             date_part = candidate.name[12:20]
             if date_part and int(date_part) < int(run.retention_cutoff) and candidate.name != run.zip_name:
-                candidate.unlink(missing_ok=True)
-                deleted += 1
-            else:
-                kept.append(candidate)
+                if _remove_old_backup(backup, candidate):
+                    deleted += 1
+                    continue
+                undeletable.add(candidate)
+            kept.append(candidate)
         backups = kept
     if run.retention_count is not None and len(backups) > run.retention_count:
         to_delete = len(backups) - run.retention_count
         for candidate in backups[:to_delete]:
-            if candidate.name == run.zip_name:
+            if candidate.name == run.zip_name or candidate in undeletable:
                 continue
-            candidate.unlink(missing_ok=True)
-            deleted += 1
+            if _remove_old_backup(backup, candidate):
+                deleted += 1
     if deleted:
         backup.log_status("OK", f"retention cleanup: removed {deleted} old backup(s) (policy: {run.retention})")
     return None
@@ -1061,13 +1159,24 @@ def main() -> int:
     backup = Backup()
     atexit.register(backup.cleanup)
 
-    run = _prepare(backup)
-    if isinstance(run, int):
-        return run
-    for phase in PHASES:
-        code = phase(run)
-        if code is not None:
-            return code
+    phase_name = "prepare"
+    try:
+        run = _prepare(backup)
+        if isinstance(run, int):
+            return run
+        for phase in PHASES:
+            phase_name = phase.__name__.removeprefix("_")
+            code = phase(run)
+            if code is not None:
+                return code
+    except Exception as error:
+        with contextlib.suppress(OSError):
+            traceback.print_exc()
+        try:
+            backup.log_status("ERROR", f"backup failed in {phase_name}: {type(error).__name__}")
+        except Exception:
+            traceback.print_exc()
+        return 1
     return 0
 
 

@@ -165,9 +165,9 @@ detached_sha=$(g -C "$WT/aged-detached" rev-parse HEAD)
 touch -t "$OLD_TOUCH" "$WT/aged-detached"
 
 # Two more stale detached worktrees with commits no ref holds. Neither is classed
-# `salvageable`: one never reaches the PR lookup because only an ignored file dirties
-# it, the other is a commit GitHub still serves but no PR contains. Removal must pin
-# both, whatever the category says.
+# `salvageable`: one is unpushed but holds only an ignored file, the other is a commit
+# GitHub still serves but no PR contains. Removal must pin both, whatever the category
+# says.
 g -C "$REPO" worktree add -q --detach "$WT/aged-detached-ignored" main
 GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE" \
   g -C "$WT/aged-detached-ignored" commit -q --allow-empty -m orphan-ignored
@@ -266,6 +266,89 @@ if worktrees=$(g -C "$REPO" worktree list --porcelain) \
 else
   report 0 "git no longer lists the removed worktree"
 fi
+
+# A default branch that moved on. Its own repo and root, because the fixtures above need
+# their base commit to stay the tip.
+HREPO="$TMPDIR_TEST/history-repo"
+HWT="$TMPDIR_TEST/history-worktrees"
+mkdir -p "$HREPO" "$HWT"
+g -C "$HREPO" init -q -b main
+g -C "$HREPO" remote add origin https://github.com/acme/widget.git
+printf '.env\n' > "$HREPO/.git/info/exclude"
+export GIT_AUTHOR_DATE="$OLD_DATE" GIT_COMMITTER_DATE="$OLD_DATE"
+g -C "$HREPO" commit -q --allow-empty -m history-base
+base_sha=$(g -C "$HREPO" rev-parse HEAD)
+printf '%s' "$merged_json" > "$GH_STATE/$base_sha.json"
+g -C "$HREPO" worktree add -q -b br-behind "$HWT/behind" main
+g -C "$HREPO" worktree add -q -b br-aged-behind "$HWT/aged-behind" main
+touch -t "$OLD_TOUCH" "$HWT/aged-behind"
+
+# hist_wt <dir name> <gh state suffix> <gh state content> -> a branch with one own commit
+hist_wt() {
+  local commit
+  g -C "$HREPO" worktree add -q -b "br-$1" "$HWT/$1" "$base_sha"
+  g -C "$HWT/$1" commit -q --allow-empty -m "$1"
+  commit=$(g -C "$HWT/$1" rev-parse HEAD)
+  printf '%s' "$3" > "$GH_STATE/$commit.$2"
+}
+hist_wt merge-commit json "$merged_json"
+hist_wt aged-open-ignored json "$open_json"
+hist_wt aged-ghfail-ignored error ''
+hist_wt young-ghfail-ignored error ''
+for name in aged-open-ignored aged-ghfail-ignored young-ghfail-ignored; do
+  echo SECRET=1 > "$HWT/$name/.env"
+done
+touch -t "$OLD_TOUCH" "$HWT/aged-open-ignored" "$HWT/aged-ghfail-ignored"
+g -C "$HREPO" merge -q --no-ff -m merge-pr br-merge-commit
+g -C "$HREPO" update-ref refs/remotes/origin/main main
+g -C "$HREPO" update-ref refs/remotes/origin/HEAD main
+
+# The remote tip names a parent that is not in the object store, so git cannot list the
+# default branch history.
+BREPO="$TMPDIR_TEST/broken-history-repo"
+mkdir -p "$BREPO"
+g -C "$BREPO" init -q -b main
+g -C "$BREPO" remote add origin https://github.com/acme/widget.git
+g -C "$BREPO" commit -q --allow-empty -m broken-base
+g -C "$BREPO" worktree add -q -b br-broken "$HWT/broken-history" main
+printf '%s' "$merged_json" > "$GH_STATE/$(g -C "$BREPO" rev-parse HEAD).json"
+broken_tip=$(printf 'tree %s\nparent %040d\nauthor t <t@example.com> 1788220800 +0000\ncommitter t <t@example.com> 1788220800 +0000\n\nbroken\n' \
+  "$(g -C "$BREPO" rev-parse 'HEAD^{tree}')" 1 | g -C "$BREPO" hash-object -t commit -w --stdin)
+g -C "$BREPO" update-ref refs/remotes/origin/main "$broken_tip"
+
+# No remote default branch ref at all, so nothing shows whose commit HEAD is.
+NREPO="$TMPDIR_TEST/no-default-repo"
+mkdir -p "$NREPO"
+g -C "$NREPO" init -q -b develop
+g -C "$NREPO" remote add origin https://github.com/acme/widget.git
+g -C "$NREPO" commit -q --allow-empty -m no-default-base
+g -C "$NREPO" worktree add -q -b br-no-default "$HWT/no-default" develop
+printf '%s' "$merged_json" > "$GH_STATE/$(g -C "$NREPO" rev-parse HEAD).json"
+unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+
+HOUT="$TMPDIR_TEST/history.json"
+python3 -I "$SCRIPT" scan --root "$HWT" --out "$HOUT" > "$TMPDIR_TEST/history-scan.txt"
+assert_jq "worktree without own commits is kept after the default branch moves on" "$HOUT" \
+  '.items[] | select(.name=="behind") | .category=="keep-no-pr" and (.reason | startswith("HEAD is a default branch commit"))'
+assert_jq "stale worktree at an older default branch commit is removable" "$HOUT" \
+  '.items[] | select(.name=="aged-behind") | .category=="removable" and (.reason | startswith("default branch commit; stale"))'
+assert_jq "branch merged with a merge commit is removable at once" "$HOUT" \
+  '.items[] | select(.name=="merge-commit") | .category=="removable" and .pr==7'
+assert_jq "open PR keeps a stale worktree with only ignored files" "$HOUT" \
+  '.items[] | select(.name=="aged-open-ignored") | .category=="keep-open-pr"'
+assert_jq "GitHub failure keeps a stale worktree with only ignored files" "$HOUT" \
+  '.items[] | select(.name=="aged-ghfail-ignored") | .category=="keep-unreadable"'
+assert_jq "young ignored-only dirt is kept without asking GitHub" "$HOUT" \
+  '.items[] | select(.name=="young-ghfail-ignored") | .category=="keep-dirty"'
+assert_jq "unreadable default branch history is unreadable, never removable" "$HOUT" \
+  '.items[] | select(.name=="broken-history") | .category=="keep-unreadable"'
+assert_jq "a repository without a default branch ref is unreadable, never removable" "$HOUT" \
+  '.items[] | select(.name=="no-default") | .category=="keep-unreadable" and (.reason | contains("set-head"))'
+
+python3 -I "$SCRIPT" apply --root "$HWT" --report "$HOUT" > "$TMPDIR_TEST/history-apply.txt"
+assert_absent "apply removes the worktree merged with a merge commit" "$HWT/merge-commit"
+assert_exists "apply keeps the worktree behind the default branch" "$HWT/behind"
+assert_exists "apply keeps the ignored .env of an open PR" "$HWT/aged-open-ignored/.env"
 
 # A forged report must not turn into deletion outside the root.
 OUTSIDE="$TMPDIR_TEST/outside"

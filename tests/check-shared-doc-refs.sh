@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Verify shared doc references in skill / CLAUDE.md / README files point at an
 # existing file, and that every CLAUDE.md section citation names a heading that exists.
-# It also keeps reference files navigable and bounded.
+# It also keeps reference files navigable and bounded, and rejects a command that runs a
+# script with the wrong interpreter.
 # `workspace/` is local and ignored, so workspace doc references are only
 # required to resolve from workspace-owned files.
 #
@@ -40,6 +41,11 @@ import re
 import sys
 
 REF = re.compile(r"(?:\.claude/docs|workspace/skills/docs)/[a-zA-Z0-9_-]+\.md")
+# \x22 and \x27 are quotes: an unpaired one here breaks bash 3.2 like the backtick below.
+SCRIPT = r"[^\s\x22\x27]*\.claude/(?:scripts|hooks)/[\w.-]+"
+WRONG_INTERPRETER = re.compile(
+    rf"(?<![\w./-])(?:python3?\s+[\x22\x27]?{SCRIPT}\.sh|(?:bash|sh)\s+[\x22\x27]?{SCRIPT}\.py)\b"
+)
 
 def sources(paths):
     for path in paths:
@@ -60,6 +66,9 @@ for src in sources(sys.argv[1:]):
         continue
     for ref in REF.findall(text):
         pairs.add((src, ref))
+    for lineno, line in enumerate(text.splitlines(), 1):
+        for command in WRONG_INTERPRETER.findall(line):
+            print(f"INTERPRETER  {src}:{lineno} -> {command}")
 
 for src, ref in sorted(pairs):
     if ref.startswith("workspace/skills/docs/") and not src.startswith("workspace/skills/"):

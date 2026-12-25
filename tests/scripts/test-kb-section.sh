@@ -103,6 +103,16 @@ printf '# T\n\n## A\n````\n```\n## not a heading\n```\n````\n\n## B\nb\n' > "$FE
 out=$(python3 "$SCRIPT" outline "$FENCE4")
 check "a 3-backtick line does not close a 4-backtick fence" "$(grep -q 'not a heading' <<< "$out" && echo 0 || echo 1)" "$out"
 
+SPAN="$FIXTURE/span.md"
+# shellcheck disable=SC2016
+printf '# T\n\n## A\n```inline``` starts this line\n\n## B\nb body\n\n## C\nc body\n' > "$SPAN"
+python3 "$SCRIPT" replace "$SPAN" "A" --content-file "$FIXTURE/crlf-new.md" --out "$FIXTURE/span-out.md"
+check "an inline triple-backtick span does not open a fence" "$(grep -q '^## B' "$FIXTURE/span-out.md" && grep -q 'c body' "$FIXTURE/span-out.md" && echo 1 || echo 0)" "$(cat "$FIXTURE/span-out.md")"
+# shellcheck disable=SC2016
+printf '# T\n\n## A\n~~~ info `with` ticks\n## not a heading\n~~~\n```python\n## not a heading\n```\n\n## B\nb\n' > "$SPAN"
+out=$(python3 "$SCRIPT" outline "$SPAN")
+check "fences with an info string still open" "$(grep -q 'not a heading' <<< "$out" && echo 0 || echo 1)" "$out"
+
 cat > "$FIXTURE/build.md" <<'PAGE'
 ## Build
 make all

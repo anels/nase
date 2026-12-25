@@ -540,5 +540,29 @@ rc=$?
 assert_exit "empty target re-publishes despite matching fingerprint" 0 "$rc" "$out"
 assert_exit "empty target regained an archive" 1 "$(count_archives "$target")" "$out"
 
+# --- names that restore treats as one -------------------------------------------------
+# "café.md" composed and decomposed, spelled as bytes: two files on Linux and NTFS.
+repo="$fixture/name-collision-repo"
+target="$fixture/name-collision-backups"
+make_repo "$repo"
+mkdir -p "$repo/workspace/names"
+printf 'composed\n' > "$repo/workspace/names/caf$(printf '\xc3\xa9').md"
+printf 'decomposed\n' > "$repo/workspace/names/cafe$(printf '\xcc\x81').md"
+if [ "$(find "$repo/workspace/names" -type f | wc -l | tr -d ' ')" != 2 ]; then
+  skip "a backup with colliding names is still made (this file system merges them)"
+  skip "colliding names are recorded before the archive (this file system merges them)"
+  skip "a backup with colliding names publishes an archive (this file system merges them)"
+else
+  printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+  out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+  rc=$?
+  assert_exit "a backup with colliding names is still made" 0 "$rc" "$out"
+  collision_order=$(awk '
+    /\[WARNING\].*restore will refuse this backup until one is renamed/ { printf "warning " }
+    /\[OK\] created / { printf "created " }' "$repo/workspace/logs/.backup-status")
+  assert_exit "colliding names are recorded before the archive" "warning created " "$collision_order" "$out"
+  assert_exit "a backup with colliding names publishes an archive" 1 "$(count_archives "$target")" "$out"
+fi
+
 printf '\n--- %d pass, %d fail, %d skipped ---\n' "$pass" "$fail" "$skips"
 exit "$fail"

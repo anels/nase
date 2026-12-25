@@ -292,5 +292,41 @@ out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2
 rc=$?
 assert_exit "full-size backup still prunes by age" 1 "$(count_archives "$target")" "$out"
 
+# --- a value that int() or a date cannot hold must not stop the backup -----------------
+repo="$fixture/retention-huge-days-repo"
+target="$fixture/retention-huge-days-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+seed_sized "$target" 12
+printf 'backup_retention: days:99999999999\nbackup_min_interval_minutes: 0\n' > "$repo/workspace/config.md"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "a days value beyond the calendar still backs up" 0 "$rc" "$out"
+assert_exit "a days value beyond the calendar keeps every archive" 6 "$(count_archives "$target")" "$out"
+
+# U+00B2, spelled as bytes: isdigit() accepts it and int() does not.
+superscript_two=$(printf '\xc2\xb2')
+repo="$fixture/retention-superscript-repo"
+target="$fixture/retention-superscript-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+printf 'backup_retention: count:%s\nbackup_min_interval_minutes: 0\n' "$superscript_two" > "$repo/workspace/config.md"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "a superscript retention count still backs up" 0 "$rc" "$out"
+assert_exit "a superscript retention count gained an archive" 1 "$(count_archives "$target")" "$out"
+assert_output_contains "a superscript retention count warns" "$out" "invalid retention clause 'count:$superscript_two'"
+
+repo="$fixture/throttle-superscript-repo"
+target="$fixture/throttle-superscript-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+printf 'backup_min_interval_minutes: %s\n' "$superscript_two" > "$repo/workspace/config.md"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "a superscript throttle interval still backs up" 0 "$rc" "$out"
+assert_exit "a superscript throttle interval gained an archive" 1 "$(count_archives "$target")" "$out"
+assert_output_contains "a superscript throttle interval warns" "$out" "invalid backup_min_interval_minutes '$superscript_two'"
+
 printf '\n--- %d pass, %d fail, %d skipped ---\n' "$pass" "$fail" "$skips"
 exit "$fail"

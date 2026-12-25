@@ -139,6 +139,21 @@ done
 
 assert_contains "file-directory conflict is named in the rejection" "$TMPROOT/unsafe-root-file-dir/err" "file-directory conflict"
 
+case_dir="$TMPROOT/nested-workspace"
+mkdir -p "$case_dir/root"
+cp "$TMPROOT/unsafe/mixed.zip" "$case_dir/nase-backup-20261224-010203.zip"
+python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/nase-backup-20261224-010203.zip" --manifest-out "$case_dir/manifest.json" > "$case_dir/inspect.out" 2>&1
+assert_cmd "backup that holds a folder named workspace is inspected as flat" test "$(jq -r .payload_shape "$case_dir/manifest.json" 2>/dev/null)" = flat
+python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" > "$case_dir/apply.out" 2>&1
+assert_cmd "backup that holds a folder named workspace restores it in place" test "$(cat "$case_dir/root/workspace/workspace/context.md" 2>/dev/null)" = x
+assert_cmd "backup that holds a folder named workspace restores its siblings" test "$(cat "$case_dir/root/workspace/kb/a.md" 2>/dev/null)" = x
+
+case_dir="$TMPROOT/wrapped-backup-name"
+mkdir -p "$case_dir/root"
+cp "$TMPROOT/wrapped/wrapped.zip" "$case_dir/nase-backup-20261224-010203.zip"
+python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/nase-backup-20261224-010203.zip" --manifest-out "$case_dir/manifest.json" >/dev/null
+assert_cmd "wrapped archive with a backup name stays wrapped" test "$(jq -r .payload_shape "$case_dir/manifest.json")" = wrapped
+
 case_dir="$TMPROOT/many"
 mkdir -p "$case_dir/root"
 python3 - "$case_dir/many.zip" <<'PY'
@@ -201,6 +216,83 @@ python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.j
 expected=$(python3 -c 'import os, sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$case_dir/source/efforts/old.md")
 actual=$(python3 -c 'import os, sys; print(int(os.stat(sys.argv[1]).st_mtime))' "$case_dir/root/workspace/efforts/old.md")
 assert_cmd "7z restore keeps the member's stored mtime" test "$actual" = "$expected"
+
+case_dir="$TMPROOT/non-ascii-7z"
+mkdir -p "$case_dir/root"
+python3 - "$case_dir/source/kb" <<'PY'
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+folder.mkdir(parents=True)
+for name in ("会议.md", "café.md"):
+    (folder / name).write_text("meeting\n", encoding="utf-8")
+PY
+(cd "$case_dir/source" && "$SEVEN_ZIP" a -t7z "$case_dir/archive.7z" . >/dev/null)
+python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/archive.7z" --manifest-out "$case_dir/manifest.json" > "$case_dir/inspect.out" 2>&1
+assert_cmd "7z manifest holds the non-ASCII names" jq -e '[.members[].path] | contains(["kb/会议.md", "kb/café.md"])' "$case_dir/manifest.json"
+python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" > "$case_dir/apply.out" 2>&1
+assert_cmd "7z restores a non-ASCII name" test "$(cat "$case_dir/root/workspace/kb/会议.md" 2>/dev/null)" = meeting
+
+case_dir="$TMPROOT/attributes-7z"
+mkdir -p "$case_dir/root"
+python3 - "$case_dir/source" <<'PY'
+import ctypes
+import sys
+from pathlib import Path
+
+source = Path(sys.argv[1])
+source.mkdir()
+(source / "read-only.md").write_text("kept\n", encoding="utf-8")
+(source / "read-only.md").chmod(0o444)
+(source / "hidden").mkdir()
+(source / "hidden" / "note.md").write_text("found\n", encoding="utf-8")
+if sys.platform == "win32":
+    for name in ("hidden", "hidden/note.md"):
+        if not ctypes.windll.kernel32.SetFileAttributesW(str(source / name), 0x2):
+            raise ctypes.WinError()
+PY
+(cd "$case_dir/source" && "$SEVEN_ZIP" a -t7z "$case_dir/archive.7z" . >/dev/null)
+python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/archive.7z" --manifest-out "$case_dir/manifest.json" > "$case_dir/inspect.out" 2>&1
+assert_cmd "7z with read-only and hidden members inspects" test "$?" = 0
+assert_cmd "7z hidden folder is typed as a directory" jq -e '.members[] | select(.path == "hidden") | .type == "directory"' "$case_dir/manifest.json"
+python3 "$SCRIPT" apply --root "$case_dir/root" --manifest "$case_dir/manifest.json" > "$case_dir/apply.out" 2>&1
+assert_cmd "7z restores a read-only file" test "$(cat "$case_dir/root/workspace/read-only.md" 2>/dev/null)" = kept
+assert_cmd "7z restores a hidden folder" test "$(cat "$case_dir/root/workspace/hidden/note.md" 2>/dev/null)" = found
+
+# Patching the stored attribute value gives a link member without symlink support here.
+case_dir="$TMPROOT/link-attributes"
+mkdir -p "$case_dir/root" "$case_dir/source"
+printf 'target' > "$case_dir/source/link"
+(cd "$case_dir/source" && "$SEVEN_ZIP" a -t7z -mhc=off "$case_dir/plain.7z" link >/dev/null)
+python3 - "$case_dir" <<'PY'
+import struct
+import sys
+import zlib
+from pathlib import Path
+
+base = Path(sys.argv[1])
+plain = (base / "plain.7z").read_bytes()
+offset, size = struct.unpack_from("<QQ", plain, 12)
+start, end = 32 + offset, 32 + offset + size
+field = plain.rindex(b"\x15\x06\x01\x00", start, end) + 4
+for name, attributes in {
+    "windows-link": 0x00000420,
+    "unix-link": 0xA1FF8020,
+    "unmarked-unix-link": 0xA1FF0000,
+}.items():
+    data = bytearray(plain)
+    struct.pack_into("<I", data, field, attributes)
+    struct.pack_into("<I", data, 28, zlib.crc32(data[start:end]))
+    struct.pack_into("<I", data, 8, zlib.crc32(data[12:32]))
+    (base / f"{name}.7z").write_bytes(data)
+PY
+for name in windows-link unix-link unmarked-unix-link; do
+  python3 "$SCRIPT" inspect --root "$case_dir/root" --archive "$case_dir/$name.7z" --manifest-out "$case_dir/$name.json" > "$case_dir/$name.out" 2> "$case_dir/$name.err"
+  rc=$?
+  assert_cmd "7z member stored as a link is rejected: $name" test "$rc" = 2
+  assert_contains "7z link rejection is explicit: $name" "$case_dir/$name.err" "link member is not allowed"
+done
 
 if [ "$SYMLINKS" != 1 ]; then
   skip "legacy 7z symlink metadata fails closed (no symlink support)"
@@ -279,7 +371,15 @@ with zipfile.ZipFile(archive, "w") as target:
     target.writestr("context.md", "new")
 manifest = base / "manifest.json"
 module.inspect_archive(root, archive, manifest)
-with mock.patch.object(module, "promote_candidate", side_effect=OSError("injected promotion failure")):
+
+
+def fail_promotion(_root, journal):
+    # Windows does not delete a read-only file before its flag is cleared.
+    (Path(journal["candidate"]) / "context.md").chmod(0o444)
+    raise OSError("injected promotion failure")
+
+
+with mock.patch.object(module, "promote_candidate", side_effect=fail_promotion):
     try:
         module.apply_restore(root, manifest)
     except OSError:
@@ -289,6 +389,41 @@ with mock.patch.object(module, "promote_candidate", side_effect=OSError("injecte
 assert (root / "workspace/old").read_text() == "old"
 assert not (root / ".nase-restore/transaction.json").exists()
 assert not list(base.glob(".root-restore-candidate-*"))
+
+# The workspace cannot be moved aside, and one extracted file cannot be deleted.
+with zipfile.ZipFile(archive, "w") as target:
+    for name in ("a.md", "stuck.md", "z.md"):
+        target.writestr(name, "new")
+manifest.unlink()
+module.inspect_archive(root, archive, manifest)
+real_rename, real_unlink = Path.rename, module.os.unlink
+
+
+def refuse_workspace(self, target):
+    if self.name == "workspace":
+        for path in base.glob(".root-restore-candidate-*/**/a.md"):
+            path.chmod(0o444)
+        raise PermissionError(13, "in use", str(self))
+    return real_rename(self, target)
+
+
+def refuse_stuck(path, **kwargs):
+    if Path(path).name == "stuck.md":
+        raise PermissionError(13, "in use", str(path))
+    return real_unlink(path, **kwargs)
+
+
+with mock.patch.object(Path, "rename", refuse_workspace), mock.patch.object(module.os, "unlink", refuse_stuck):
+    try:
+        module.apply_restore(root, manifest)
+    except module.RestoreError as exc:
+        assert "nothing was restored" in str(exc), exc
+    else:
+        raise SystemExit("a workspace that cannot be moved aside was restored")
+assert (root / "workspace/old").read_text() == "old"
+assert not (root / ".nase-restore/transaction.json").exists()
+left = [path.name for path in base.glob(".root-restore-candidate-*/**/*") if path.is_file()]
+assert left == ["stuck.md"], left
 
 bound_root = base / "bound-root"
 bound_root.mkdir()

@@ -29,7 +29,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from nase_script import load_script, utf8_stdio
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-FENCE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})")
+# CommonMark 0.31.2, section 4.5: no backtick may follow on the opening line of a backtick fence.
+FENCE_RE = re.compile(r"^\s{0,3}(`{3,}(?=[^`]*$)|~{3,})")
 CHARS_PER_TOKEN = 4
 
 

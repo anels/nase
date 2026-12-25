@@ -635,6 +635,10 @@ else
   printf 'FAIL  admission edge rows\n  expected:\n%s\n  actual:\n%s\n' "$edge_expected" "$edge_rows" >&2
 fi
 
+printf '# T\n\n```inline``` starts this line\n\n## Key Files\n- x\n' > "$ADM/workspace/kb/projects/span.md"
+span_rows=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/span.md" --json 2>&1 | admission_rows)
+assert_contains "admission sees a heading after an inline triple-backtick span" "$span_rows" "span.md:5:banned_inventory_heading:block"
+
 printf '\xef\xbb\xbf## Key Files\n- x\n' > "$ADM/workspace/kb/projects/bom.md"
 bom_rows=$(python3 "$SCRIPT" --admission --root "$ADM" --kb-file "$ADM/workspace/kb/projects/bom.md" --json 2>&1 | admission_rows)
 assert_contains "admission sees a heading after a UTF-8 BOM" "$bom_rows" "bom.md:1:banned_inventory_heading:block"

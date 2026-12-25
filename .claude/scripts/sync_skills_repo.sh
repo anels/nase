@@ -16,13 +16,24 @@ fi
 remote="$(head -n 1 "$remote_file" | tr -d '[:space:]')"
 
 mirror="workspace/tmp/skills-mirror"
-mkdir -p "$mirror"
-if [[ -d $mirror/.git ]]; then
+mkdir -p "$(dirname "$mirror")"
+
+# With a broken .git here, git walks up and acts on the nase repository around the mirror.
+# --show-prefix is empty only at the root of the repository that git uses.
+own_repo() {
+  local prefix
+  [[ -e $1/.git ]] && prefix=$(git -C "$1" rev-parse --show-prefix 2>/dev/null) && [[ -z $prefix ]]
+}
+
+if own_repo "$mirror"; then
   git -C "$mirror" fetch --quiet origin main
-  git -C "$mirror" reset --hard origin/main
-elif ! git clone --quiet "$remote" "$mirror"; then
+else
   rm -rf "$mirror"
-  exit 1
+  git clone --quiet "$remote" "$mirror" || { rm -rf "$mirror"; exit 1; }
+fi
+# A clone checks out the remote's default branch, which need not be main. An empty remote has no main yet.
+if git -C "$mirror" rev-parse --quiet --verify origin/main >/dev/null; then
+  git -C "$mirror" reset --hard origin/main
 fi
 
 mkdir -p "$mirror/skills"
