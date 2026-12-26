@@ -275,8 +275,9 @@ def acquire_workspace_lock(nase_root_path):
     )
     combined = output.stdout.decode("utf-8", "replace")
     if output.returncode != 0:
-        if "workspace mutation lock is busy" in combined:
-            block_without_log("workspace mutation lock is busy; token was not consumed")
+        busy = re.search(r"workspace mutation lock is busy[^\r\n]*", combined)
+        if busy:
+            block_without_log(f"{busy[0]}; token was not consumed")
         error = re.sub(r"[\r\n]+", " ", combined).strip()[:160]
         block_without_log(
             "workspace mutation lock is unavailable: "
@@ -321,11 +322,13 @@ def release_workspace_lock(nase_root_path, nonce, status):
             "python3", LOCK_HELPER, "release",
             "--root", nase_root_path, "--nonce", nonce,
         ],
-        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
     )
     if proc.returncode != 0:
+        error = re.sub(r"[\r\n]+", " ", proc.stderr.decode("utf-8", "replace")).strip()
         sys.stderr.write(
-            f"BLOCKED by {HOOK_LABEL}: could not release workspace mutation lock.\n"
+            f"BLOCKED by {HOOK_LABEL}: could not release workspace mutation lock: "
+            f"{error or 'unknown error'}.\n"
         )
         return 2
     return status

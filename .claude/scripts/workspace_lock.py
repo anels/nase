@@ -35,7 +35,8 @@ STALE_AFTER_SECONDS = 10.0
 # or no-follow guarantees. It is the default on Windows, where nothing stronger exists
 # for a lease that one process acquires and another releases; elsewhere it is opt-in.
 WEAK_ENV = "NASE_WEAK_LOCK"
-# Windows refuses to rename or delete a path while another process has it open.
+# Windows refuses to rename or delete a path while another process has it open. An owner
+# that removes its own lock also waits this long for the recovery guard.
 SHARING_RETRY_SECONDS = 5.0
 _REPARSE_POINT = 0x400
 LOCKS_NAME = ".nase-locks"
@@ -517,36 +518,60 @@ def _weak_read_owner(lock: Path) -> dict[str, object] | None:
         return None
 
 
-def _weak_remove(locks: Path, lock: Path, tag: str, nonce: object) -> bool:
-    """Rename-claim the lock directory, then delete it; False if someone else won.
+def _weak_identity(lock: Path) -> tuple[int, int] | None:
+    try:
+        metadata = lock.stat()
+    except OSError:
+        return None
+    return metadata.st_dev, metadata.st_ino
 
-    The claimed directory must still carry `nonce`: a different owner means another
-    process replaced the lock after the caller looked, so it goes back untouched.
+
+def _weak_claim(locks: Path, lock: Path, tag: str) -> Path:
+    """Rename the lock directory out of the way, in one attempt.
+
+    The caller's owner check holds only while it keeps the recovery guard, so a retry
+    has to check the owner again: it could land on the live lock that replaced this one.
     """
     claim = locks / f"{LOCK_NAME}.{tag}-{uuid.uuid4().hex}"
+    lock.rename(claim)
+    return claim
+
+
+def _weak_keep_claim(
+    claim: Path, lock: Path, nonce: object, checked: tuple[int, int] | None
+) -> bool:
+    """True when the claim is the lock that the caller checked; else put it back.
+
+    `checked` identifies the directory that carried `nonce`. It decides when the owner
+    file cannot be read, because the lock path is free until this returns: a retry would
+    let another process take it.
+    """
     try:
-        if tag == "stale":
-            # A retry could land on the live lock that replaced this one.
-            lock.rename(claim)
-        else:
-            _retry_sharing(lambda: lock.rename(claim))
+        kept = (_weak_load_owner(claim) or {}).get("nonce") == nonce
     except OSError:
-        return False
-    if (_weak_read_owner(claim) or {}).get("nonce") != nonce:
+        kept = (
+            nonce is not None
+            and checked is not None
+            and checked == _weak_identity(claim)
+        )
+    if not kept:
         try:
             _retry_sharing(lambda: claim.rename(lock))
         except OSError as exc:
             raise LockError(
                 f"a live lock was claimed by mistake and preserved: {claim}"
             ) from exc
-        return False
+    return kept
+
+
+def _weak_delete_claim(claim: Path) -> None:
+    """Call this without the recovery guard: a slow delete must not block other owners."""
     with suppress(OSError):
         _retry_sharing((claim / OWNER_NAME).unlink)
     try:
         _retry_sharing(claim.rmdir)
     except OSError as exc:
         raise LockError(f"claimed lock cannot be removed, preserved: {claim}") from exc
-    return True
 
 
 @contextmanager
@@ -580,41 +605,83 @@ def _weak_recovery_guard(locks: Path) -> Iterator[bool]:
         os.close(descriptor)
 
 
+def _weak_guard_problem(locks: Path) -> str:
+    """Say why recovery cannot run at all, which waiting longer does not fix."""
+    if msvcrt is None:
+        return ""
+    guard = locks / GUARD_NAME
+    try:
+        os.close(os.open(guard, os.O_RDWR | os.O_CREAT, 0o600))
+    except OSError as exc:
+        return f"; recovery guard cannot be opened: {guard} ({exc.strerror})"
+    return ""
+
+
 def _weak_recover_stale(locks: Path, lock: Path) -> bool:
     with _weak_recovery_guard(locks) as owned:
         if not owned:
             return False
         try:
+            checked = _weak_identity(lock)
             owner = _weak_load_owner(lock) or {}
             if pid_alive(owner.get("pid")):
                 return False
             # Read the age last: a live owner can release while it is judged, and the
             # lock that replaces its own is then fresh.
             age = time.time() - lock.stat().st_mtime
+            if age <= STALE_AFTER_SECONDS:
+                return False
+            claim = _weak_claim(locks, lock, "stale")
         except OSError:
             return False
-        if age <= STALE_AFTER_SECONDS:
-            return False
-        return _weak_remove(locks, lock, "stale", owner.get("nonce"))
+    if not _weak_keep_claim(claim, lock, owner.get("nonce"), checked):
+        return False
+    _weak_delete_claim(claim)
+    return True
 
 
-def _weak_remove_own(locks: Path, lock: Path, tag: str, nonce: str) -> None:
+def _weak_remove_own(
+    locks: Path,
+    lock: Path,
+    tag: str,
+    nonce: str,
+    created: tuple[int, int] | None = None,
+) -> None:
     """Remove the lock that carries `nonce`, and never touch one that does not.
 
+    `created` identifies the directory that the caller made, so a lock whose owner file
+    was never completed can still be told from another owner's.
+
     Only recovery can replace a lock behind its owner's back, so holding the recovery
-    guard keeps the lock the same between the nonce check and the rename.
+    guard keeps the lock the same between the owner check and the rename.
     """
     deadline = time.monotonic() + SHARING_RETRY_SECONDS
     while True:
+        claim = None
+        problem = f"recovery guard is busy or cannot be opened: {locks / GUARD_NAME}"
         with _weak_recovery_guard(locks) as owned:
             if owned:
-                if (_weak_read_owner(lock) or {}).get("nonce") != nonce:
-                    raise LockError("workspace mutation lock ownership changed")
-                if not _weak_remove(locks, lock, tag, nonce):
-                    raise LockError("workspace mutation lock changed before release claim")
-                return
+                try:
+                    checked = _weak_identity(lock)
+                    owner = _weak_load_owner(lock)
+                    found = (owner or {}).get("nonce")
+                    unfinished = (
+                        owner is None
+                        and created is not None
+                        and created == checked
+                    )
+                    if found != nonce and not unfinished:
+                        raise LockError("workspace mutation lock ownership changed")
+                    claim = _weak_claim(locks, lock, tag)
+                except OSError as exc:
+                    problem = f"workspace mutation lock cannot be claimed: {exc}"
+        if claim is not None:
+            if not _weak_keep_claim(claim, lock, found, checked):
+                raise LockError("workspace mutation lock changed before release claim")
+            _weak_delete_claim(claim)
+            return
         if time.monotonic() >= deadline:
-            raise LockError("workspace mutation lock recovery guard is busy")
+            raise LockError(problem)
         time.sleep(0.02)
 
 
@@ -650,7 +717,9 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
                 reclaimed = True
                 continue
             if time.monotonic() >= deadline:
-                raise LockBusyError("workspace mutation lock is busy") from None
+                raise LockBusyError(
+                    f"workspace mutation lock is busy{_weak_guard_problem(locks)}"
+                ) from None
             time.sleep(0.05)
             continue
         except OSError as exc:
@@ -661,7 +730,9 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
             "created_at": time.time(),
             "root": str(root),
         }
+        created = None
         try:
+            created = _weak_identity(lock)
             with open(lock / OWNER_NAME, "x", encoding="utf-8") as handle:
                 json.dump(owner, handle, sort_keys=True)
                 handle.flush()
@@ -671,7 +742,7 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
                 raise LockError("lock path changed before acquisition completed")
         except (LockError, OSError) as exc:
             with suppress(LockError, OSError):
-                _weak_remove_own(locks, lock, "acquire-failed", nonce)
+                _weak_remove_own(locks, lock, "acquire-failed", nonce, created)
             if isinstance(exc, LockError):
                 raise
             raise LockError(f"lock owner cannot be created: {exc}") from exc

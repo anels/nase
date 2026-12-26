@@ -128,9 +128,18 @@ repository, `.nase-locks`, lock, owner, recovery guard, and quarantine work to
 validated directory file descriptors with no-follow opens and inode checks.
 Release, failed-acquire cleanup, and dead-owner recovery first rename-claim the
 exact opened lock; a mismatched claim is preserved and fails closed.
-The protected apply path requires Unix file locking and no-follow directory-FD
-support. On other platforms, `stage` and `diff` remain available while apply
-commands fail closed rather than use a weaker write path.
+
+Without Unix file locking, Windows uses a path-based lock that lacks those inode
+and no-follow checks. Other platforms use it only with `NASE_WEAK_LOCK=1`, and
+otherwise apply fails closed while `stage` and `diff` stay available. On Windows a
+recovery guard file keeps the lock the same between the owner check and the
+rename. A release that cannot get the guard or the lock within 5 seconds fails
+with exit 5 and leaves the lock. A platform with file locking but without no-follow
+directory-FD support also fails closed.
+
+Exit 5 with `The change was applied, but the lock release failed` means the write
+is complete, so do not apply it again. When the write itself failed, its own
+message and exit code come first and the release failure follows.
 
 Allowed targets are durable workspace paths under `workspace/kb/`,
 `workspace/tasks/`, `workspace/skills/`, `workspace/efforts/`,

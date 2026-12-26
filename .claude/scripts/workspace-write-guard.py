@@ -14,6 +14,7 @@ import shutil
 import stat
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,31 @@ class GuardError(Exception):
 
 def die(message: str, code: int = 2) -> None:
     raise GuardError(message, code)
+
+
+@contextlib.contextmanager
+def reported_lock(root: Path, timeout_ms: int, not_applied: str = "") -> Iterator[None]:
+    """Hold the workspace lock; a failed release never hides what the body did."""
+    failure: Exception | None = None
+    applied = False
+    try:
+        with held(root, timeout_ms=timeout_ms):
+            try:
+                yield
+                applied = True
+            except (GuardError, OSError) as exc:
+                failure = exc
+                raise
+    except (LockError, OSError) as exc:
+        if exc is failure:
+            raise
+        if failure is not None:
+            die(f"{failure}; {exc}", code=getattr(failure, "code", 5))
+        if applied:
+            die(f"The change was applied, but the lock release failed: {exc}", code=5)
+        if isinstance(exc, OSError):
+            raise
+        die(f"{exc}{not_applied}", code=5)
 
 
 def relpath(path: Path, root: Path) -> str:
@@ -314,79 +340,79 @@ def cmd_apply(args: argparse.Namespace) -> None:
         return ""
 
     try:
-        with held(root, timeout_ms=5000):
-            require_staged_sha(staged, args.expected_staged_sha256, root)
-            shutil.copyfile(staged, tmp_target)
-            current = file_state(target)
-            mode = (
-                int(str(current["mode"]), 8)
-                if current["exists"]
-                else staged.stat().st_mode & 0o7777
-            )
-            os.chmod(tmp_target, mode)
-            fsync_file(tmp_target)
-            if sha256_file(tmp_target) != args.expected_staged_sha256:
-                die("Staged file changed while copying; staged file preserved", code=3)
+        with reported_lock(root, 5000, f"; staged file preserved at {relpath(staged, root)}"):
+            try:
+                require_staged_sha(staged, args.expected_staged_sha256, root)
+                shutil.copyfile(staged, tmp_target)
+                current = file_state(target)
+                mode = (
+                    int(str(current["mode"]), 8)
+                    if current["exists"]
+                    else staged.stat().st_mode & 0o7777
+                )
+                os.chmod(tmp_target, mode)
+                fsync_file(tmp_target)
+                if sha256_file(tmp_target) != args.expected_staged_sha256:
+                    die("Staged file changed while copying; staged file preserved", code=3)
 
-            if current["exists"]:
-                os.rename(target, backup)
-                claimed = True
-                claimed_state = file_state(backup)
-                if not states_match(
-                    claimed_state, args.expected_mtime_ns, args.expected_sha256
+                if current["exists"]:
+                    os.rename(target, backup)
+                    claimed = True
+                    claimed_state = file_state(backup)
+                    if not states_match(
+                        claimed_state, args.expected_mtime_ns, args.expected_sha256
+                    ):
+                        die(
+                            "Target changed while drafting; "
+                            f"staged file preserved at {relpath(staged, root)}",
+                            code=3,
+                        )
+                elif not states_match(
+                    current, args.expected_mtime_ns, args.expected_sha256
                 ):
-                    note = restore_backup()
                     die(
                         "Target changed while drafting; "
-                        f"staged file preserved at {relpath(staged, root)}{note}",
+                        f"staged file preserved at {relpath(staged, root)}",
                         code=3,
                     )
-            elif not states_match(
-                current, args.expected_mtime_ns, args.expected_sha256
-            ):
-                die(
-                    "Target changed while drafting; "
-                    f"staged file preserved at {relpath(staged, root)}",
-                    code=3,
-                )
 
-            require_admission(root, target, tmp_target, backup if claimed else None)
+                require_admission(root, target, tmp_target, backup if claimed else None)
 
-            try:
-                tmp_stat = tmp_target.stat()
-                published_identity = (tmp_stat.st_dev, tmp_stat.st_ino)
-                os.link(tmp_target, target)
-            except FileExistsError:
+                try:
+                    tmp_stat = tmp_target.stat()
+                    published_identity = (tmp_stat.st_dev, tmp_stat.st_ino)
+                    os.link(tmp_target, target)
+                except FileExistsError:
+                    die(
+                        "Target was recreated while applying; "
+                        f"staged file preserved at {relpath(staged, root)}",
+                        code=5,
+                    )
+                stat = target.stat()
+                if (stat.st_dev, stat.st_ino) != published_identity:
+                    die("Published target was replaced while applying", code=5)
+                if sha256_file(target) != args.expected_staged_sha256:
+                    die("Published target changed while applying", code=5)
+                fsync_dir(target.parent)
+                if backup.exists():
+                    backup.unlink()
+                    fsync_dir(target.parent)
+            except GuardError as exc:
+                with contextlib.suppress(OSError):
+                    if published_identity is not None and target.exists():
+                        stat = target.stat()
+                        if (stat.st_dev, stat.st_ino) == published_identity:
+                            target.unlink()
+                note = restore_backup()
+                die(f"{exc}{note}", code=exc.code)
+            except OSError as exc:
                 note = restore_backup()
                 die(
-                    "Target was recreated while applying; "
-                    f"staged file preserved at {relpath(staged, root)}{note}",
+                    f"Apply failed: {exc}; staged file preserved at {relpath(staged, root)}{note}",
                     code=5,
                 )
-            stat = target.stat()
-            if (stat.st_dev, stat.st_ino) != published_identity:
-                die("Published target was replaced while applying", code=5)
-            if sha256_file(target) != args.expected_staged_sha256:
-                die("Published target changed while applying", code=5)
-            fsync_dir(target.parent)
-            if backup.exists():
-                backup.unlink()
-                fsync_dir(target.parent)
-    except LockError as exc:
-        die(f"{exc}; staged file preserved at {relpath(staged, root)}", code=5)
-    except GuardError:
-        if published_identity is not None and target.exists():
-            stat = target.stat()
-            if (stat.st_dev, stat.st_ino) == published_identity:
-                target.unlink()
-        restore_backup()
-        raise
     except OSError as exc:
-        note = restore_backup()
-        die(
-            f"Apply failed: {exc}; staged file preserved at {relpath(staged, root)}{note}",
-            code=5,
-        )
+        die(f"Apply failed: {exc}; staged file preserved at {relpath(staged, root)}", code=5)
     finally:
         if tmp_target.exists():
             tmp_target.unlink()
@@ -613,12 +639,9 @@ def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:  # n
 def cmd_apply_move(args: argparse.Namespace) -> None:
     root = root_path(args.root)
     staged = validate_staged(root, args.staged)
-    try:
-        with held(root, timeout_ms=5000):
-            require_staged_sha(staged, args.expected_staged_sha256, root)
-            output = cmd_apply_move_unlocked(args)
-    except LockError as exc:
-        die(f"{exc}; staged file preserved at {relpath(staged, root)}", code=5)
+    with reported_lock(root, 5000, f"; staged file preserved at {relpath(staged, root)}"):
+        require_staged_sha(staged, args.expected_staged_sha256, root)
+        output = cmd_apply_move_unlocked(args)
     print(json.dumps(output, indent=2, sort_keys=True))
 
 
@@ -628,7 +651,7 @@ def cmd_move_existing(args: argparse.Namespace) -> None:
     source = validate_target(root, args.target)
     destination = validate_target(root, args.destination)
     try:
-        with held(root, timeout_ms=args.lock_timeout_ms):
+        with reported_lock(root, args.lock_timeout_ms):
             try:
                 source_mode = lexical_source.lstat().st_mode
             except OSError as exc:
@@ -666,10 +689,6 @@ def cmd_move_existing(args: argparse.Namespace) -> None:
             )
             cmd_apply_move_unlocked(move_args)
             staged.unlink(missing_ok=True)
-    except LockError as exc:
-        die(str(exc), code=5)
-    except GuardError:
-        raise
     except OSError as exc:
         die(f"Move failed: {exc}", code=5)
     print(
