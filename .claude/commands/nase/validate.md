@@ -78,6 +78,7 @@ Follow the playbook for its type. Every type shares these:
 2. Drive the **real entry point** a user or consumer hits: the CLI, the HTTP route, the UI, the built or published package installed in a clean project. A unit test is a supporting signal.
 3. Use real dependencies where you can. List every mock, stub or fake in the path.
 4. Tests the PR adds must fail on base for the stated reason. One that passes on both sides is no evidence.
+5. A claim about a guard or filter also needs a check that allowed input still produces its effect. A set of refusals alone does not verify it, because code that does nothing passes them.
 
 Mark each claim `verified`, `refuted` or `not verified`.
 

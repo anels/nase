@@ -95,7 +95,7 @@ For each behavior, do one full Red→Green cycle before starting the next:
 
 1. **Red** - write ONE test for the next behavior (skip for non-testable tasks like configuration, documentation, or infrastructure files):
    - Scan existing test files to understand conventions (location, naming, assertion style, mocking patterns).
-   - Write one failing test for observable behavior through the public interface.
+   - Write one failing test for observable behavior through the public interface. For an edited guard or filter, also assert the allowed path (`.claude/docs/flip-check.md`).
    - Run the test. Confirm it fails *for the right reason* (not a compile error - the behavior genuinely doesn't exist yet).
 
 2. **Green** - implement the minimum to pass THIS test:
@@ -167,7 +167,7 @@ Run the smallest regression test for every changed user path or reported bug, pl
 
 If the path cannot be run locally (it needs credentials, a deployment, or another environment), STOP and ask the user how to proceed. Do not continue with a `not run` row. Phase 8.5 reuses this evidence instead of re-running the same commands.
 
-Do not delete, weaken, or rewrite an assertion merely to make an existing failing test green. Adding or strengthening tests for the real contract is allowed.
+Do not delete, weaken, or rewrite an assertion merely to make an existing failing test green. Adding or strengthening tests for the real contract is allowed. **Flip check (hard gate):** run `.claude/docs/flip-check.md` on every test file the change adds or modifies.
 
 Use scoped mutation, property, or fuzz evidence only when the target repository already configures the tool and the changed risk surface clearly fits it. Never install a new tool for FSD.
 
