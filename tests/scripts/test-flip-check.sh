@@ -84,6 +84,26 @@ expect "confirm: a test missing at before is not a catch" 1 '.confirmed == false
 expect "confirm rejects a test file that does not exist" 2 '' \
   confirm --repo "$REPO" --before "$BASE" --after "$AFTER" --test nope.py -- python3 -B nope.py
 
+cat >"$WORK/denied.py" <<PY
+import os
+import runpy
+import sys
+
+
+def denied(*_):
+    raise PermissionError(1, "Operation not permitted")
+
+
+os.killpg = denied
+sys.argv = sys.argv[1:]
+runpy.run_path("$FLIP", run_name="__main__")
+PY
+flip_denied() { TMPDIR="$WORK/tmp" python3 "$WORK/denied.py" "$FLIP" "$@" >"$OUT" 2>"$WORK/err"; }
+rc=0
+flip_denied confirm --repo "$REPO" --before "$BASE" --after "$AFTER" --test test_calc.py -- python3 -B -c 'pass' || rc=$?
+report "$([[ "$rc" == 1 ]] && echo 1 || echo 0)" "a finished group that cannot be signalled is no error" \
+  "rc=$rc want 1: $(head -c 400 "$WORK/err")"
+
 expect "neither side gets the git directory" 1 '.head_rc != 0 and .flipped == false' \
   run --repo "$REPO" --base "$BASE" --test test_calc.py -- test -e .git
 g worktree add -q "$WORK/linked" HEAD

@@ -42,7 +42,8 @@ run_hook() {
   local payload="$1"
   shift
   RC=0
-  ERR=$(printf '%s' "$payload" | env "$@" bash "$HOOK" 2>&1 >/dev/null) || RC=$?
+  # The hook may exit before it reads its input. With pipefail, a pipe would then report SIGPIPE.
+  ERR=$(env "$@" bash "$HOOK" <<<"$payload" 2>&1 >/dev/null) || RC=$?
 }
 
 edit_payload() {
