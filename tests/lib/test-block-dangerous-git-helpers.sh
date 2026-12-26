@@ -12,9 +12,11 @@ fi
 fail=0
 pass=0
 
+# A block counts only with a verdict: a guard that crashed also exits 2.
 _assert_hook_outcome() {
   local expect="$1" desc="$2" rc="$3" out="$4"
-  if [[ "$expect" == "block" && "$rc" == "2" ]] || [[ "$expect" == "allow" && "$rc" == "0" ]]; then
+  if [[ "$expect" == "block" && "$rc" == "2" && "$out" == *"BLOCKED: "* && "$out" != *"failing closed"* ]] \
+    || [[ "$expect" == "allow" && "$rc" == "0" ]]; then
     printf 'PASS  [%s] %-30s rc=%s\n' "$expect" "$desc" "$rc"
     pass=$((pass+1))
   else

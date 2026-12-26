@@ -9,11 +9,14 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 fail=0
 expect() {
-  local name="$1" want="$2" command="$3" rc=0 payload
+  local name="$1" want="$2" command="$3" rc=0 payload out
   payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$command")
-  printf '%s' "$payload" | bash .claude/scripts/hook-dispatch.sh gh-api-read-guard.sh >/dev/null 2>&1 || rc=$?
+  out=$(printf '%s' "$payload" | bash .claude/scripts/hook-dispatch.sh gh-api-read-guard.sh 2>&1) || rc=$?
   if [ "$rc" -ne "$want" ]; then
     echo "FAIL: $name: expected exit $want, got $rc"
+    fail=1
+  elif [ "$want" -eq 2 ] && { [[ "$out" != *"BLOCKED by gh-api-read-guard: "* ]] || [[ "$out" == *"failing closed"* ]]; }; then
+    echo "FAIL: $name: denied without a verdict: $out"
     fail=1
   else
     echo "ok: $name"
@@ -39,4 +42,20 @@ expect "env prefix does not hide the write flag" 2 'FOO=1 gh api repos/a/b -f bo
 expect "quoted text that mentions gh api is not a call" 0 'echo "gh api repos/a/b -f body=x"'
 expect "a quoted method flag still declares the method" 0 'gh api repos/a/b "-X" POST -f body=x'
 expect "a quoted GET carrying a write flag is denied" 2 'gh api repos/a/b "-X" GET -f body=x'
+
+# An exit code the hook does not know is not a pass.
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage/hooks" "$stage/lib" "$stage/scripts"
+cp .claude/hooks/gh-api-read-guard.sh "$stage/hooks/"
+cp .claude/lib/*.sh "$stage/lib/"
+printf 'raise SystemExit(3)\n' >"$stage/scripts/external-write-action.py"
+rc=0
+out=$(printf '{}' | bash "$stage/hooks/gh-api-read-guard.sh" 2>&1) || rc=$?
+if [ "$rc" -eq 2 ] && [[ "$out" == *"could not inspect this command (exit 3)"* ]]; then
+  echo "ok: an unknown exit code from the scan is denied"
+else
+  echo "FAIL: an unknown exit code from the scan is denied: rc=$rc $out"
+  fail=1
+fi
 exit "$fail"

@@ -35,7 +35,11 @@ assert_agent_contract() {
   assert_file "${agent} exists" "$path"
   if [[ -f "$path" ]]; then
     assert_contains "${agent} has matching name" "$path" "name: ${agent}"
-    assert_contains "${agent} has minimal read-only tools" "$path" "tools: Read, Grep, Glob"
+    if [[ "$(grep '^tools:' "$path" | tr -d '\r')" == "tools: Read, Grep, Glob" ]]; then
+      pass "${agent} has exactly the read-only tools"
+    else
+      fail "${agent} has exactly the read-only tools"
+    fi
     assert_contains "${agent} uses plan permissions" "$path" "permissionMode: plan"
     assert_contains "${agent} runs in background" "$path" "background: true"
     assert_contains "${agent} references output contract" "$path" ".claude/docs/subagent-output-contract.md"
