@@ -29,6 +29,16 @@ expect_rc() {
   fi
 }
 
+# expect_retained <name> <reason> <command...>: exit code 3 also means a successful
+# claim, so a refusal has to name its reason and leave the worktree where it was.
+expect_retained() {
+  local name=$1 reason=$2
+  shift 2
+  expect_rc "$name" 3 "$@"
+  grep -qF -- "$reason" "$TMP/err" || fail "$name: reason is not '$reason' ($(tr '\n' ' ' <"$TMP/err"))"
+  [[ $(linked_worktree_path) == "$CASE_WT" ]] || fail "$name: worktree moved"
+}
+
 new_case() {
   local name=$1
   local base="$TMP/$name"
@@ -150,29 +160,27 @@ claimed_path=$(linked_worktree_path)
 [[ ! -e "$CASE_WT" ]] || fail "clean worktree original path still exists"
 linked_worktree_is_locked "$claimed_path" || fail "clean claimed worktree is not locked"
 CASE_WT=$claimed_path
-expect_rc "locked claimed worktree is not claimed again" 3 run_helper
-[[ $(linked_worktree_path) == "$claimed_path" ]] || fail "locked claimed worktree moved again"
+expect_retained "locked claimed worktree is not claimed again" "worktree is locked: nase cleanup quarantine" run_helper
 
 new_case tracked
 printf 'changed\n' >>"$CASE_WT/tracked.txt"
-expect_rc "tracked change retains worktree" 3 run_helper
+expect_retained "tracked change retains worktree" "worktree has tracked, untracked, ignored, or submodule changes" run_helper
 [[ -d "$CASE_WT" ]] || fail "tracked worktree was deleted"
 
 new_case untracked
 printf 'new\n' >"$CASE_WT/new.txt"
-expect_rc "untracked file retains worktree" 3 run_helper
+expect_retained "untracked file retains worktree" "worktree has tracked, untracked, ignored, or submodule changes" run_helper
 
 new_case ignored
 mkdir -p "$CASE_WT/ignored"
 printf 'build\n' >"$CASE_WT/ignored/output.bin"
-expect_rc "ignored file retains worktree" 3 run_helper
+expect_retained "ignored file retains worktree" "worktree has tracked, untracked, ignored, or submodule changes" run_helper
 
 new_case assume-unchanged
 git -C "$CASE_WT" update-index --assume-unchanged tracked.txt
 printf 'assume hidden bytes\n' >"$CASE_WT/tracked.txt"
-expect_rc "assume-unchanged content is retained before move" 3 run_helper
+expect_retained "assume-unchanged content is retained before move" "worktree index contains hidden-change flags" run_helper
 [[ $(<"$CASE_WT/tracked.txt") == "assume hidden bytes" ]] || fail "assume-unchanged bytes were changed"
-[[ $(linked_worktree_path) == "$CASE_WT" ]] || fail "assume-unchanged worktree moved"
 
 new_case skip-worktree
 odd_path=$'odd\nname.txt'
@@ -191,9 +199,8 @@ git -C "$CASE_WT" push -q origin feature
 CASE_HEAD=$(git -C "$CASE_WT" rev-parse HEAD)
 git -C "$CASE_WT" update-index --skip-worktree -- "$odd_path"
 printf 'skip hidden bytes\n' >"$CASE_WT/$odd_path"
-expect_rc "skip-worktree unusual path content is retained before move" 3 run_helper
+expect_retained "skip-worktree unusual path content is retained before move" "worktree index contains hidden-change flags" run_helper
 [[ $(<"$CASE_WT/$odd_path") == "skip hidden bytes" ]] || fail "skip-worktree bytes were changed"
-[[ $(linked_worktree_path) == "$CASE_WT" ]] || fail "skip-worktree worktree moved"
 
 new_case fsmonitor-valid
 fsmonitor_supported=false
@@ -205,9 +212,8 @@ if git -C "$CASE_WT" config core.fsmonitor true &&
 fi
 if [[ $fsmonitor_supported == true ]]; then
   printf 'fsmonitor hidden bytes\n' >"$CASE_WT/tracked.txt"
-  expect_rc "fsmonitor-valid content is retained before move" 3 run_helper
+  expect_retained "fsmonitor-valid content is retained before move" "RETAINED: worktree " run_helper
   [[ $(<"$CASE_WT/tracked.txt") == "fsmonitor hidden bytes" ]] || fail "fsmonitor-valid bytes were changed"
-  [[ $(linked_worktree_path) == "$CASE_WT" ]] || fail "fsmonitor-valid worktree moved"
 else
   pass "fsmonitor-valid regression skipped: local Git did not expose the flag"
 fi
@@ -237,27 +243,32 @@ claimed_path=$(linked_worktree_path)
 
 new_case locked
 git -C "$CASE_REPO" worktree lock --reason test-lock "$CASE_WT"
-expect_rc "locked worktree is retained" 3 run_helper
+expect_retained "locked worktree is retained" "worktree is locked: test-lock" run_helper
 
 new_case in-progress
 git_path=$(git -C "$CASE_WT" rev-parse --git-path MERGE_HEAD)
 printf '%s\n' "$CASE_HEAD" >"$git_path"
-expect_rc "in-progress Git state retains worktree" 3 run_helper
+expect_retained "in-progress Git state retains worktree" "Git operation in progress: MERGE_HEAD" run_helper
 
 new_case remote-mismatch
 printf 'remote advance\n' >>"$CASE_REPO/tracked.txt"
 git -C "$CASE_REPO" add tracked.txt
 git -C "$CASE_REPO" commit -qm advance
 git -C "$CASE_REPO" push -q origin main:feature
-expect_rc "remote SHA mismatch retains worktree" 3 run_helper
+expect_retained "remote SHA mismatch retains worktree" "does not resolve exactly to expected $CASE_HEAD" run_helper
+
+new_case head-mismatch
+CASE_HEAD=$(git -C "$CASE_WT" rev-parse HEAD)
+git -C "$CASE_WT" commit -q --allow-empty -m 'not pushed'
+expect_retained "HEAD other than the expected one retains worktree" "does not match expected $CASE_HEAD" run_helper
 
 new_case offline
 git -C "$CASE_REPO" remote set-url origin "$CASE_BASE/missing.git"
-expect_rc "offline remote retains worktree" 3 run_helper
+expect_retained "offline remote retains worktree" "could not verify origin/refs/heads/feature" run_helper
 
 new_case primary
 PRIMARY_HEAD=$(git -C "$CASE_REPO" rev-parse HEAD)
-expect_rc "primary worktree is never removed" 3 python3 "$HELPER" \
+expect_retained "primary worktree is never removed" "refusing to remove primary worktree" python3 "$HELPER" \
   --repo "$CASE_REPO" --worktree "$CASE_REPO" --remote origin \
   --remote-ref refs/heads/main --expected-head "$PRIMARY_HEAD"
 
@@ -311,7 +322,7 @@ CASE_HEAD=$(git -C "$CASE_WT" rev-parse HEAD)
 sub_exclude=$(git -C "$CASE_WT/deps/sub" rev-parse --git-path info/exclude)
 printf 'ignored.bin\n' >>"$sub_exclude"
 printf 'ignored submodule content\n' >"$CASE_WT/deps/sub/ignored.bin"
-expect_rc "ignored content inside submodule retains worktree" 3 run_helper
+expect_retained "ignored content inside submodule retains worktree" "worktree has tracked, untracked, ignored, or submodule changes" run_helper
 
 new_case invalid
 expect_rc "short expected OID is invalid input" 2 python3 "$HELPER" \

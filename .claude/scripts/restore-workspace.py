@@ -629,7 +629,14 @@ def extract_candidate(
     try:
         if archive.suffix.lower() == ".zip":
             candidate.mkdir(mode=0o700)
-            extract_zip(archive, candidate, members)
+            try:
+                extract_zip(archive, candidate, members)
+            except (RestoreError, OSError):
+                raise
+            except Exception as exc:
+                # Each codec has its own error type, and zipfile adds plain RuntimeError
+                # and UnicodeDecodeError, so a list of types would miss some.
+                raise RestoreError(f"cannot extract zip archive: {exc}") from exc
         else:
             extraction = parent / f".{root.name}-restore-extract-{transaction_id}"
             extraction.mkdir(mode=0o700)
@@ -774,10 +781,16 @@ def promote_candidate(root: Path, journal: dict[str, Any]) -> None:
         )
     validate_recovery_candidate(candidate, journal.get("candidate_inventory_hash"))
     candidate.rename(workspace)
-    fsync_dir(root)
-    fsync_dir(root.parent)
-    journal["state"] = "new_promoted"
-    write_journal(root, journal)
+    try:
+        fsync_dir(root)
+        fsync_dir(root.parent)
+        journal["state"] = "new_promoted"
+        write_journal(root, journal)
+    except Exception:
+        # Recovery refuses a live workspace that the journal does not call promoted.
+        with contextlib.suppress(OSError):
+            workspace.rename(candidate)
+        raise
 
 
 def finish_promoted(root: Path, journal: dict[str, Any]) -> dict[str, Any]:
@@ -1016,6 +1029,13 @@ def recover_restore(root: Path) -> dict[str, Any]:
                 except RestoreError as exc:
                     return rollback_invalid_candidate(root, journal, paths, exc)
                 return finish_promoted(root, journal)
+            if (
+                state == "new_promoted"
+                and not workspace.exists()
+                and candidate.exists()
+            ):
+                # The journal reached the disk, then its write failed and undid the rename.
+                state = "old_moved"
             if state == "old_moved":
                 if workspace.exists():
                     raise foreign_workspace_error(root, paths)

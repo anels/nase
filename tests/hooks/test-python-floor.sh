@@ -16,13 +16,22 @@ failures=0
 source "$ROOT/tests/lib/assert.sh"
 source "$ROOT/.claude/lib/python-floor.sh"
 
-# A python3 that always fails the version probe.
-mkdir -p "$TMPROOT/fakebin"
+# A python3 that runs the real probe but reports the version in FAKE_VERSION.
+REAL_PYTHON=$(command -v python3)
+export REAL_PYTHON FAKE_VERSION="3, 13"
+mkdir -p "$TMPROOT/fakebin" "$TMPROOT/brokenbin"
 cat >"$TMPROOT/fakebin/python3" <<'SH'
 #!/usr/bin/env bash
-exit 1
+code=$2
+shift 2
+exec "$REAL_PYTHON" -c "import sys; sys.version_info = ($FAKE_VERSION, 0); exec(sys.argv.pop(1))" "$code" "$@"
 SH
-chmod +x "$TMPROOT/fakebin/python3"
+# A python3 that is on PATH but does not start.
+cat >"$TMPROOT/brokenbin/python3" <<'SH'
+#!/usr/bin/env bash
+exit 49
+SH
+chmod +x "$TMPROOT/fakebin/python3" "$TMPROOT/brokenbin/python3"
 mkdir -p "$TMPROOT/emptybin"
 
 # --- 1. the real interpreter meets the floor ---
@@ -39,11 +48,31 @@ PATH="$TMPROOT/fakebin:$PATH" nase_python_floor_check demo >"$TMPROOT/old.out" 2
 rc=$?
 set -e
 [[ "$rc" == 1 ]] && pass "old python3 exits 1" || fail "old python3 exits 1 (rc=$rc)"
-assert_contains "old python3 message names the floor" "$TMPROOT/old.err" "python3 >= 3.14 is required"
+assert_contains "old python3 message names the floor and the version" "$TMPROOT/old.err" \
+  "python3 >= 3.14 is required (found 3.13)"
 [[ "$(wc -l <"$TMPROOT/old.err" | tr -d ' ')" == 1 ]] && pass "old python3 prints one line" \
   || fail "old python3 prints one line ($(cat "$TMPROOT/old.err"))"
 
-# --- 3. no python3 at all ---
+for case in "2, 15:1" "3, 9:1" "3, 14:0" "3, 15:0" "4, 0:0"; do
+  set +e
+  FAKE_VERSION=${case%:*} PATH="$TMPROOT/fakebin:$PATH" nase_python_floor_check demo >/dev/null 2>&1
+  rc=$?
+  set -e
+  [[ "$rc" == "${case#*:}" ]] && pass "version (${case%:*}) returns ${case#*:}" \
+    || fail "version (${case%:*}) returns ${case#*:} (rc=$rc)"
+done
+
+# --- 3. a python3 that does not start is not called old ---
+set +e
+PATH="$TMPROOT/brokenbin:$PATH" nase_python_floor_check demo >"$TMPROOT/broken.out" 2>"$TMPROOT/broken.err"
+rc=$?
+set -e
+[[ "$rc" == 3 ]] && pass "python3 that does not start exits 3" || fail "python3 that does not start exits 3 (rc=$rc)"
+assert_contains "start failure names the exit code" "$TMPROOT/broken.err" "python3 did not start (exit 49)"
+[[ "$(wc -l <"$TMPROOT/broken.err" | tr -d ' ')" == 1 ]] && pass "start failure prints one line" \
+  || fail "start failure prints one line ($(cat "$TMPROOT/broken.err"))"
+
+# --- no python3 at all ---
 set +e
 PATH="$TMPROOT/emptybin" nase_python_floor_check demo >"$TMPROOT/none.out" 2>"$TMPROOT/none.err"
 rc=$?
@@ -67,6 +96,13 @@ NASE_ROOT="$fixture" PATH="$TMPROOT/fakebin:$PATH" \
 rc=$?
 set -e
 [[ "$rc" == 2 ]] && pass "guard fails closed below the floor" || fail "guard fails closed below the floor (rc=$rc)"
+set +e
+NASE_ROOT="$fixture" PATH="$TMPROOT/brokenbin:$PATH" \
+  bash .claude/scripts/hook-dispatch.sh block-dangerous-git.sh >/dev/null 2>&1
+rc=$?
+set -e
+[[ "$rc" == 2 ]] && pass "guard fails closed when python3 does not start" \
+  || fail "guard fails closed when python3 does not start (rc=$rc)"
 [[ ! -e "$TMPROOT/block-dangerous-git.sh.ran" ]] && pass "guard body did not run" || fail "guard body did not run"
 set +e
 NASE_ROOT="$fixture" PATH="$TMPROOT/fakebin:$PATH" \

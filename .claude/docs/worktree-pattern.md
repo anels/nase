@@ -172,8 +172,8 @@ merge deletes the remote branch, so a ref check cannot tell a merged branch from
 work.
 
 `apply` re-checks each item before removal because a session can commit into a worktree
-after the scan. It skips anything that now holds tracked or untracked changes, moved
-HEAD, or sits outside the root, refuses a report whose root differs from its own
+after the scan. It skips anything that now holds tracked or untracked changes, holds
+ignored files while it is not stale, moved HEAD, or sits outside the root, refuses a report whose root differs from its own
 `--root`, never passes `--force`, and prunes afterwards. Deletion is permanent, so the
 skill asks the user once between the two commands; the script never prompts. Ignored
 files inside a removed worktree, `.env`-style local-only files included, are deleted
