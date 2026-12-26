@@ -2,6 +2,9 @@
 # Setup shared by test-stop-backup-safety.sh, test-stop-backup-archive.sh and
 # test-stop-backup-locks.sh. Source it after ROOT is set.
 
+# The hook prefers NASE_ROOT to the repo it runs in. Never inherit a real workspace.
+unset NASE_ROOT
+
 source "$ROOT/tests/lib/stage-scripts.sh"
 HOOK="$ROOT/.claude/hooks/stop-backup.sh"
 

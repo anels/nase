@@ -2,6 +2,8 @@
 # Regression test for the stop-backup entry shim: it fails open with a visible
 # message when the runtime or the Python body is missing.
 set -uo pipefail
+# The hook prefers NASE_ROOT to the repo it runs in. Never inherit a real workspace.
+unset NASE_ROOT
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 cd "$ROOT" || exit 1

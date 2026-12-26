@@ -54,39 +54,85 @@ assert_exit "zero retention count still backs up" 0 "$rc" "$out"
 assert_output_contains "zero retention count warns" "$out" "invalid retention clause"
 assert_exit "zero retention count cannot delete the new archive" 1 "$(count_archives "$target")" "$out"
 
-# A required replacement must not fail when the current second still maps to
-# the changed archive's existing name.
+# --- a frozen clock: cases that depend on the exact second or day ----------------------
+# The hook reads the time in Python, so the clock is frozen there. Only time.sleep moves it.
+clockdir="$fixture/frozen-clock"
+mkdir -p "$clockdir"
+cat > "$clockdir/sitecustomize.py" <<'PY'
+import datetime
+import time
+
+_slept = 0
+
+
+class _FrozenClock(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2030, 1, 20, 3, 4, 5, tzinfo=tz) + datetime.timedelta(seconds=_slept)
+
+
+def _sleep(seconds):
+    global _slept
+    _slept += seconds
+
+
+datetime.datetime = _FrozenClock
+time.sleep = _sleep
+PY
+
+# The name for this second is taken: the older archive stays, and the backup gets the next.
 repo="$fixture/same-second-collision-repo"
 target="$fixture/same-second-collision-backups"
 make_repo "$repo"
+mkdir -p "$target"
 printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
-out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+printf 'older archive\n' > "$target/nase-backup-20300120-030405.zip"
+out=$(cd "$repo" && PYTHONPATH="$clockdir" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
-assert_exit "same-second collision seed backup succeeds" 0 "$rc" "$out"
-latest_archive=$(ls -1 "$target"/nase-backup-*.zip | sort | tail -1)
-collision_timestamp=$(basename "$latest_archive" | sed 's/^nase-backup-//; s/\.zip$//')
-: > "$latest_archive"
-collisionbin="$fixture/collisionbin"
-mkdir -p "$collisionbin"
-cp "$fakebin/zip" "$fakebin/7z" "$collisionbin/"
-cat > "$collisionbin/date" <<'SH'
+assert_exit "same-second collision still publishes" 0 "$rc" "$out"
+assert_exit "same-second collision keeps the older archive" "older archive" \
+  "$(cat "$target/nase-backup-20300120-030405.zip")" "$out"
+assert_exit "same-second collision takes the next free second" 1 \
+  "$(find "$target" -name 'nase-backup-20300120-030406.zip' | wc -l | tr -d ' ')" "$out"
+
+# Another writer takes the name while this run is still archiving.
+repo="$fixture/late-collision-repo"
+target="$fixture/late-collision-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+latebin="$fixture/latebin"
+mkdir -p "$latebin"
+cp "$fakebin/7z" "$latebin/7z"
+cat > "$latebin/zip" <<SH
 #!/usr/bin/env bash
-if [ "${1:-}" = '+%Y%m%d-%H%M%S' ] && mkdir "$NASE_DATE_ONCE" 2>/dev/null; then
-  printf '%s\n' "$NASE_COLLISION_TIMESTAMP"
-  exit 0
-fi
-exec "$NASE_REAL_DATE" "$@"
+printf 'other writer\n' > "$target/nase-backup-20300120-030405.zip"
+exec "$fakebin/zip" "\$@"
 SH
-chmod +x "$collisionbin/date"
-out=$(cd "$repo" \
-  && NASE_COLLISION_TIMESTAMP="$collision_timestamp" \
-  NASE_DATE_ONCE="$fixture/date-once" \
-  NASE_REAL_DATE="$(command -v date)" \
-  PATH="$collisionbin:$SYSPATH" \
-  bash .claude/hooks/stop-backup.sh 2>&1)
+chmod +x "$latebin/zip"
+out=$(cd "$repo" && PYTHONPATH="$clockdir" PATH="$latebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
-assert_exit "same-second collision publishes a replacement" 0 "$rc" "$out"
-assert_exit "same-second collision preserves both archives" 2 "$(count_archives "$target")" "$out"
+assert_exit "a name taken during the archive step fails the run" 1 "$rc" "$out"
+assert_output_contains "a name taken during the archive step is reported" "$out" \
+  "validated backup snapshot could not be published"
+assert_exit "a name taken during the archive step keeps the other file" "other writer" \
+  "$(cat "$target/nase-backup-20300120-030405.zip")" "$out"
+
+# The oldest day that days:N keeps is N days ago.
+repo="$fixture/retention-boundary-repo"
+target="$fixture/retention-boundary-backups"
+make_repo "$repo"
+mkdir -p "$target"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+printf 'backup_retention: days:10\nbackup_min_interval_minutes: 0\n' > "$repo/workspace/config.md"
+for day in 20300109 20300110 20300119; do
+  printf 'placeholder\n' > "$target/nase-backup-$day-000000.zip"
+done
+out=$(cd "$repo" && PYTHONPATH="$clockdir" PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "retention boundary run succeeds" 0 "$rc" "$out"
+assert_exit "days:10 deletes day 11 and keeps day 10" \
+  "nase-backup-20300110-000000.zip nase-backup-20300119-000000.zip nase-backup-20300120-030405.zip " \
+  "$(cd "$target" && printf '%s ' nase-backup-*.zip)" "$out"
 
 # --- minimum-interval throttle --------------------------------------------------------
 # `Stop` fires once per assistant turn, so a working session reaches the hook every few

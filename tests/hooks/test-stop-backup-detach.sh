@@ -5,6 +5,8 @@
 # Run from repo root:  bash tests/hooks/test-stop-backup-detach.sh
 
 set -uo pipefail
+# The hook prefers NASE_ROOT to the repo it runs in. Never inherit a real workspace.
+unset NASE_ROOT
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 source "$ROOT/tests/lib/stage-scripts.sh"
