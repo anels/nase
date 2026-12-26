@@ -45,6 +45,7 @@ mkdir "$repo/workspace/kb"
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?
 assert_exit "kb/ alone is enough for a backup" 0 "$rc" "$out"
+assert_exit "a kb/-only workspace publishes one backup" 1 "$(count_archives "$target")" "$out"
 
 # A case-variant spelling of a path inside the workspace is the same directory on
 # macOS and Windows; the guard compares case-insensitively so it is refused even on
