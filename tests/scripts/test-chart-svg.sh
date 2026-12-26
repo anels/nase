@@ -81,8 +81,8 @@ check_contains "line: emits a cubic path" "$ln" '<path class="chart-ink" d="M'
 check_contains "line: labels the y axis" "$ln" ">merges<"
 # A centred label on either end hangs outside the viewBox and the capture slices
 # it, so the two ends anchor inward.
-check_contains "line: first label anchors start" "$ln" 'chart-tick-start'
-check_contains "line: last label anchors end" "$ln" 'chart-tick-end'
+check_contains "line: first label anchors start" "$ln" 'class="chart-tick chart-tick-start" x='
+check_contains "line: last label anchors end" "$ln" 'class="chart-tick chart-tick-end" x='
 check_contains "line: nices the y domain to a whole step" "$ln" ">12<"
 check_absent "line: no script" "$ln" "<script"
 

@@ -296,6 +296,17 @@ class Review(unittest.TestCase):
         self.finding["premises"] = {}
         self.pending("missing premise: trigger")
 
+    def test_unsafe_or_duplicate_finding_is_not_drafted(self):
+        self.fixture()
+        for key in ("safe", "deduped"):
+            original = self.finding[key]
+            for value in (False, None):
+                with self.subTest(key=key, value=value):
+                    self.finding[key] = value
+                    self.assertEqual(self.decide()["draft_ids"], [])
+            self.finding[key] = original
+        self.assertEqual(self.decide()["draft_ids"], ["cache"])
+
     def test_citation(self):
         self.fixture()
         self.data["public"]["cache"]["inline"] = "See `absent.ts:999`"

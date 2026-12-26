@@ -186,6 +186,15 @@ fresh_rc=$?
 assert_cmd "move-existing rejects negative age" test "$fresh_rc" = "2"
 assert_cmd "move-existing preserves fresh source" grep -qx 'fresh content' "$fresh_source"
 assert_cmd "move-existing creates no fresh destination" test ! -e "$fresh_destination"
+python3 "$SCRIPT" move-existing \
+  --root "$TMPROOT" \
+  --target workspace/efforts/done/fresh.md \
+  --destination workspace/efforts/archive/2026/fresh.md \
+  --older-than-days 1 > "$TMPROOT/fresh.out" 2> "$TMPROOT/fresh.err"
+fresh_rc=$?
+assert_cmd "move-existing refuses a file younger than the limit" test "$fresh_rc" = "3"
+assert_cmd "move-existing names the age limit" grep -q 'Source is not older than 1 days' "$TMPROOT/fresh.err"
+assert_cmd "a refused young file stays in place" grep -qx 'fresh content' "$fresh_source"
 
 symlink_source="$TMPROOT/workspace/efforts/done/symlink.md"
 if make_symlink archive/2026/archive-me.md "$symlink_source"; then

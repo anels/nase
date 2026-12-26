@@ -52,7 +52,7 @@ fi
 : > "$CSV"
 for i in $(seq 0 29); do
   day=$(python3 -c "import datetime,sys; print((datetime.date(2026,3,2)+datetime.timedelta(days=int(sys.argv[1]))).isoformat())" "$i")
-  printf '%s,1,0,0\n' "$day" >> "$CSV"
+  printf '%s,%s,0,0\n' "$day" "$((i + 1))" >> "$CSV"
 done
 
 out=$(python3 "$SCRIPT" --daily-csv "$CSV" --start 2026-03-02 --end 2026-03-31 2>&1)
@@ -63,6 +63,12 @@ if grep -qE -- "W[0-9]+" <<< "$out"; then
   ok "a range over 14 days buckets per ISO week"
 else
   bad "a range over 14 days buckets per ISO week" "$out"
+fi
+
+if [ "$(tail -n 1 <<< "$out" | xargs)" = "28 77 126 175 59" ]; then
+  ok "a week bucket holds the sum of its days"
+else
+  bad "a week bucket holds the sum of its days" "$out"
 fi
 
 # --- malformed input is skipped, never crashes and never miscounts ---------

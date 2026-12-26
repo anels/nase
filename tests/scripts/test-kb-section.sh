@@ -73,6 +73,11 @@ python3 "$SCRIPT" replace "$KB" "Beta" --content-file "$FIXTURE/new.md" --out "$
 check "replace writes the proposed file" "$(grep -q 'new beta body' "$FIXTURE/out.md" && ! grep -q '^beta body' "$FIXTURE/out.md" && grep -q 'gamma body' "$FIXTURE/out.md" && echo 1 || echo 0)"
 check "replace leaves the source untouched" "$(grep -q '^beta body' "$KB" && echo 1 || echo 0)"
 
+cp "$KB" "$FIXTURE/before.md"
+out=$(python3 "$SCRIPT" replace "$KB" "Beta" --content-file "$FIXTURE/new.md" --out "$FIXTURE/./kb.md" 2>&1)
+rc=$?
+check "replace refuses to write over its source" "$([ "$rc" = 1 ] && grep -q 'must not be the same file' <<< "$out" && cmp -s "$KB" "$FIXTURE/before.md" && echo 1 || echo 0)" "rc=$rc $out"
+
 printf 'appended line\n' > "$FIXTURE/add.md"
 python3 "$SCRIPT" append-under "$KB" "Alpha" --content-file "$FIXTURE/add.md" --out "$FIXTURE/out2.md"
 check "append-under lands after the section end" "$(awk '/child body/{c=NR} /appended line/{a=NR} /^## Beta/{b=NR} END{print (c<a && a<b)?1:0}' "$FIXTURE/out2.md")"

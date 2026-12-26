@@ -297,6 +297,51 @@ PY
 check "attach: refresh embeds the new media id" "$reattach" \
   "rc=0 calls=[('update', 'att500')] fresh=True stale=False"
 
+# --- one failed upload in a page is a failed attach, and the other one is kept ---
+partial=$(python3 - "$SCRIPT" "$WORK/partial" <<'PY'
+import contextlib, importlib.util, io, json, sys, types, urllib.error
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("cp", sys.argv[1])
+cp = importlib.util.module_from_spec(spec)
+sys.modules["cp"] = cp
+spec.loader.exec_module(cp)
+
+out = Path(sys.argv[2])
+(out / "assets").mkdir(parents=True)
+visuals = []
+for name in ("a.png", "b.png"):
+    (out / "assets" / name).write_bytes(b"x")
+    visuals.append({"png": name, "width": 10, "height": 10, "status": "pending"})
+(out / "body.html").write_text("body", encoding="utf-8")
+page = {"index": 0, "visuals": visuals, "body_file": str(out / "body.html")}
+(out / "plan.json").write_text(json.dumps({"pages": [page]}), encoding="utf-8")
+
+cp.api_token = lambda service, account: "token"
+cp.resolve_site = lambda site: "example.atlassian.net"
+cp.existing_attachments = lambda *a, **k: {}
+cp.replace_placeholder = lambda body, png, node: (body, True)
+
+
+def upload(site, email, token, page_id, path):
+    if path.endswith("b.png"):
+        raise urllib.error.HTTPError("https://example.atlassian.net", 500, "x", {}, None)
+    return {"results": [{"extensions": {"fileId": "id-a"}}]}
+
+
+cp.upload_attachment = upload
+args = types.SimpleNamespace(
+    plan=str(out / "plan.json"), page_index=0, page_id="900", account="a@b.c",
+    site=None, keychain_service="svc",
+)
+with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+    rc = cp.cmd_attach(args)
+saved = json.loads((out / "plan.json").read_text(encoding="utf-8"))["pages"][0]["visuals"]
+print("rc=%s %s" % (rc, [v["status"] for v in saved]))
+PY
+)
+check "attach: a partial failure exits 1 and keeps the finished upload" "$partial" \
+  "rc=1 ['attached', 'attach-failed:http-500']"
+
 # --- --site is validated before any token read or network call -------------
 # The host is spliced into https://{site}/... next to a Basic-auth token, so
 # `evil.example#`, `evil.example/x` and `a.atlassian.net@evil.example` would send the

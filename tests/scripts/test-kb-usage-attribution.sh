@@ -97,7 +97,8 @@ old = datetime.now(timezone.utc) - timedelta(hours=13)
 payload["ts"] = old.strftime("%Y-%m-%dT%H:%M:%SZ")
 path.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
 PY
-rm -f "$fixture"/workspace/tmp/kb-active-skill-[0-9a-f]*.json
+find "$fixture/workspace/tmp" -name 'kb-active-skill-*.json' ! -name 'kb-active-skill-current.json' -delete
+assert_cmd "the expired context is still on disk" test -f "$stale"
 env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_SESSION_ID -u CLAUDE_SESSIONID python3 "$LOGGER" record \
   --root "$fixture" \
   --file "workspace/kb/projects/example.md" \

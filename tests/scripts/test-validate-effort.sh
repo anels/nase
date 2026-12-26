@@ -116,7 +116,6 @@ out=$(run_dir)
 assert_exit "clean docs pass" 0 "$?"
 assert_contains "summary counts eight docs" "$out" "8 file(s) checked, 0 error(s)"
 assert_contains "legacy proposed warns without failing" "$out" "legacy-status"
-assert_contains "summary reports zero errors" "$out" "0 error(s)"
 
 # --- frontmatter and vocabulary ---------------------------------------------
 
@@ -302,7 +301,7 @@ status: blocked
 blocked-by: fix-the-thing
 ---
 ## Lifecycle'
-out=$(run_dir)
+out=$(run_one blocked-resolved.md)
 assert_exit "resolved slug blocker fails" 1 "$?"
 assert_contains "resolved slug names the cleanup" "$out" "blocked-by-resolved"
 rm "$EFFORTS/done/fix-the-thing.md" "$EFFORTS/blocked-resolved.md" "$EFFORTS/blocked-active.md" \

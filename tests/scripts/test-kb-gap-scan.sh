@@ -62,6 +62,10 @@ cat > "$FIXTURE/tasks/lessons.md" <<'EOF'
 **When:** Platform-Monitoring deploy
 **Do:** not sure whether the owner field is populated before alert render.
 
+## code -- 2026-05-01 -- in-range lesson of another repo
+**When:** Other-Service deploy
+**Do:** not sure the lesson of another repo belongs here.
+
 ## code -- 2026-04-01 -- old literal lesson
 **When:** Platform-Monitoring deploy
 **Do:** not sure this old lesson should not appear for a May-only scan.
@@ -132,6 +136,7 @@ rc=$?
 assert_exit "T7: repo-filtered lessons scan exits 0" 0 "$rc"
 assert_contains "T7: matching lesson section kept" "$out" "owner field is populated"
 assert_not_contains "T7: old repo mention does not keep old lesson" "$out" "old lesson should not appear"
+assert_not_contains "T7: a lesson of another repo in the same file is dropped" "$out" "lesson of another repo"
 
 # ── Test 8: value-taking flags fail cleanly when missing values ──────────────
 out=$(bash "$SCRIPT" --logs-dir "$FIXTURE/logs" --since 2>&1)

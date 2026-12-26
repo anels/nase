@@ -467,13 +467,21 @@ with tempfile.TemporaryDirectory() as tmp:
     nase_fs.fsync_dir(tmp)
 '
 
-# The durability claim holds only if the directory fsync runs, and the crash that would
-# expose its absence is not something a test can stage. Pin the call instead.
-if grep -q 'fsync_dir(target.parent)' "$ROOT/.claude/scripts/nase_fs.py"; then
-  ok "atomic_write fsyncs the parent directory, not only the file"
-else
-  bad "atomic_write fsyncs the parent directory, not only the file"
-fi
+# The durability claim holds only if the directory fsync runs after the rename. A test cannot
+# stage the crash that would expose its absence, so record the calls instead.
+run_case "atomic_write fsyncs the parent directory after the rename" "$PRELUDE"'
+import os, tempfile
+calls = []
+real_replace = os.replace
+def replace(source, target):
+    calls.append("replace")
+    real_replace(source, target)
+nase_fs.os.replace = replace
+nase_fs.fsync_dir = lambda path: calls.append(pathlib.Path(path))
+with tempfile.TemporaryDirectory() as tmp:
+    nase_fs.atomic_write(pathlib.Path(tmp) / "f", b"x")
+    assert calls == ["replace", pathlib.Path(tmp)], calls
+'
 
 # --- nase_gh.failure_category ---------------------------------------------
 #
