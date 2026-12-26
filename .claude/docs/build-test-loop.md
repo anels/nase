@@ -79,7 +79,7 @@ If a commit on `origin/{default_branch}` modified the test within ~24-48h around
 
 ```bash
 git -C {worktree_path} fetch origin
-git -C {worktree_path} rebase origin/{default_branch}
+git -C {worktree_path} rebase --no-update-refs origin/{default_branch}
 ```
 
 If `git log` on the test path is empty in that window, the failure is real for this PR - proceed with normal diff-level diagnosis.

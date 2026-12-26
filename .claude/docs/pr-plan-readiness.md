@@ -56,7 +56,7 @@ A PR the design splits off because of a rollout or release boundary is usually `
 
 ## Stacking
 
-A stack is a chain of PRs in one repo where each PR targets the branch of the PR below it, and the bottom PR targets the default branch. PRs merge bottom-up. With a native stack, GitHub rebases and retargets the rest when the bottom PR merges. With a plain base chain GitHub does not rebase after a squash merge, so each child needs `git rebase --onto origin/{default_branch} {old_parent_head}` before it merges. `/nase:prep-merge` does not do that yet. Each reviewer sees only the diff of their own layer.
+A stack is a chain of PRs in one repo where each PR targets the branch of the PR below it, and the bottom PR targets the default branch. PRs merge bottom-up. With a native stack, GitHub rebases and retargets the rest when the bottom PR merges. With a plain base chain GitHub does not rebase after a squash merge, so each child needs `git rebase --no-update-refs --onto origin/{default_branch} {old_parent_head}` before it merges. `/nase:prep-merge` does not do that yet. Each reviewer sees only the diff of their own layer.
 
 A PR is **stackable** on a parent when all of these hold:
 

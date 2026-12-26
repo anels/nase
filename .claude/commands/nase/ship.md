@@ -36,7 +36,7 @@ Follow `.claude/docs/ship-playbook.md`. It owns the state, each phase, and the f
 | 2 | Read each validate recap with `ship-state.py recap`, order the stack with `ship-state.py select` | none |
 | 3-4 | Ask once for the whole stack, then run `/nase:validate` bottom-up until the first PR that is not `verified` | validate's own recaps |
 | 5-6 | Report `verified_run`, `ceiling` and the first blocker; log | local report and log |
-| 7-10 | `--advance`: find the child, rebase every open PR above the merged one in one `--update-refs` rebase, check each patch is unchanged | local worktree |
+| 7-10 | `--advance`: find the child, rebase every open PR above the merged one, bottom-up, check each patch is unchanged | local worktree |
 | 11 | One approval, then retarget the child if needed and push the cascade atomically | GitHub |
 | 12 | Advance report, log, worktree cleanup | local report and log |
 
