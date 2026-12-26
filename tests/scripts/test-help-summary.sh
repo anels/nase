@@ -130,6 +130,20 @@ fi
 fixture_readme=$(cat "$FIXTURE/README.md")
 assert_contains "catalog generator preserves following README sections" "$fixture_readme" "## Other section"
 
+cp "$FIXTURE/README.md" "$FIXTURE/readme.clean"
+python3 - "$FIXTURE/README.md" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+assert text.count("/nase:a`") == 1
+path.write_text(text.replace("/nase:a`", "/nase:renamed`"), encoding="utf-8")
+PY
+drift_out=$(python3 "$CATALOG" --root "$FIXTURE" --check-readme 2>&1)
+rc=$?
+assert_exit "a README that differs from the catalog fails the check" 1 "$rc"
+assert_contains "the drift is shown" "$drift_out" "/nase:renamed"
+mv "$FIXTURE/readme.clean" "$FIXTURE/README.md"
+
 create_command typo "Git workflows" 9 "invalid category fixture"
 bad_catalog=$(python3 "$CATALOG" --root "$FIXTURE" --format json 2>&1)
 rc=$?

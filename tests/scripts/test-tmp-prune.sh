@@ -77,6 +77,37 @@ assert_cmd "apply reports every target removed" json_is "$TMP/apply.json" "d['re
 assert_cmd "manifest lists exactly the deleted entries" \
   bash -c "[[ \$(cut -f1 '$TMP/manifest.tsv' | sort | tr '\n' ' ') == 'workspace/tmp/fsd-qa-b-r1.md workspace/tmp/old.md workspace/tmp/olddir workspace/tmp/stale-log-ref.md ' ]]"
 
+# One reference in each durable source. Each one alone must protect its entry.
+D="$TMP/durable"
+mkdir -p "$D/workspace/tmp"
+python3 - "$HELPER" "$D" <<'PY'
+import importlib.util, pathlib, sys
+sys.path.insert(0, str(pathlib.Path(sys.argv[1]).parent))
+spec = importlib.util.spec_from_file_location("tmp_prune", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+root = pathlib.Path(sys.argv[2])
+sources = [
+    "workspace/efforts/e.md", "workspace/kb/k.md", "workspace/tasks/t.md",
+    "workspace/journals/j.md", "workspace/recaps/r.md", "workspace/stats/s.md",
+    "workspace/context.md", "workspace/communication-style.md",
+    "workspace/confluence-publications.jsonl", "workspace/skills/s.md", ".claude/c.md",
+]
+missing = [d for d in module.DURABLE if not any(s == d or s.startswith(d + "/") for s in sources)]
+assert not missing, f"no case for {missing}"
+for number, source in enumerate(sources):
+    path = root / source
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"see workspace/tmp/entry-{number}.md\n", encoding="utf-8")
+    (root / f"workspace/tmp/entry-{number}.md").write_text("x", encoding="utf-8")
+(root / "workspace/tmp/loose.md").write_text("x", encoding="utf-8")
+PY
+assert_cmd "every durable source has a case" test "$?" -eq 0
+age 10 "$D"/workspace/tmp/*.md
+python3 "$HELPER" --root "$D" --json >"$TMP/durable.json"
+assert_cmd "a reference in any durable source protects its entry" \
+  json_is "$TMP/durable.json" "d['target_paths']==['workspace/tmp/loose.md'] and d['kept']['referenced']==11"
+
 printf x >"$T/second.md"
 age 10 "$T/second.md"
 python3 "$HELPER" --root "$R" --apply --manifest "$TMP/manifest.tsv" >/dev/null

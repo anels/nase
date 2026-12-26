@@ -65,6 +65,12 @@ else
   bad "a range over 14 days buckets per ISO week" "$out"
 fi
 
+if [ "$(tail -n 1 <<< "$out" | xargs)" = "7 7 7 7 2" ]; then
+  ok "a week bucket holds the sum of its days"
+else
+  bad "a week bucket holds the sum of its days" "$out"
+fi
+
 # --- malformed input is skipped, never crashes and never miscounts ---------
 
 printf '2026-03-02,3,0,0\nnot,a,valid,row\n2026-03-03\n\n2026-03-04,notanumber,0,0\n2026-03-05,4,0,0\n' > "$TMP/messy.csv"

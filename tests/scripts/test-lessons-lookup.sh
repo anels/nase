@@ -54,7 +54,7 @@ assert_cmd "an entry that names no term is left out" bash -c '! grep -q "Stage t
 out=$(python3 "$SCRIPT" --root "$FIXTURE" --path packages/sdk/src/commands/submit.ts)
 assert_cmd "a path match returns the entry that names the path" grep -q 'Parse the manifest path' <<<"$out"
 
-out=$(python3 "$SCRIPT" --root "$FIXTURE" --path src/commands/submit.ts)
+out=$(python3 "$SCRIPT" --root "$FIXTURE" --path other/place/submit.ts)
 assert_cmd "a path with no full match falls back to its file name" grep -q 'Parse the manifest path' <<<"$out"
 
 out=$(python3 "$SCRIPT" --root "$FIXTURE" --skill ddress-comm)
@@ -78,7 +78,11 @@ assert_cmd "a missing lessons file prints nothing" test -z "$out"
 assert_cmd "a missing lessons file exits 0" test "$rc" = 0
 
 out=$(python3 "$SCRIPT" --root "$FIXTURE" --term 'a(b[')
+assert_cmd "an unbalanced bracket in a term is not a regex error" test -z "$out"
+out=$(python3 "$SCRIPT" --root "$FIXTURE" --term 'packages.sdk')
 assert_cmd "regex characters in a term are matched literally" test -z "$out"
+out=$(python3 "$SCRIPT" --root "$FIXTURE" --term 'packages/sdk')
+assert_cmd "the literal form of that term does match" grep -q 'Parse the manifest path' <<<"$out"
 
 out=$(python3 "$SCRIPT" --root "$FIXTURE" --skill address-comments --limit 0)
 assert_cmd "--limit 0 prints nothing" test -z "$out"

@@ -399,7 +399,9 @@ def lint_frontmatter(text: str) -> list[str]:
 
 def test_every_command_frontmatter_is_bounded_and_ascii():
     offenders = []
-    for path in sorted(COMMAND_DIR.glob("*.md")):
+    commands = sorted(COMMAND_DIR.glob("*.md"))
+    assert commands
+    for path in commands:
         findings = lint_frontmatter(path.read_text(encoding="utf-8"))
         if findings:
             offenders.append(f"{path.name}: {'; '.join(findings)}")

@@ -834,19 +834,27 @@ PYEOF
 # branch-name fallback exactly when it is least sound, so an unknown head repo counts as
 # cross-repo.
 assert_cmd "unknown head repo counts as cross-repo, not same-repo" \
-  "$PYTHON_BIN" - "$SCRIPT" <<'PYEOF'
+  "$PYTHON_BIN" - "$SCRIPT" "$repo" <<'PYEOF'
 import importlib.util
+import json
 import sys
+from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("pr_github_helper", sys.argv[1])
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 pr = module.normalized_pr("acme", "widgets", 42)
-for metadata in ({"headRepository": None}, {}):
-    head_repo = (metadata.get("headRepository") or {}).get("nameWithOwner")
-    cross = head_repo is None or head_repo.lower() != pr["repo_full_name"].lower()
-    assert cross is True, metadata
+for head, want in (
+    ({"headRepository": None}, True),
+    ({}, True),
+    ({"headRepository": {"nameWithOwner": "someone/widgets"}}, True),
+    ({"headRepository": {"nameWithOwner": "Acme/Widgets"}}, False),
+):
+    metadata = {"baseRefName": "main", "headRefName": "feature/pr", **head}
+    module.run_gh = lambda *args, **kwargs: json.dumps(metadata)
+    scope = module.finding_scope(pr, Path(sys.argv[2]), [], 3)
+    assert scope["crossRepo"] is want, (head, scope)
 PYEOF
 
 assert_cmd "finding-scope answers diff scope per candidate without a per-finding git show" \

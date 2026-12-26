@@ -44,9 +44,9 @@ assert_cmd "same file only warns once" test ! -s "$TMPDIR_TEST/src-second.err"
   run_hook "tests/app.py" "$TMPDIR_TEST/tests-run"
   run_hook "workspace/app.py" "$TMPDIR_TEST/workspace-run"
 )
-assert_cmd "relative docs path skipped" test ! -s "$TMPDIR_TEST/docs-run.err"
-assert_cmd "relative tests path skipped" test ! -s "$TMPDIR_TEST/tests-run.err"
-assert_cmd "relative workspace path skipped" test ! -s "$TMPDIR_TEST/workspace-run.err"
+assert_cmd "relative docs path skipped" test ! -s "$TMPDIR_TEST/docs-run.out"
+assert_cmd "relative tests path skipped" test ! -s "$TMPDIR_TEST/tests-run.out"
+assert_cmd "relative workspace path skipped" test ! -s "$TMPDIR_TEST/workspace-run.out"
 
 # A Windows path uses backslashes. Off Windows a backslash is an ordinary filename
 # character, so the file is created under that literal name to get past the exists check.

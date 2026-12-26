@@ -5,6 +5,7 @@ the whole scan, and one slow checkout would hide every other repository's result
 """
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,4 +30,15 @@ def test_git_timeout_marks_the_repo_skipped(monkeypatch, tmp_path):
     monkeypatch.setattr(edge_scan.nase_git, "run", slow_git)
     info, hits = edge_scan.scan_repo({"repo": "r", "path": tmp_path}, [], timeout=3)
     assert info["skipped"] == "git timed out after 3s"
+    assert hits == []
+
+
+def test_git_grep_error_marks_the_repo_skipped(monkeypatch, tmp_path):
+    def broken_grep(repo, *args, **kwargs):
+        rc = 128 if args[0] == "grep" else 0
+        return subprocess.CompletedProcess(args, rc, "origin/main\n", "")
+
+    monkeypatch.setattr(edge_scan, "git", broken_grep)
+    info, hits = edge_scan.scan_repo({"repo": "r", "path": tmp_path}, [], timeout=3)
+    assert info["skipped"] == "git grep exit 128"
     assert hits == []

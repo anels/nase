@@ -126,8 +126,22 @@ state = module.push_state(module.Path(sys.argv[2]), fetch=True)
 module.git = real_git
 if state["push_state"] != "unknown" or state["is_pushed"] is not True:
     raise SystemExit(f"failed containment query read as {state['push_state']!r}")
+
+
+def slow_fetch(repo, *args, **kwargs):
+    if args[:1] == ("fetch",):
+        raise module.nase_git.GitTimeout(["git", *args], kwargs["timeout"])
+    if args[:1] == ("branch",):
+        return subprocess.CompletedProcess(args, 0, "", "")
+    return real_git(repo, *args, **kwargs)
+
+
+module.git = slow_fetch
+state = module.push_state(module.Path(sys.argv[2]), fetch=True)
+if state["push_state"] != "unknown" or state["is_pushed"] is not True:
+    raise SystemExit(f"timed-out fetch read as {state['push_state']!r}")
 PY
-assert_cmd "a failed containment query fails closed to unknown" test "$?" = 0
+assert_cmd "a failed containment query and a timed-out fetch fail closed to unknown" test "$?" = 0
 
 # A repo with no remotes has nothing to be published to, so skipping the refresh is safe.
 NOREMOTE="$TMPROOT/noremote"

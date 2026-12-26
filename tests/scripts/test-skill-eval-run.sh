@@ -141,7 +141,8 @@ assert_cmd "exact positive Skill tool use passes" run_routing routing-design-pos
 assert_cmd "target absence fails positive routing" expect_fail run_routing routing-design-positive fake-adjacent
 assert_cmd "adjacent invocation passes target near miss" run_routing routing-design-near-miss fake-adjacent 3
 assert_cmd "three agreeing repetitions pass" run_routing routing-design-positive fake-auto 3
-assert_cmd "timeout is an error" expect_fail run_routing routing-design-positive fake-timeout 1 1
+assert_cmd "timeout is an error" expect_fail run_routing routing-design-positive fake-timeout 1 1 "$TMPDIR_TEST/timeout-run"
+assert_cmd "the timeout is the recorded reason" jq -se 'length == 1 and .[0].result.reason == "timeout"' "$TMPDIR_TEST/timeout-run/"*.json
 assert_cmd "nonzero exit is an error" expect_fail run_routing routing-design-positive fake-error
 assert_cmd "reported cost above the per-call budget is an error" expect_fail run_routing routing-design-positive fake-over-budget
 assert_cmd "non-finite budget is rejected" expect_fail \

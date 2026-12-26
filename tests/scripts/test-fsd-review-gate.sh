@@ -169,23 +169,6 @@ class ReviewGateTests(unittest.TestCase):
             "contract_inventory_sha256": self.metadata["contract_inventory_sha256"],
         }
 
-    def axes(self) -> dict[str, dict[str, object]]:
-        result: dict[str, dict[str, object]] = {}
-        for axis in QUALITY_AXES:
-            if axis in {"correctness", "test_quality", "verification_evidence"}:
-                result[axis] = {
-                    "status": "PASS",
-                    "evidence": ["test_app.py:4"],
-                    "reason": "Behavior is directly asserted and the focused command passed.",
-                }
-            else:
-                result[axis] = {
-                    "status": "NOT_APPLICABLE",
-                    "evidence": [],
-                    "reason": "The candidate does not touch this risk surface.",
-                }
-        return result
-
     def precheck(
         self,
         result: dict[str, object],
@@ -672,6 +655,15 @@ class ReviewGateTests(unittest.TestCase):
         }
         self.assertEqual(self.reduce("combined", 1, result)["action"], "INVALID")
 
+        for axis in ("correctness", "test_quality", "verification_evidence"):
+            result = self.combined()
+            result["axes"][axis] = {
+                "status": "NOT_APPLICABLE",
+                "evidence": [],
+                "reason": "The candidate does not touch this risk surface.",
+            }
+            self.assertEqual(self.reduce("combined", 1, result)["action"], "INVALID", axis)
+
         result = self.combined()
         result["axes"]["correctness"]["status"] = []
         self.assertEqual(self.reduce("combined", 1, result)["action"], "INVALID")
@@ -884,6 +876,26 @@ class ReviewGateTests(unittest.TestCase):
         self.assertEqual(first["context_evidence_gaps"][0]["reason"], "symlink")
         terminal = self.reduce("combined", 2, self.combined(), state=state)
         self.assertEqual(terminal["terminal_status"], "blocked-evidence")
+
+    def test_gap_in_a_supplied_context_blocks_a_clean_result(self) -> None:
+        request = self.artifacts / "context-request.json"
+        self.write_json(
+            request,
+            {
+                "candidate_tree_oid": self.metadata["candidate_tree_oid"],
+                "base_oid": self.metadata["base_oid"],
+                "contract_inventory_sha256": self.metadata["contract_inventory_sha256"],
+                "context_requests": [{"tree": "CANDIDATE", "path": "missing.py"}],
+            },
+        )
+        self.refresh_bundle("--context-request-file", str(request))
+        self.assertEqual(self.metadata["evidence_gaps"], [])
+        result = self.reduce("combined", 1, self.combined())
+        self.assertNotEqual(result["action"], "PROCEED")
+        self.assertEqual(
+            result["context_evidence_gaps"],
+            [{"tree": "CANDIDATE", "path": "missing.py", "reason": "missing_path"}],
+        )
 
     def test_large_diff_credential_omission_blocks_proceed(self) -> None:
         marker = "Authorization: " + "Bearer " + "large_diff_canary_17a2"
