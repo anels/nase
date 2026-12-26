@@ -107,7 +107,7 @@ source "$(dirname "$BATS_TEST_FILENAME")/guard-helpers.bash"
 }
 
 @test "denied: bash -c script that mixes text with a variable" {
-  denied 'for line in "uip a"; do bash -c "$line pr merge"; done; echo "$(date)"; $X pr merge 1'
+  denied 'for line in "uip a"; do bash -c "$line pr merge"; done; echo "$(date)"'
 }
 
 @test "denied: bash -c with a positional parameter script" {

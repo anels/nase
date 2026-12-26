@@ -20,7 +20,8 @@ SCRIPTS = ROOT / ".claude/scripts"
 
 def shell(root: Path, command: str) -> str:
     return subprocess.run(
-        ["bash", "-ec", command],
+        # A bare "bash" on Windows can resolve to the WSL launcher.
+        [shutil.which("bash") or "bash", "-ec", command],
         cwd=root,
         check=True,
         capture_output=True,

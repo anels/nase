@@ -40,6 +40,14 @@ assert_cmd "CI scans the tree with gitleaks" \
   grep -qF 'detect --no-git --redact --no-banner --config .gitleaks.toml' "$workflow"
 assert_cmd "CI pins the gitleaks checksum" grep -qE 'GITLEAKS_SHA256: [0-9a-f]{64}$' "$workflow"
 
+# The gate skips a suite when its runner is missing, so the job must stop first.
+job_requires() { # JOB TOOL
+  awk -v job="  $1:" '/^  [a-z-]+:$/ { on = ($0 == job) } on' "$workflow" \
+    | grep -F "command -v $2 >/dev/null || { echo" >/dev/null
+}
+assert_cmd "the Linux job stops without bats" job_requires validate bats
+assert_cmd "the Windows job stops without pytest" job_requires validate-windows pytest
+
 # Prints every workflow step that downloads more files with curl or wget than it verifies
 # with `sha256sum -c`. A command that fetches a checksum list is not counted as a download.
 unverified_downloads() {

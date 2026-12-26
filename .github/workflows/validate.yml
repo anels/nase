@@ -83,7 +83,7 @@ jobs:
           pytest --version
 
       - name: Verify runtime prerequisites
-        # Tests that need zip or a headless Chrome skip or degrade when it is missing,
+        # Tests that need zip, bats or a headless Chrome skip or degrade when it is missing,
         # which would leave CI green without ever running them. Fail the job instead.
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
@@ -92,6 +92,7 @@ jobs:
           . .claude/lib/python-floor.sh
           nase_python_floor_check ci || exit 1
           command -v zip >/dev/null || { echo "::error::zip is not installed"; exit 1; }
+          command -v bats >/dev/null || { echo "::error::bats is not installed"; exit 1; }
           command -v google-chrome >/dev/null || command -v chromium >/dev/null \
             || { echo "::error::no headless Chrome (google-chrome or chromium) on PATH"; exit 1; }
 
@@ -155,6 +156,10 @@ jobs:
         with:
           python-version: "3.14"
 
+      # tests/py holds the cmd.exe cases, which skip on every other platform.
+      - name: Install pytest
+        run: python3 -m pip install --disable-pip-version-check pytest==9.2.0
+
       - name: Verify runtime prerequisites
         run: |
           command -v python3 >/dev/null || { echo "::error::python3 is not on PATH"; exit 1; }
@@ -165,6 +170,7 @@ jobs:
           command -v jq >/dev/null || { echo "::error::jq is not on PATH"; exit 1; }
           command -v git >/dev/null || { echo "::error::git is not on PATH"; exit 1; }
           command -v rg >/dev/null || { echo "::error::rg is not on PATH"; exit 1; }
+          command -v pytest >/dev/null || { echo "::error::pytest is not on PATH"; exit 1; }
 
       - name: Full local validation gate
         env:
