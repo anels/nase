@@ -29,6 +29,9 @@ GUARDS = {
 COPY_DIRS = (".claude/hooks", ".claude/scripts", ".claude/lib")
 HOOK_TIMEOUT_S = 60
 MAX_EDITS = 3
+# On a busy machine PowerShell can miss the guard's time limit. That says nothing
+# about the command, so the row runs again.
+POWERSHELL_TRIES = 3
 CONTROL_ID = "control-allow"
 # The guard refuses the command when PowerShell itself fails, whatever the command says.
 POWERSHELL_FAILURE_RE = re.compile(
@@ -298,15 +301,18 @@ def run_guard(
     try:
         # A bare "bash" on Windows can resolve to the WSL launcher before PATH is read.
         # The hooks find their own directory from the path text, so it needs "/".
-        result = subprocess.run(
-            [shutil.which("bash") or "bash", (root / GUARDS[guard]).as_posix()],
-            cwd=repo,
-            input=json.dumps(payload).encode("utf-8"),
-            env=_env(work),
-            capture_output=True,
-            timeout=HOOK_TIMEOUT_S,
-            check=False,
-        )
+        for _ in range(POWERSHELL_TRIES):
+            result = subprocess.run(
+                [shutil.which("bash") or "bash", (root / GUARDS[guard]).as_posix()],
+                cwd=repo,
+                input=json.dumps(payload).encode("utf-8"),
+                env=_env(work),
+                capture_output=True,
+                timeout=HOOK_TIMEOUT_S,
+                check=False,
+            )
+            if b"PowerShell did not answer in time" not in result.stderr:
+                break
         code, stderr = result.returncode, result.stderr
     except subprocess.TimeoutExpired as error:
         code, stderr = "timeout", error.stderr or b""

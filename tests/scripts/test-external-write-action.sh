@@ -52,6 +52,12 @@ printf '%s\n' "$*" > "$NASE_FAKE_OUTPUT"
 if [[ -n "${NASE_FAKE_WAIT:-}" ]]; then
   sleep "$NASE_FAKE_WAIT"
 fi
+if [[ -n "${NASE_FAKE_RELEASE:-}" ]]; then
+  for _ in $(seq 1 1200); do
+    [[ ! -e "$NASE_FAKE_RELEASE" ]] || break
+    sleep 0.1
+  done
+fi
 exit "${NASE_FAKE_EXIT:-0}"
 SH
 fake_cli "$TMPDIR_TEST/bin/gh"
@@ -1152,10 +1158,10 @@ expect_rc "successful action cannot be repeated" 2 \
 
 manifest=$(prepare_action)
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
-NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-concurrent-args" NASE_FAKE_WAIT=2 PATH="$TMPDIR_TEST/bin:$PATH" \
+NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-concurrent-args" NASE_FAKE_RELEASE="$TMPDIR_TEST/release" PATH="$TMPDIR_TEST/bin:$PATH" \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest" > "$TMPDIR_TEST/concurrent.out" 2> "$TMPDIR_TEST/concurrent.err" &
 execute_pid=$!
-for _ in $(seq 1 20); do
+for _ in $(seq 1 600); do
   compgen -G "$TMPDIR_TEST/workspace/.external-write-token.executing-*" >/dev/null && break
   sleep 0.1
 done
@@ -1163,6 +1169,7 @@ expect_rc "claimed token blocks concurrent execute" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
 expect_rc "claimed token blocks new authorization" 2 \
   python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest"
+: > "$TMPDIR_TEST/release"
 wait "$execute_pid"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]] \
   && ! compgen -G "$TMPDIR_TEST/workspace/.external-write-token.executing-*" >/dev/null; then

@@ -273,7 +273,7 @@ assert len(receipts) == 1
 assert receipts[0]["result"] == {"status": "error", "reason": "result-is-error"}, receipts[0]["result"]
 PY
 assert_cmd "routing run with an is_error result is not a pass" expect_fail \
-  run_routing routing-design-positive fake-result-error 1 2 "$RESULT_ERR_RUNS"
+  run_routing routing-design-positive fake-result-error 1 30 "$RESULT_ERR_RUNS"
 assert_cmd "routing run with an is_error result is status error, reason result-is-error" \
   "$PYTHON_BIN" - "$RESULT_ERR_RUNS" <<'PY'
 import json
@@ -461,7 +461,7 @@ assert rows == [], rows
 
 FLIP_RUNS="$TMPDIR_TEST/flip-runs"
 mkdir "$FLIP_RUNS"
-assert_cmd "one routing flip fails the run" expect_fail run_routing routing-design-positive fake-flip 3 2 "$FLIP_RUNS"
+assert_cmd "one routing flip fails the run" expect_fail run_routing routing-design-positive fake-flip 3 30 "$FLIP_RUNS"
 assert_cmd "one routing flip reports unstable" bash -c '
   "$1" "$2" coverage --eval-set "$3" --manifest-dir "$4" > "$5"
   "$1" - "$5" <<"PY"
@@ -474,7 +474,7 @@ PY
 
 STALE_RUNS="$TMPDIR_TEST/stale-runs"
 mkdir "$STALE_RUNS"
-assert_cmd "stale fixture starts from a passing routing batch" run_routing routing-design-positive fake-hit 3 2 "$STALE_RUNS"
+assert_cmd "stale fixture starts from a passing routing batch" run_routing routing-design-positive fake-hit 3 30 "$STALE_RUNS"
 "$PYTHON_BIN" - "$STALE_RUNS" <<'PY'
 import json
 import pathlib

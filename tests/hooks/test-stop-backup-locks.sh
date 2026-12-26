@@ -225,6 +225,12 @@ assert_exit "killed publish leaves only a hidden .partial" 1 "$partials" "$out"
 assert_exit "no unhidden partial name is visible to restore/retention globs" 0 \
   "$(ls -1 "$target"/nase-backup-* 2>/dev/null | wc -l | tr -d ' ')" "$out"
 
+# The killed hook left its own pid in the lock, and Windows can give that pid to a new
+# process at once.
+assert_output_contains "killed publish leaves its lock behind" \
+  "$([ -s "$target/.backup-lock/pid" ] && echo yes)" "yes"
+dead_pid > "$target/.backup-lock/pid"
+
 # The next run publishes normally, is not throttled by the debris, and keeps a young .partial.
 out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
 rc=$?

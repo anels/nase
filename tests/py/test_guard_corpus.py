@@ -313,6 +313,23 @@ def test_a_guard_that_fails_closed_is_not_a_block_verdict(
     assert (reason in capsys.readouterr().err) == bool(expected)
 
 
+@pytest.mark.parametrize(("slow_runs", "expected"), [(2, []), (3, GUARD_FAILURE)])
+def test_a_row_runs_again_when_powershell_is_slow(
+    root: Path, tmp_path: Path, slow_runs: int, expected: list[str]
+) -> None:
+    write_hook(
+        root,
+        "git",
+        "echo run >> ../runs\n"
+        f'if [ "$(wc -l < ../runs)" -le {slow_runs} ]; then\n'
+        "  echo 'BLOCKED: PowerShell did not answer in time' >&2\n"
+        "fi\nexit 2\n",
+    )
+    row = corpus(tmp_path, line("reset", "git reset", cli="skip", ghapi="skip"))[-1]
+
+    assert gc.replay(root, [row], tmp_path / "work") == expected
+
+
 def test_replay_prints_the_reason_of_an_unexpected_block(
     root: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -12,11 +12,19 @@ mkdir -p "$TMP_ROOT/workspace/logs"
 source "$ROOT/tests/lib/hook-expect.sh"
 
 run_hook() {
-  local script="$1" input="$2"
-  set +e
-  OUTPUT=$(printf '%s' "$input" | NASE_ROOT="$TMP_ROOT" bash "$script" 2>&1)
-  RC=$?
-  set -e
+  local script="$1" input="$2" started
+  for _ in 1 2 3; do
+    started=$SECONDS
+    set +e
+    OUTPUT=$(printf '%s' "$input" | NASE_ROOT="$TMP_ROOT" bash "$script" 2>&1)
+    RC=$?
+    set -e
+    # shellcheck disable=SC2034 # read by the test files that source this one
+    HOOK_SECONDS=$((SECONDS - started))
+    # On a busy machine PowerShell can miss the guard's time limit. That refusal is right,
+    # but it says nothing about the command under test.
+    [[ "$OUTPUT" == *"PowerShell did not answer in time"* ]] || break
+  done
 }
 
 expect_rc() {
@@ -47,10 +55,7 @@ chmod +x "$jq_marker_dir/jq"
 
 expect_rc_marker_jq() {
   local label="$1" script="$2" input="$3" want="$4"
-  set +e
-  OUTPUT=$(printf '%s' "$input" | PATH="$jq_marker_dir:$PATH" NASE_ROOT="$TMP_ROOT" bash "$script" 2>&1)
-  RC=$?
-  set -e
+  PATH="$jq_marker_dir:$PATH" run_hook "$script" "$input"
   if [ "$RC" -eq "$want" ]; then
     report 1 "$label" "rc=$RC"
   else
