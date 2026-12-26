@@ -41,7 +41,7 @@ FSD {done ✓ | conditional ⚠ | not-closed ✗}
   Reviewed:    {reviewed_candidate_tree_oid} - append "(repaired after review, unreviewed)" when disclose_unreviewed_repair
   Bundle SHA:  {bundle_sha256}
   Review:      {review_action} - note the retry or context refill when the pass used one
-  Tests:       {focused and canonical command evidence}
+  Tests:       {focused and canonical command evidence}; flip check: {flipped test count, skip reason, or confirmed catch}
   QA fixes:    {P0/P1 auto-fixed count}; {deferred count} deferred
   Context:     {context batch count}
   QA blocker:  {infrastructure/evidence blocker or "none"}
