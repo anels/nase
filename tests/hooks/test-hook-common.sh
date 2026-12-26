@@ -355,17 +355,18 @@ stage_hook() { # stage_hook <name> <lib-mode: missing|return1|syntax>
 }
 
 payload='{"session_id":"s","tool_name":"Bash","tool_input":{"command":"ls","file_path":"/x/app.py"},"prompt":"hi"}'
+# A hook may exit before it reads its input. With pipefail, a pipe would then report SIGPIPE (141).
 for mode in missing return1 syntax; do
   for name in "${GUARDS[@]}"; do
     dir=$(stage_hook "$name" "$mode")
     rc=0
-    printf '%s' "$payload" | "${CLEAN[@]}" NASE_ROOT="$dir" TMPDIR="$dir" bash "$dir/.claude/hooks/$name.sh" >/dev/null 2>&1 || rc=$?
+    "${CLEAN[@]}" NASE_ROOT="$dir" TMPDIR="$dir" bash "$dir/.claude/hooks/$name.sh" <<<"$payload" >/dev/null 2>&1 || rc=$?
     assert_eq "guard $name fails closed when the lib is $mode" "2" "$rc"
   done
   for name in "${LIFECYCLE[@]}"; do
     dir=$(stage_hook "$name" "$mode")
     rc=0
-    printf '%s' "$payload" | "${CLEAN[@]}" NASE_ROOT="$dir" bash "$dir/.claude/hooks/$name.sh" >/dev/null 2>&1 || rc=$?
+    "${CLEAN[@]}" NASE_ROOT="$dir" bash "$dir/.claude/hooks/$name.sh" <<<"$payload" >/dev/null 2>&1 || rc=$?
     assert_eq "hook $name fails open when the lib is $mode" "0" "$rc"
   done
 done
