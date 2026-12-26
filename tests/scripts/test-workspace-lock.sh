@@ -192,6 +192,111 @@ def replaced_while_judged():
     assert not remove.called, "the replacement lock was judged by the old lock's age"
 
 
+class Moves:
+    """Records the owner nonce of the canonical lock each time something renames it."""
+
+    def __init__(self, lock):
+        real_rename = Path.rename
+        self.nonces = []
+
+        def rename(path, target):
+            if path == lock:
+                self.nonces.append((module._weak_read_owner(lock) or {}).get("nonce"))
+            return real_rename(path, target)
+
+        self.patch = mock.patch.object(Path, "rename", rename)
+
+
+def release_race():
+    locks, lock = stale_lock(root)
+    moves = Moves(lock)
+    real_read = module._weak_read_owner
+    takeovers = []
+
+    def read_then_takeover(path):
+        owner = real_read(path)
+        if path == lock and not takeovers:
+            takeovers.append(None)
+            try:
+                takeovers.append(module._weak_acquire(root, 0, os.getpid()).nonce)
+            except module.LockBusyError:
+                pass
+        return owner
+
+    with moves.patch, mock.patch.object(module, "_weak_read_owner", read_then_takeover):
+        try:
+            module._weak_release(module.Lease(root, "d" * 32), root)
+        except module.LockError:
+            pass
+    assert takeovers, "nothing tried to take the lock over during the release"
+    assert set(moves.nonces) == {"d" * 32}, f"moved locks of other owners: {moves.nonces}"
+    assert len(takeovers) == 1 and not lock.exists(), "the release lost its own lock"
+
+
+def failed_acquire_race():
+    root.mkdir()
+    lock = root / module.LOCKS_NAME / module.LOCK_NAME
+    moves = Moves(lock)
+    winners = []
+
+    def stalled_open(*args, **kwargs):
+        if not winners:
+            winners.append(None)
+            old = time.time() - 30
+            os.utime(lock, (old, old))
+            winners[0] = module._weak_acquire(root, 0, os.getpid()).nonce
+            moves.nonces.clear()
+        return open(*args, **kwargs)
+
+    with moves.patch, mock.patch.object(module, "open", stalled_open, create=True):
+        try:
+            module._weak_acquire(root, 0, os.getpid())
+        except module.LockError:
+            pass
+        else:
+            raise AssertionError("two owners hold the lock")
+    assert not moves.nonces, "the failed acquire moved the winner's lock"
+    assert module._weak_read_owner(lock)["nonce"] == winners[0]
+
+
+def release_waits():
+    locks, lock = stale_lock(root, pid=os.getpid())
+    owner = (lock / module.OWNER_NAME).read_text(encoding="utf-8")
+    lease = module.Lease(root, "d" * 32)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", HOLD_GUARD, str(locks / module.GUARD_NAME)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        assert holder.stdout.readline().strip() == "held"
+        with mock.patch.object(module, "SHARING_RETRY_SECONDS", 0.2):
+            try:
+                module._weak_release(lease, root)
+            except module.LockError as exc:
+                assert "guard" in str(exc), exc
+            else:
+                raise AssertionError("released past the guard")
+        assert_untouched(locks, lock, owner)
+        real_sleep = time.sleep
+
+        def free_guard_then_sleep(seconds):
+            holder.kill()
+            holder.wait(timeout=30)
+            real_sleep(seconds)
+
+        with (
+            mock.patch.object(module, "SHARING_RETRY_SECONDS", 30),
+            mock.patch.object(module.time, "sleep", free_guard_then_sleep),
+        ):
+            module._weak_release(lease, root)
+        assert not lock.exists()
+    finally:
+        holder.kill()
+        holder.wait(timeout=30)
+
+
 def recover_together():
     workers, rounds = 8, 10
     state = threading.Lock()
@@ -237,17 +342,23 @@ def recover_together():
     "unreadable-owner": unreadable_owner,
     "replaced-while-judged": replaced_while_judged,
     "recover-together": recover_together,
+    "release-race": release_race,
+    "failed-acquire-race": failed_acquire_race,
+    "release-waits": release_waits,
 }[case]()
 PY
 }
 if python3 -c 'import msvcrt' 2>/dev/null; then
   assert_cmd "a stale lock is left alone while another process holds the recovery guard" recovery_case second-holder
   assert_cmd "the recovery guard is released after an error and refused as a link" recovery_case guard-exits
+  assert_cmd "a release never moves the lock of an owner that took over a dead one" recovery_case release-race
+  assert_cmd "a release waits for the recovery guard, then fails and keeps the lock" recovery_case release-waits
 else
-  skip "recovery guard held by another process, released after an error, linked (needs msvcrt)"
+  skip "recovery guard held by another process, released after an error, linked, release under it (needs msvcrt)"
 fi
 assert_cmd "an old lock with an unreadable owner is not taken" recovery_case unreadable-owner
 assert_cmd "a lock replaced while its old owner is judged is not taken" recovery_case replaced-while-judged
+assert_cmd "a failed acquire never moves the lock of the owner that replaced it" recovery_case failed-acquire-race
 assert_cmd "8 threads that recover a dead owner's lock hold it one at a time" recovery_case recover-together
 
 run_acquire_bounded() {

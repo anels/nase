@@ -551,10 +551,10 @@ def _weak_remove(locks: Path, lock: Path, tag: str, nonce: object) -> bool:
 
 @contextmanager
 def _weak_recovery_guard(locks: Path) -> Iterator[bool]:
-    """True while this process alone may recover a stale lock; False when another one is.
+    """True while this process alone may remove a lock; False when another one is.
 
     Without `msvcrt` (NASE_WEAK_LOCK=1 on a Unix build that lacks `fcntl`) there is
-    nothing to lock with, so it is always True and recovery stays unguarded.
+    nothing to lock with, so it is always True and removal stays unguarded.
     """
     if msvcrt is None:
         yield True
@@ -596,6 +596,26 @@ def _weak_recover_stale(locks: Path, lock: Path) -> bool:
         if age <= STALE_AFTER_SECONDS:
             return False
         return _weak_remove(locks, lock, "stale", owner.get("nonce"))
+
+
+def _weak_remove_own(locks: Path, lock: Path, tag: str, nonce: str) -> None:
+    """Remove the lock that carries `nonce`, and never touch one that does not.
+
+    Only recovery can replace a lock behind its owner's back, so holding the recovery
+    guard keeps the lock the same between the nonce check and the rename.
+    """
+    deadline = time.monotonic() + SHARING_RETRY_SECONDS
+    while True:
+        with _weak_recovery_guard(locks) as owned:
+            if owned:
+                if (_weak_read_owner(lock) or {}).get("nonce") != nonce:
+                    raise LockError("workspace mutation lock ownership changed")
+                if not _weak_remove(locks, lock, tag, nonce):
+                    raise LockError("workspace mutation lock changed before release claim")
+                return
+        if time.monotonic() >= deadline:
+            raise LockError("workspace mutation lock recovery guard is busy")
+        time.sleep(0.02)
 
 
 _WEAK_WARNED: list[bool] = []
@@ -651,7 +671,7 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
                 raise LockError("lock path changed before acquisition completed")
         except (LockError, OSError) as exc:
             with suppress(LockError, OSError):
-                _weak_remove(locks, lock, "acquire-failed", nonce)
+                _weak_remove_own(locks, lock, "acquire-failed", nonce)
             if isinstance(exc, LockError):
                 raise
             raise LockError(f"lock owner cannot be created: {exc}") from exc
@@ -660,11 +680,7 @@ def _weak_acquire(root: Path, timeout_ms: int, pid: int) -> Lease:
 
 def _weak_release(lease: Lease, root: Path) -> None:
     locks, lock = _weak_dirs(root, create=False)
-    owner = _weak_read_owner(lock)
-    if not owner or owner.get("nonce") != lease.nonce:
-        raise LockError("workspace mutation lock ownership changed")
-    if not _weak_remove(locks, lock, f"release-{lease.nonce}", lease.nonce):
-        raise LockError("workspace mutation lock changed before release claim")
+    _weak_remove_own(locks, lock, f"release-{lease.nonce}", lease.nonce)
 
 
 def acquire(root: Path, timeout_ms: int, owner_pid: int | None = None) -> Lease:
