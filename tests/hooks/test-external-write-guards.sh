@@ -727,6 +727,12 @@ python3 -c 'import os, sys, time; old=time.time()-20; os.utime(sys.argv[1], (old
   "$TMP_ROOT/.nase-locks/workspace-mutation.lock"
 live_nonce=$(printf '%s' "$live_lease" | jq -r '.nonce')
 expect_rc "jira live lock fails closed" .claude/hooks/jira-write-guard.sh "$jira_transition" 2 "lock is busy"
+if python3 -c 'import msvcrt' 2>/dev/null; then
+  rm -f "$TMP_ROOT/.nase-locks/workspace-mutation.recovery.guard"
+  mkdir "$TMP_ROOT/.nase-locks/workspace-mutation.recovery.guard"
+  expect_rc "jira busy message names a broken recovery guard" .claude/hooks/jira-write-guard.sh "$jira_transition" 2 "workspace-mutation.recovery.guard"
+  rmdir "$TMP_ROOT/.nase-locks/workspace-mutation.recovery.guard"
+fi
 if [ -f "$TMP_ROOT/workspace/.jira-write-token" ]; then
   report 1 "jira live lock preserves token"
 else

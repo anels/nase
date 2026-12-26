@@ -35,6 +35,7 @@ assert_cmd "concurrent holders on the default lock lose no update" \
 stale_rename_is_not_retried() {
   python3 -B - "$SCRIPT" "$TMPROOT/stale-rename" <<'PY'
 import importlib.util
+import os
 import sys
 from pathlib import Path
 
@@ -45,6 +46,7 @@ spec.loader.exec_module(module)
 locks = Path(sys.argv[2]) / module.LOCKS_NAME
 lock = locks / module.LOCK_NAME
 lock.mkdir(parents=True)
+os.utime(lock, (1, 1))
 module.SHARING_RETRY_SECONDS = 0.5
 calls = []
 
@@ -55,199 +57,32 @@ def refused(self, target):
 
 
 Path.rename = refused
-assert module._weak_remove(locks, lock, "stale", None) is False
+assert module._weak_recover_stale(locks, lock) is False
 assert len(calls) == 1, f"a stale claim was attempted {len(calls)} times"
 PY
 }
 assert_cmd "a stale lock that cannot be claimed is judged again, not retried" stale_rename_is_not_retried
 
 recovery_case() {
-  python3 -B - "$SCRIPT" "$TMPROOT/recovery-$1" "$1" <<'PY'
-import importlib.util
-import json
-import os
-import subprocess
-import sys
-import threading
-import time
-from pathlib import Path
-from unittest import mock
-
-script, root, case = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
-spec = importlib.util.spec_from_file_location("workspace_lock_recovery", script)
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
-
-DEAD_PID = 2147483644
-HOLD_GUARD = """
-import msvcrt, os, sys
-descriptor = os.open(sys.argv[1], os.O_RDWR | os.O_CREAT)
-msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
-print("held", flush=True)
-sys.stdin.read()
-"""
-
-
-def stale_lock(base, pid=DEAD_PID):
-    locks = base / module.LOCKS_NAME
-    lock = locks / module.LOCK_NAME
-    lock.mkdir(parents=True)
-    (lock / module.OWNER_NAME).write_text(
-        json.dumps({"pid": pid, "nonce": "d" * 32}), encoding="utf-8"
-    )
-    old = time.time() - 30
-    os.utime(lock, (old, old))
-    return locks, lock
-
-
-def assert_untouched(locks, lock, owner):
-    assert (lock / module.OWNER_NAME).read_text(encoding="utf-8") == owner
-    assert not list(locks.glob(f"{module.LOCK_NAME}.*")), "a claim was left behind"
-
-
-def second_holder():
-    locks, lock = stale_lock(root)
-    owner = (lock / module.OWNER_NAME).read_text(encoding="utf-8")
-    guard = locks / module.GUARD_NAME
-    holder = subprocess.Popen(
-        [sys.executable, "-c", HOLD_GUARD, str(guard)],
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        assert holder.stdout.readline().strip() == "held"
-        assert module._weak_recover_stale(locks, lock) is False, "recovered past the guard"
-        assert_untouched(locks, lock, owner)
-    finally:
-        holder.kill()
-        holder.wait(timeout=30)
-    deadline = time.monotonic() + 10
-    while not module._weak_recover_stale(locks, lock):
-        assert time.monotonic() < deadline, "a dead guard holder blocks recovery"
-        time.sleep(0.05)
-    assert not lock.exists()
-    assert guard.is_file(), "the guard file must stay"
-
-
-def guard_exits():
-    locks, lock = stale_lock(root)
-    owner = (lock / module.OWNER_NAME).read_text(encoding="utf-8")
-    with mock.patch.object(module, "_weak_remove", side_effect=module.LockError("boom")):
-        try:
-            module._weak_recover_stale(locks, lock)
-        except module.LockError:
-            pass
-        else:
-            raise AssertionError("expected the failed removal to surface")
-    guard = locks / module.GUARD_NAME
-    assert guard.is_file(), "recovery ran without the guard"
-    guard.unlink()
-    import _winapi
-
-    outside = root / "outside"
-    outside.mkdir()
-    _winapi.CreateJunction(str(outside), str(guard))
-    try:
-        module._weak_recover_stale(locks, lock)
-    except module.LockError as exc:
-        assert "link" in str(exc)
-    else:
-        raise AssertionError("a linked guard was accepted")
-    assert_untouched(locks, lock, owner)
-    guard.rmdir()
-    assert module._weak_recover_stale(locks, lock) is True
-
-
-def unreadable_owner():
-    locks, lock = stale_lock(root, pid=os.getpid())
-    owner = (lock / module.OWNER_NAME).read_text(encoding="utf-8")
-    real_read_text = Path.read_text
-
-    def refused(self, *args, **kwargs):
-        if self.name == module.OWNER_NAME:
-            raise PermissionError("owner file is in use")
-        return real_read_text(self, *args, **kwargs)
-
-    with mock.patch.object(Path, "read_text", refused):
-        assert module._weak_recover_stale(locks, lock) is False, "a live lock was taken"
-    assert_untouched(locks, lock, owner)
-
-
-def replaced_while_judged():
-    locks, lock = stale_lock(root)
-
-    def owner_leaves(_pid):
-        (lock / module.OWNER_NAME).unlink()
-        lock.rmdir()
-        lock.mkdir()
-        return False
-
-    with (
-        mock.patch.object(module, "pid_alive", owner_leaves),
-        mock.patch.object(module, "_weak_remove", return_value=False) as remove,
-    ):
-        assert module._weak_recover_stale(locks, lock) is False
-    assert not remove.called, "the replacement lock was judged by the old lock's age"
-
-
-def recover_together():
-    workers, rounds = 8, 10
-    state = threading.Lock()
-    errors, overlaps, holds = [], [], []
-    holding = 0
-
-    def work(base, start):
-        nonlocal holding
-        start.wait()
-        try:
-            with module.held(base, timeout_ms=60_000):
-                with state:
-                    holding += 1
-                    holds.append(1)
-                    if holding > 1:
-                        overlaps.append(base.name)
-                time.sleep(0.005)
-                with state:
-                    holding -= 1
-        except module.LockError as exc:
-            errors.append(f"{base.name}: {exc}")
-
-    for number in range(rounds):
-        base = root / f"round-{number}"
-        stale_lock(base)
-        start = threading.Barrier(workers)
-        threads = [
-            threading.Thread(target=work, args=(base, start)) for _ in range(workers)
-        ]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-    assert not errors and not overlaps and len(holds) == workers * rounds, (
-        f"{len(errors)} LockError, {len(overlaps)} double holds, "
-        f"{len(holds)}/{workers * rounds} holds; first errors: {errors[:3]}"
-    )
-
-
-{
-    "second-holder": second_holder,
-    "guard-exits": guard_exits,
-    "unreadable-owner": unreadable_owner,
-    "replaced-while-judged": replaced_while_judged,
-    "recover-together": recover_together,
-}[case]()
-PY
+  python3 -B "$ROOT/tests/lib/workspace_lock_recovery.py" "$SCRIPT" "$TMPROOT/recovery-$1" "$1"
 }
 if python3 -c 'import msvcrt' 2>/dev/null; then
   assert_cmd "a stale lock is left alone while another process holds the recovery guard" recovery_case second-holder
   assert_cmd "the recovery guard is released after an error and refused as a link" recovery_case guard-exits
+  assert_cmd "a release never moves the lock of an owner that took over a dead one" recovery_case release-race
+  assert_cmd "a release waits for the recovery guard, then fails and keeps the lock" recovery_case release-waits
+  assert_cmd "deleting a removed lock does not hold the recovery guard" recovery_case delete-frees-guard
+  assert_cmd "a busy lock names a recovery guard that cannot be created" recovery_case guard-cannot-be-created
 else
-  skip "recovery guard held by another process, released after an error, linked (needs msvcrt)"
+  skip "recovery guard held by another process, released after an error, linked, release and delete under it (needs msvcrt)"
 fi
 assert_cmd "an old lock with an unreadable owner is not taken" recovery_case unreadable-owner
 assert_cmd "a lock replaced while its old owner is judged is not taken" recovery_case replaced-while-judged
+assert_cmd "a failed acquire never moves the lock of the owner that replaced it" recovery_case failed-acquire-race
+assert_cmd "a failed acquire removes its own lock when the owner file is briefly unreadable" recovery_case failed-acquire-cleans-up
+assert_cmd "a release that cannot rename the lock fails and keeps it" recovery_case release-refused
+assert_cmd "a claimed lock with an unreadable owner file is told by its directory, or goes back" recovery_case claimed-owner-unreadable
+assert_cmd "a failed acquire removes its own lock without an owner, never another one" recovery_case ownerless-acquire
 assert_cmd "8 threads that recover a dead owner's lock hold it one at a time" recovery_case recover-together
 
 run_acquire_bounded() {
@@ -1037,7 +872,9 @@ with tempfile.TemporaryDirectory() as raw:
     else:
         raise AssertionError("release with a foreign nonce must fail")
     live_locks = lease.lock_dir.parent
-    assert module._weak_remove(live_locks, lease.lock_dir, "stale", "f" * 32) is False
+    checked = module._weak_identity(lease.lock_dir)
+    claim = module._weak_claim(live_locks, lease.lock_dir, "stale")
+    assert not module._weak_keep_claim(claim, lease.lock_dir, "f" * 32, checked)
     assert lease.lock_dir.exists(), "a lock with a different nonce must be handed back"
     assert module._weak_read_owner(lease.lock_dir)["nonce"] == lease.nonce
     module.release(lease)
