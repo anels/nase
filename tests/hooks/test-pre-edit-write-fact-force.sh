@@ -40,10 +40,12 @@ assert_cmd "same file only warns once" test ! -s "$TMPDIR_TEST/src-second.err"
 
 (
   cd "$TMPDIR_TEST"
+  run_hook "src/app.py" "$TMPDIR_TEST/src-relative-run"
   run_hook "docs/app.py" "$TMPDIR_TEST/docs-run"
   run_hook "tests/app.py" "$TMPDIR_TEST/tests-run"
   run_hook "workspace/app.py" "$TMPDIR_TEST/workspace-run"
 )
+assert_cmd "relative source path is not skipped" assert_json_context_contains "$TMPDIR_TEST/src-relative-run.out" '[fact-force]'
 assert_cmd "relative docs path skipped" test ! -s "$TMPDIR_TEST/docs-run.out"
 assert_cmd "relative tests path skipped" test ! -s "$TMPDIR_TEST/tests-run.out"
 assert_cmd "relative workspace path skipped" test ! -s "$TMPDIR_TEST/workspace-run.out"
