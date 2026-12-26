@@ -990,8 +990,8 @@ if grep -qx 'GH_TOKEN=unset' "$TMPDIR_TEST/az-env" \
 else
   report 0 "non-GitHub write strips ambient GitHub credentials" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
 fi
-if grep -qxF "AZURE_CONFIG_DIR=$TMPDIR_TEST/azure-config" "$TMPDIR_TEST/az-env" \
-  && grep -qxF "KUBECONFIG=$TMPDIR_TEST/kubeconfig" "$TMPDIR_TEST/az-env"; then
+if grep -qxF "AZURE_CONFIG_DIR=$(plat_native_path "$TMPDIR_TEST/azure-config")" "$TMPDIR_TEST/az-env" \
+  && grep -qxF "KUBECONFIG=$(plat_native_path "$TMPDIR_TEST/kubeconfig")" "$TMPDIR_TEST/az-env"; then
   report 1 "non-GitHub write keeps its target selectors"
 else
   report 0 "non-GitHub write keeps its target selectors" "$(tr '\n' ' ' < "$TMPDIR_TEST/az-env")"
@@ -1397,6 +1397,7 @@ cp "$TMPDIR_TEST/bin/gh" "$TMPDIR_TEST/bin/gh.exe"
 manifest=$(python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system github --summary "exe gh" -- \
   gh.exe pr comment 1 -R owner/example -F bind-dash.md | jq -r .manifest)
 expect_rc "gh.exe is held to the prose gate" 2 run_gh_execute "$manifest"
+rm "$TMPDIR_TEST/bin/gh.exe"
 python3 - "$TMPDIR_TEST/deep-body.json" <<'JSONEOF'
 import sys
 node = '{"body": "This is fine, really."}'
@@ -1614,7 +1615,7 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system confluence --summary "a
   python3 stub/confluence-publish.py attach --plan cplan/plan.json --page-index 0 \
   --page-id 123 --account a@b.c > "$TMPDIR_TEST/attach-prepared.json"
 expect_jq "attach binds the script, the plan, the body file and every pending PNG" \
-  '.action.system == "confluence" and (.action.payload_files | map(.path | split("/") | last) | sort) == ["chart-01.png","confluence-publish.py","page-000.body.html","plan.json"]' \
+  '.action.system == "confluence" and (.action.payload_files | map(.path | sub(".*[/\\\\]"; "")) | sort) == ["chart-01.png","confluence-publish.py","page-000.body.html","plan.json"]' \
   "$TMPDIR_TEST/attach-prepared.json"
 manifest=$(jq -r .manifest "$TMPDIR_TEST/attach-prepared.json")
 printf 'swapped-png\n' > "$TMPDIR_TEST/cplan/assets/chart-01.png"
@@ -1786,6 +1787,8 @@ authorize_manifest() {
   python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest"
 }
 now=$(date +%s)
+# The helper is a native Python, which does not know the pid of an MSYS shell.
+live_pid=$(cat "/proc/$$/winpid" 2>/dev/null || printf '%s' "$$")
 dead_pid=$(python3 -c 'import subprocess; p = subprocess.Popen(["true"]); p.wait(); print(p.pid)')
 
 reset_token_state
@@ -1800,7 +1803,7 @@ else
 fi
 
 reset_token_state
-claim=$(claim_name "$$" $((now + 600)) 2)
+claim=$(claim_name "$live_pid" $((now + 600)) 2)
 printf '{}' > "$claim"
 expect_rc "a claim held by a live executor still blocks authorize" 2 authorize_manifest
 if [[ -e "$claim" && ! -e "$TOKEN" ]]; then
@@ -1810,7 +1813,7 @@ else
 fi
 
 reset_token_state
-claim=$(claim_name "$$" $((now - 3600)) 3)
+claim=$(claim_name "$live_pid" $((now - 3600)) 3)
 printf '{}' > "$claim"
 # A forward clock jump (VM resume, NTP step) puts a live claim past its wall-clock
 # deadline; reclaiming it then would let a second executor run beside the first.
@@ -1820,7 +1823,7 @@ if [[ -e "$claim" && ! -e "$TOKEN" ]]; then
 else
   report 0 "the post-jump claim is left in place"
 fi
-if grep -qF -- "$claim" "$TMPDIR_TEST/err"; then
+if grep -qF -- "${claim#"$TMPDIR_TEST"}" < <(tr '\\' / <"$TMPDIR_TEST/err"); then
   report 1 "the refusal names the claim holding the token"
 else
   report 0 "the refusal names the claim holding the token" "$(cat "$TMPDIR_TEST/err")"
@@ -2047,14 +2050,16 @@ reset_token_state
 manifest=$(prepare_action)
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
 rm -f "$TMPDIR_TEST/m9-lock-held"
-python3 - "$TOKEN" "$TMPDIR_TEST/m9-lock-held" <<'PY' &
-import fcntl
+python3 - "$TOKEN" "$TMPDIR_TEST/m9-lock-held" "$ROOT/.claude/scripts" <<'PY' &
 import sys
 import time
 
-token, signal = sys.argv[1:]
+token, signal, scripts = sys.argv[1:]
+sys.path.insert(0, scripts)
+from nase_fs import lock_exclusive
+
 with open(f"{token}.lock", "a") as lock:
-    fcntl.flock(lock, fcntl.LOCK_EX)
+    lock_exclusive(lock)
     with open(signal, "w") as fh:
         fh.write("held")
     time.sleep(8)
@@ -2070,7 +2075,9 @@ NASE_FAKE_OUTPUT="$TMPDIR_TEST/gh-m9-args" PATH="$TMPDIR_TEST/bin:$PATH" \
   --timeout-seconds 5 > "$TMPDIR_TEST/m9.out" 2> "$TMPDIR_TEST/m9.err" &
 m9_execute=$!
 m9_claimed=0
-for _ in $(seq 1 40); do
+# Stop by the clock: on a busy machine 40 polls can outlast the lock.
+m9_end=$((SECONDS + 4))
+while (( SECONDS < m9_end )); do
   if [[ ! -f "$TOKEN" ]] || ls "$TOKEN".executing-* >/dev/null 2>&1; then
     m9_claimed=1
     break
@@ -2137,7 +2144,9 @@ if [[ "$ledger_rc" -eq 0 && "$(wc -l < "$LEDGER" | tr -d ' ')" -eq 1 ]] \
 else
   report 0 "a successful execute writes one ok ledger row" "rc=$ledger_rc $(cat "$LEDGER" 2>/dev/null)"
 fi
-if [[ "$(stat -c '%a' "$LEDGER" 2>/dev/null || stat -f '%Lp' "$LEDGER")" == "600" ]]; then
+if ! plat_modes_stored; then
+  plat_count_skip
+elif [[ "$(stat -c '%a' "$LEDGER" 2>/dev/null || stat -f '%Lp' "$LEDGER")" == "600" ]]; then
   report 1 "the ledger is created with mode 0600"
 else
   report 0 "the ledger is created with mode 0600"
