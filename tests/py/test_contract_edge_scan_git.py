@@ -34,7 +34,7 @@ def test_git_timeout_marks_the_repo_skipped(monkeypatch, tmp_path):
 
 
 def test_git_grep_error_marks_the_repo_skipped(monkeypatch, tmp_path):
-    def broken_grep(repo, *args, **kwargs):
+    def broken_grep(_repo, *args, **_kwargs):
         rc = 128 if args[0] == "grep" else 0
         return subprocess.CompletedProcess(args, rc, "origin/main\n", "")
 
