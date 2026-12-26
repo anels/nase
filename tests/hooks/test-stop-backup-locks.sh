@@ -118,9 +118,29 @@ rc=$?
 assert_exit "lock owned by a live pid skips the run" 0 "$rc" "$out"
 lock_present=no
 [ -d "$target/.backup-lock" ] && lock_present=yes
-assert_output_contains "exit trap leaves a lock that another pid owns" "$lock_present" "yes"
+assert_output_contains "a skipped run leaves the lock of the live pid" "$lock_present" "yes"
 kill "$live_job" 2>/dev/null || true
 wait "$live_job" 2>/dev/null || true
+rm -rf "$target/.backup-lock"
+
+# The same, when the other run takes the lock over while this one is archiving.
+takeoverbin="$fixture/takeoverbin"
+mkdir -p "$takeoverbin"
+cp "$fakebin/7z" "$takeoverbin/7z"
+cat > "$takeoverbin/zip" <<SH
+#!/usr/bin/env bash
+cp "$target/.backup-lock/pid" "$fixture/first-owner"
+printf '%s\n' "$(dead_pid)" > "$target/.backup-lock/pid"
+exec "$fakebin/zip" "\$@"
+SH
+chmod +x "$takeoverbin/zip"
+out=$(cd "$repo" && PATH="$takeoverbin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "a run that lost its lock still publishes" 0 "$rc" "$out"
+assert_output_contains "the run held the lock before the takeover" \
+  "$([ -s "$fixture/first-owner" ] && echo yes)" "yes"
+assert_exit "exit leaves a lock that another pid owns" "$(dead_pid)" \
+  "$(cat "$target/.backup-lock/pid" 2>/dev/null)" "$out"
 rm -rf "$target/.backup-lock"
 
 # Concurrent runs hold the lock exclusively. The slow archiver keeps the winner

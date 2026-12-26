@@ -30,6 +30,23 @@ else
   fail=$((fail + 1))
 fi
 
+# A workspace that lost its content must not become the newest backup.
+repo="$fixture/empty-workspace-repo"
+target="$fixture/empty-workspace-backups"
+make_repo "$repo"
+printf 'backup-target=%s\n' "$target" > "$repo/.local-paths"
+rm "$repo/workspace/context.md"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "reject a workspace without context.md and kb/" 1 "$rc" "$out"
+assert_output_contains "the empty workspace rejection says why" "$out" "source workspace/ is missing or empty"
+assert_exit "an empty workspace publishes nothing" 0 "$(count_archives "$target")" "$out"
+mkdir "$repo/workspace/kb"
+out=$(cd "$repo" && PATH="$fakebin:$SYSPATH" bash .claude/hooks/stop-backup.sh 2>&1)
+rc=$?
+assert_exit "kb/ alone is enough for a backup" 0 "$rc" "$out"
+assert_exit "a kb/-only workspace publishes one backup" 1 "$(count_archives "$target")" "$out"
+
 # A case-variant spelling of a path inside the workspace is the same directory on
 # macOS and Windows; the guard compares case-insensitively so it is refused even on
 # a case-sensitive volume.
