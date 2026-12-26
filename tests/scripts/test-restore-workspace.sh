@@ -122,6 +122,31 @@ make_zip "$case_dir/source" "$case_dir/archive.zip"
 overwrite "$case_dir/archive.zip" "$(zip_data_offset "$case_dir/archive.zip")"
 expect_damaged "zip with a wrong checksum" "$case_dir/archive.zip"
 
+# zipfile raises an error type of its own for these two, not BadZipFile.
+case_dir="$TMPROOT/damaged-zip-zstd"
+mkdir -p "$case_dir"
+python3 - "$case_dir/archive.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_ZSTANDARD) as archive:
+    archive.writestr("context.md", "new context\n" * 500)
+PY
+overwrite "$case_dir/archive.zip" "$(zip_data_offset "$case_dir/archive.zip")"
+expect_damaged "zip with a broken zstd stream" "$case_dir/archive.zip"
+
+case_dir="$TMPROOT/encrypted-zip"
+mkdir -p "$case_dir"
+python3 - "$case_dir/archive.zip" <<'PY'
+import pathlib, sys, zipfile
+path = pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(path, "w") as archive:
+    archive.writestr("context.md", "new context\n")
+data = bytearray(path.read_bytes())
+data[6] |= 1  # the encryption flag, in the member header and in the directory
+data[data.index(b"PK\x01\x02") + 8] |= 1
+path.write_bytes(data)
+PY
+expect_damaged "encrypted zip" "$case_dir/archive.zip"
+
 case_dir="$TMPROOT/damaged-7z"
 mkdir -p "$case_dir/source/workspace"
 printf 'new context\n' > "$case_dir/source/workspace/context.md"
@@ -512,6 +537,32 @@ with mock.patch.object(module, "write_journal", fail_promoted_write):
 assert [path.name for path in (journal_root / "workspace").iterdir()] == ["old"]
 assert not (journal_root / ".nase-restore/transaction.json").exists()
 assert not list(base.glob(".journal-root-restore-candidate-*"))
+
+# The journal can reach the disk before its write fails. Without old content there is no
+# snapshot to go back to, so recovery has to promote the candidate again.
+late_root = base / "late-root"
+late_root.mkdir()
+manifest.unlink()
+module.inspect_archive(late_root, archive, manifest)
+
+
+def fail_after_promoted_write(call_root, journal):
+    real_write_journal(call_root, journal)
+    if journal["state"] == "new_promoted":
+        raise OSError(5, "injected directory sync failure")
+
+
+with mock.patch.object(module, "write_journal", fail_after_promoted_write):
+    try:
+        module.apply_restore(late_root, manifest)
+    except OSError as exc:
+        assert "injected directory sync failure" in str(exc), exc
+    else:
+        raise SystemExit("injected directory sync failure did not escape")
+assert module.recover_restore(late_root)["status"] == "restored"
+assert any((late_root / "workspace").iterdir())
+assert not (late_root / ".nase-restore/transaction.json").exists()
+assert not list(base.glob(".late-root-restore-candidate-*"))
 
 bound_root = base / "bound-root"
 bound_root.mkdir()

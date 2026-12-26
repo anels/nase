@@ -7,7 +7,6 @@ import argparse
 import contextlib
 import hashlib
 import json
-import lzma
 import os
 import re
 import shutil
@@ -19,7 +18,6 @@ import time
 import unicodedata
 import uuid
 import zipfile
-import zlib
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -633,13 +631,11 @@ def extract_candidate(
             candidate.mkdir(mode=0o700)
             try:
                 extract_zip(archive, candidate, members)
-            except (
-                zipfile.BadZipFile,
-                zlib.error,
-                lzma.LZMAError,
-                EOFError,
-                NotImplementedError,
-            ) as exc:
+            except (RestoreError, OSError):
+                raise
+            except Exception as exc:
+                # Each codec has its own error type, and zipfile adds plain RuntimeError
+                # and UnicodeDecodeError, so a list of types would miss some.
                 raise RestoreError(f"cannot extract zip archive: {exc}") from exc
         else:
             extraction = parent / f".{root.name}-restore-extract-{transaction_id}"
@@ -1033,6 +1029,13 @@ def recover_restore(root: Path) -> dict[str, Any]:
                 except RestoreError as exc:
                     return rollback_invalid_candidate(root, journal, paths, exc)
                 return finish_promoted(root, journal)
+            if (
+                state == "new_promoted"
+                and not workspace.exists()
+                and candidate.exists()
+            ):
+                # The journal reached the disk, then its write failed and undid the rename.
+                state = "old_moved"
             if state == "old_moved":
                 if workspace.exists():
                     raise foreign_workspace_error(root, paths)
