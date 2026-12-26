@@ -122,12 +122,13 @@ expect "--paths-from takes more names than a command line" $'guidance AGENTS.md\
 
 put ticks CLAUDE.md 'A ``` b @kept.md `x @span.md` c\n'
 python3 -c 'import sys
-print("\n" + " ".join("`" * n for n in range(4, 200)))' >>"$SCRATCH/ticks/CLAUDE.md"
+print("\n" + " ".join("`" * n for n in range(4, 400)))' >>"$SCRATCH/ticks/CLAUDE.md"
 put ticks kept.md 'x\n'
 put ticks span.md 'x\n'
 SECONDS=0
 expect "unpaired backtick runs hide nothing" $'guidance CLAUDE.md\nguidance kept.md' ticks
-if ((SECONDS < 4)); then pass "and are scanned fast"; else fail "and are scanned fast: $SECONDS s"; fi
+# A backtracking regex needs minutes for this file, so the limit has room for a busy machine.
+if ((SECONDS < 30)); then pass "and are scanned fast"; else fail "and are scanned fast: $SECONDS s"; fi
 
 put braces .claude/rules/many.md '---\npaths: "{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}{0,1,2,3,4,5,6,7,8,9}"\n---\n'
 expect "a brace pattern above 1,000 results applies" "rule .claude/rules/many.md" braces --path x

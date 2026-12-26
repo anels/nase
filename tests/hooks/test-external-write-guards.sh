@@ -719,7 +719,12 @@ fi
 jq -n --arg tool "$jira_transition_tool" --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg payload_sha "$jira_transition_sha" \
   '{tool_name:$tool,issue_key:"SRE-1",created_at:$created,payload_summary:"live lock",payload_sha256:$payload_sha}' \
   > "$TMP_ROOT/workspace/.jira-write-token"
-live_lease=$(python3 .claude/scripts/workspace_lock.py acquire --root "$TMP_ROOT" --timeout-ms 0 --owner-pid $$)
+# Git Bash reports an MSYS pid. The lock would read it as dead and expire after 10 seconds.
+live_pid=$(cat "/proc/$$/winpid" 2>/dev/null || printf '%s' "$$")
+live_lease=$(python3 .claude/scripts/workspace_lock.py acquire --root "$TMP_ROOT" --timeout-ms 0 --owner-pid "$live_pid")
+# Older than the limit after which a dead owner loses the lock.
+python3 -c 'import os, sys, time; old=time.time()-20; os.utime(sys.argv[1], (old, old))' \
+  "$TMP_ROOT/.nase-locks/workspace-mutation.lock"
 live_nonce=$(printf '%s' "$live_lease" | jq -r '.nonce')
 expect_rc "jira live lock fails closed" .claude/hooks/jira-write-guard.sh "$jira_transition" 2 "lock is busy"
 if [ -f "$TMP_ROOT/workspace/.jira-write-token" ]; then

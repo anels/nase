@@ -226,9 +226,10 @@ class SecretScanTest(unittest.TestCase):
 
     def test_large_non_secret_blob_scans_without_regex_backtracking(self):
         source = (b"ordinary_identifier=" + (b"a" * 1024) + b"\n") * 2048
-        started = time.monotonic()
+        # CPU time, because other processes on a busy machine do not add to it.
+        started = time.process_time()
         self.assertIsNone(module.secret_kind(source))
-        self.assertLess(time.monotonic() - started, 3.0)
+        self.assertLess(time.process_time() - started, 3.0)
 
     def test_placeholder_word_inside_real_value_does_not_suppress(self):
         source = b"ADMIN_PASSWORD" + b' = "prod-dummy-value-9374"'
