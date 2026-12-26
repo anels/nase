@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that a change's tests flip: fail with the product files at base, pass at head.
 
-run      copy the work tree, put the product files back to --base, run CMD in the copy
-         and in the real tree. Exit 0 flipped, 1 not flipped, 2 could not run.
+run      copy the work tree twice, put the product files back to --base in one copy, run CMD
+         in both. Exit 0 flipped, 1 not flipped, 2 could not run.
 confirm  run CMD on a copy at --before and at --after. Exit 0 when before fails and
          after passes, which confirms a caught defect.
 skip     record why no flip check ran.
@@ -25,6 +25,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from nase_fs import retry_writable
+from nase_git import launch_argv
 from nase_script import utf8_stdio
 
 SKIP_REASONS = ("docs-only", "config-only", "refactor-no-behavior-change", "prospective-assertion")
@@ -77,42 +79,80 @@ def copy_tree(source: Path, target: Path) -> None:
     )
 
 
+def redirect(source: Path, tree: Path, link: Path) -> None:
+    """Point an absolute symlink that leads into the real repository at the copy instead."""
+    if not link.is_symlink() or not os.path.isabs(os.readlink(link)):
+        return
+    # Not realpath(readlink()): on Windows that keeps a \\?\ prefix, so nothing is inside source.
+    target = link.resolve()
+    if target.is_relative_to(source):
+        link.unlink()
+        link.symlink_to(tree / target.relative_to(source))
+
+
 def relink(source: Path, tree: Path) -> None:
-    """Point absolute symlinks that lead into the real repository at the copy instead."""
     for folder, dirs, files in os.walk(tree):
         for name in dirs + files:
-            link = Path(folder, name)
-            if not link.is_symlink():
-                continue
-            if not os.path.isabs(os.readlink(link)):
-                continue
-            target = Path(os.path.realpath(os.readlink(link)))
-            if target.is_relative_to(source):
-                link.unlink()
-                link.symlink_to(tree / target.relative_to(source))
+            redirect(source, tree, Path(folder, name))
+
+
+def contained(tree: Path, rel: str) -> Path:
+    target = tree / rel
+    if not target.parent.resolve().is_relative_to(tree.resolve()):
+        raise UnusableError(f"{rel} leaves the copy through a symlinked directory")
+    return target
+
+
+def discard(tree: Path, target: Path) -> None:
+    """Delete a file from the copy and, as Git does, the folders that this leaves empty."""
+    try:
+        target.unlink()
+    except PermissionError as error:
+        retry_writable(os.unlink, str(target), error)
+    for folder in target.parents:
+        if folder == tree or any(folder.iterdir()):
+            break
+        folder.rmdir()
 
 
 def materialize(repo: Path, tree: Path, oid: str, paths: set[str]) -> None:
     """Make each path in the copied tree match its content at oid."""
+    # Delete everything first: where case is ignored, a.py and A.py are one file, and a
+    # path can be a file on one side and a folder on the other.
     for rel in sorted(paths):
-        target = tree / rel
-        if not target.parent.resolve().is_relative_to(tree.resolve()):
-            raise UnusableError(f"{rel} leaves the copy through a symlinked directory")
+        target = contained(tree, rel)
         if target.is_symlink() or target.is_file():
-            target.unlink()
-        entry = git(repo, "ls-tree", "-z", oid, "--", f":(literal){rel}")
-        if not entry:
+            discard(tree, target)
+    for rel in sorted(paths):
+        target = contained(tree, rel)
+        if target.is_symlink():
+            raise UnusableError(f"{rel} differs only in case from a symlink at {oid}")
+        mode = git(repo, "ls-tree", "-z", oid, "--", f":(literal){rel}").split(b" ", 1)[0]
+        if mode not in (b"100644", b"100755", b"120000"):
             continue
-        mode = entry.split(b" ", 1)[0]
-        if mode == b"160000":
-            continue
-        content = git(repo, "cat-file", "blob", f"{oid}:{rel}")
+        # --filters gives what a checkout writes (line endings, LFS), not the stored blob.
+        content = git(repo, "cat-file", "--filters", f"{oid}:{rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         if mode == b"120000":
             target.symlink_to(os.fsdecode(content))
+            redirect(repo, tree, target)
         else:
             target.write_bytes(content)
             target.chmod(0o755 if mode == b"100755" else 0o644)
+
+
+def remove_copy(holder: Path) -> None:
+    def force(delete, path: str, error: OSError) -> None:
+        with suppress(OSError):
+            retry_writable(delete, path, error)
+
+    # Windows releases the folder of a killed process a moment after the kill.
+    for _ in range(20):
+        shutil.rmtree(holder, onexc=force)
+        if not holder.exists():
+            return
+        time.sleep(0.1)
+    print(f"flip-check: could not remove the temp copy {holder}", file=sys.stderr)
 
 
 @contextmanager
@@ -125,7 +165,7 @@ def temp_copy(repo: Path):
         relink(repo, tree)
         yield tree
     finally:
-        shutil.rmtree(holder, ignore_errors=True)
+        remove_copy(holder)
 
 
 def kill_tree(process: subprocess.Popen) -> None:
@@ -146,7 +186,7 @@ def execute(command: list[str], cwd: Path) -> tuple[int, str, bool]:
     with tempfile.TemporaryFile() as output:
         try:
             process = subprocess.Popen(
-                command,
+                launch_argv(command),
                 cwd=cwd,
                 stdin=subprocess.DEVNULL,
                 stdout=output,
@@ -257,12 +297,12 @@ def cmd_run(args: argparse.Namespace) -> int:
 def cmd_confirm(args: argparse.Namespace) -> int:
     repo = repo_root(args.repo)
     pre = pre_command(args.pre_cmd)
-    tests = relative(repo, args.test)
+    kept = relative(repo, args.test) | relative(repo, args.keep)
     results = {}
     for side, oid in (("before", args.before), ("after", args.after)):
         with temp_copy(repo) as tree:
-            # The tests come from the work tree, so a test absent at an OID cannot count as a failure.
-            materialize(repo, tree, oid, changed_since(repo, oid) - tests)
+            # These come from the work tree, so a test or fixture absent at an OID cannot count as a failure.
+            materialize(repo, tree, oid, changed_since(repo, oid) - kept)
             results[side] = build_and_run(pre, args.command, tree, side)
     before_rc, before_tail, before_timeout = results["before"]
     after_rc, after_tail, after_timeout = results["after"]
@@ -319,9 +359,9 @@ def parse(argv: list[str]) -> argparse.Namespace:
         if name in ("run", "confirm"):
             action.add_argument("--pre-cmd", help="JSON argv list run before CMD in each tree")
             action.add_argument("--test", action="append", required=True)
+            action.add_argument("--keep", action="append", default=[])
         if name == "run":
             action.add_argument("--base", required=True)
-            action.add_argument("--keep", action="append", default=[])
         if name == "confirm":
             action.add_argument("--before", required=True)
             action.add_argument("--after", required=True)

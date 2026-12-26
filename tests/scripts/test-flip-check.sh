@@ -8,6 +8,8 @@ FLIP="$ROOT/.claude/scripts/flip-check.py"
 
 # shellcheck source=tests/lib/hook-expect.sh
 source "$ROOT/tests/lib/hook-expect.sh"
+# shellcheck source=tests/lib/platform.sh
+source "$ROOT/tests/lib/platform.sh"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -88,10 +90,12 @@ g worktree add -q "$WORK/linked" HEAD
 expect "a linked worktree index is not reachable" 1 '.head_rc != 0' \
   run --repo "$WORK/linked" --base "$BASE" --test test_calc.py -- test -e .git
 
-ln -s "$REPO/calc.py" "$REPO/abs_link.py"
-printf 'import os\nassert os.path.realpath("abs_link.py") == os.path.realpath("calc.py"), "link escapes"\nfrom abs_link import double\nassert double(2) == 4\n' >"$REPO/test_link.py"
-expect "absolute links into the repo point into the copy" 0 '.flipped and (.base_tail | contains("link escapes") | not)' \
-  run --repo "$REPO" --base "$BASE" --test test_link.py --keep abs_link.py -- python3 -B test_link.py
+# nativestrict: without it Git Bash copies the file, and the Windows link case is never run.
+if MSYS=winsymlinks:nativestrict make_symlink "$REPO/calc.py" "$REPO/abs_link.py"; then
+  printf 'import os\nassert os.path.realpath("abs_link.py") == os.path.realpath("calc.py"), "link escapes"\nfrom abs_link import double\nassert double(2) == 4\n' >"$REPO/test_link.py"
+  expect "absolute links into the repo point into the copy" 0 '.flipped and (.base_tail | contains("link escapes") | not)' \
+    run --repo "$REPO" --base "$BASE" --test test_link.py --keep abs_link.py -- python3 -B test_link.py
+fi
 
 FLIP_CHECK_TIMEOUT_S=soon expect "bad timeout value is an error" 2 '' \
   run --repo "$REPO" --base "$BASE" --test test_calc.py -- true
@@ -101,8 +105,79 @@ expect "skip rejects an unknown reason" 2 '' skip --repo "$REPO" --reason "too s
 
 SECONDS=0
 FLIP_CHECK_TIMEOUT_S=2 expect "timeout kills the command" 1 '.timed_out and .flipped == false' \
-  run --repo "$REPO" --base "$BASE" --test test_calc.py -- sh -c 'sleep 30 & wait'
+  run --repo "$REPO" --base "$BASE" --test test_calc.py -- python3 -c 'import subprocess, sys; subprocess.run([sys.executable, "-c", "import time; time.sleep(30)"])'
 report "$((SECONDS < 20 ? 1 : 0))" "timeout returns promptly" "${SECONDS}s"
+
+# --- base content is what a checkout of base would give ---
+REPO="$WORK/shapes"
+mkdir -p "$REPO/dir_then_file"
+git -C "$REPO" init -q
+printf '*.dat text eol=crlf\n' >"$REPO/.gitattributes"
+printf 'one\r\n' >"$REPO/x.dat"
+printf 'same\n' >"$REPO/Case.txt"
+printf 'a\n' >"$REPO/dir_then_file/a.txt"
+printf 'b\n' >"$REPO/file_then_dir"
+printf 'v = 1\n' >"$REPO/calc.py"
+g add -A
+g commit -qm "chore(fixture): base"
+BASE=$(g rev-parse HEAD)
+
+printf 'two\r\n' >"$REPO/x.dat"
+printf 'assert open("x.dat", "rb").read().endswith(b"\\r\\n")\n' >"$REPO/test_eol.py"
+expect "base files get checkout line endings" 1 '.base_rc == 0 and .head_rc == 0' \
+  run --repo "$REPO" --base "$BASE" --test test_eol.py -- python3 -B test_eol.py
+
+g mv Case.txt moved.txt
+g mv moved.txt case.txt
+printf 'import os\nassert os.path.exists("case.txt") or os.path.exists("Case.txt")\n' >"$REPO/test_case.py"
+expect "a case-only rename keeps the base file" 1 '.base_rc == 0 and .head_rc == 0' \
+  run --repo "$REPO" --base "$BASE" --test test_case.py -- python3 -B test_case.py
+
+rm -r "$REPO/dir_then_file" "$REPO/file_then_dir"
+mkdir "$REPO/file_then_dir"
+printf 'a\n' >"$REPO/dir_then_file"
+printf 'b\n' >"$REPO/file_then_dir/b.txt"
+printf 'import os\nassert not (os.path.isfile("dir_then_file/a.txt") and os.path.isfile("file_then_dir")), "at base"\n' >"$REPO/test_shape.py"
+expect "a folder and a file that swap places are put back" 0 '.flipped and (.base_tail | contains("at base"))' \
+  run --repo "$REPO" --base "$BASE" --test test_shape.py -- python3 -B test_shape.py
+
+printf 'ro\n' >"$REPO/readonly.txt"
+python3 -c 'import os, sys; os.chmod(sys.argv[1], 0o444)' "$REPO/readonly.txt"
+expect "a read-only file does not stop the run" 1 '.base_rc == 0' \
+  run --repo "$REPO" --base "$BASE" --test test_eol.py -- python3 -B test_eol.py
+
+# The module and fixture are new, so a stash that leaves them out must not read as a catch.
+printf 'def f():\n    return 1\n' >"$REPO/newmod.py"
+printf 'ok\n' >"$REPO/fixture.txt"
+printf 'import newmod\nassert open("fixture.txt").read() == "ok\\n" and newmod.f()\n' >"$REPO/test_new.py"
+expect "confirm: a kept fixture missing at before is not a catch" 1 '.confirmed == false and .before_rc == 0' \
+  confirm --repo "$REPO" --before "$BASE" --after "$BASE" --test test_new.py --keep fixture.txt --keep newmod.py -- python3 -B test_new.py
+
+# A link that base tracks is written into the copy after the copied links were redirected.
+if MSYS=winsymlinks:nativestrict make_symlink "$REPO/calc.py" "$REPO/tracked_link"; then
+  g -c core.symlinks=true add tracked_link
+  g commit -qm "chore(fixture): link" -- tracked_link
+  LINKED=$(g rev-parse HEAD)
+  rm "$REPO/tracked_link"
+  printf 'plain\n' >"$REPO/tracked_link"
+  printf 'import os\nassert os.path.islink("tracked_link")\nassert os.path.realpath("tracked_link") == os.path.realpath("calc.py"), "link escapes"\n' >"$REPO/test_tracked.py"
+  expect "a link restored from base points into the copy" 1 '.base_rc == 0 and .head_rc != 0' \
+    run --repo "$REPO" --base "$LINKED" --test test_tracked.py -- python3 -B test_tracked.py
+
+  # Where case is ignored, "a_link" is written through the link "A_link" unless that is refused.
+  printf 'untouched\n' >"$WORK/outside.txt"
+  target=$(printf '%s' "$(cd "$WORK" && { pwd -W 2>/dev/null || pwd; })/outside.txt" | g hash-object -w --stdin)
+  content=$(printf 'overwritten\n' | g hash-object -w --stdin)
+  COLLIDE=$(printf '120000 blob %s\tA_link\n100644 blob %s\ta_link\n' "$target" "$content" | g mktree)
+  flip run --repo "$REPO" --base "$COLLIDE" --test test_eol.py -- python3 -B test_eol.py || true
+  report "$([[ "$(cat "$WORK/outside.txt")" == untouched ]] && echo 1 || echo 0)" "base files are never written through a link" "$(cat "$WORK/outside.txt")"
+fi
+
+if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
+  printf '@exit /b 0\r\n' >"$WORK/onlycmd.cmd"
+  PATH="$WORK:$PATH" expect "a .cmd program on PATH starts" 1 '.base_rc == 0 and .head_rc == 0' \
+    run --repo "$REPO" --base "$BASE" --test test_eol.py -- onlycmd
+fi
 
 report "$([[ -z "$(find "$WORK/tmp" -mindepth 1)" ]] && echo 1 || echo 0)" "temp copies are removed" "$(find "$WORK/tmp" -mindepth 1 | head -n 3)"
 
