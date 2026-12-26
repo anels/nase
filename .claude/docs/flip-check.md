@@ -15,6 +15,7 @@ python3 .claude/scripts/flip-check.py run --repo {work_root} --base {base_oid} \
 
 - `{base_oid}` is the merge-base of the work branch and its base branch. Run it from the workspace root; test paths are relative to the repository root.
 - Run it once per test file, with a command that runs only that file. In a shared run, one failing file marks all of them as flipped.
+- The base run executes product code with the change's guard removed. A test that could then perform a real external action (send, write, delete or deploy outside the temp copy) is `not-runnable`; skip it and log why.
 - Both sides run in temp copies without `.git`. A test that needs Git, or an editable install that points back at the real tree, is `not-runnable`. On Windows, a child that outlives the command is not killed and can hold its copy; the script then prints the folder to delete.
 - The default timeout is 900 s per command; give the call a longer timeout or run it in the background.
 - Take the test command from `design_validation`, else the KB verification recipe. It runs without a shell; use `bash -c 'cd dir && ...'` when the command needs a subfolder.
