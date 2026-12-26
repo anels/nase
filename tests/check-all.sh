@@ -321,11 +321,7 @@ run_test_files_serially() {
   for test_file in "$@"; do
     start=$(date +%s)
     printf '[gate] %s\n' "$(basename "$test_file")"
-    if runs_known_failure "$test_file"; then
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file" >/dev/null 2>&1
-    else
-      run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file"
-    fi
+    run_with_timeout "$TEST_TIMEOUT_SECONDS" bash "$test_file"
     rc=$?
     end=$(date +%s)
     # 142 is the Python alarm mode (128 + SIGALRM). 124 is coreutils `timeout`.
@@ -382,22 +378,38 @@ runs_known_failure() {
   [[ "${NASE_KNOWN_FAILURES:-skip}" == run ]] && known_failure "$1"
 }
 
-# known_failure_outcome RC -> expected-fail | xpass
+# known_failure_outcome RC -> expected-fail | unfinished | xpass
+# The list excuses failing assertions only. From 124 up the file did not run to its end:
+# timeout, no result file, command not found, or killed by a signal.
 known_failure_outcome() {
-  if (( $1 != 0 )); then printf 'expected-fail\n'; else printf 'xpass\n'; fi
+  if (( $1 >= 124 )); then
+    printf 'unfinished\n'
+  elif (( $1 != 0 )); then
+    printf 'expected-fail\n'
+  else
+    printf 'xpass\n'
+  fi
 }
 
 record_test_file_result() {
   local test_file="$1" rc="$2" duration="$3"
   if runs_known_failure "$test_file"; then
     known_run=$((known_run + 1))
-    if [[ "$(known_failure_outcome "$rc")" == expected-fail ]]; then
-      printf '[known-failure] %s failed as listed (exit %s, %ss)\n' "$test_file" "$rc" "$duration"
-      return 0
-    fi
-    known_xpass=$((known_xpass + 1))
-    printf '[xpass] %s passed: remove it from %s\n' "$test_file" "${KNOWN_FAILURES_FILE#"$ROOT"/}" >&2
-    rc=1
+    case "$(known_failure_outcome "$rc")" in
+      expected-fail)
+        printf '[known-failure] %s failed as listed (exit %s, %ss)\n' "$test_file" "$rc" "$duration"
+        return 0
+        ;;
+      xpass)
+        known_xpass=$((known_xpass + 1))
+        printf '[xpass] %s passed: remove it from %s\n' "$test_file" "${KNOWN_FAILURES_FILE#"$ROOT"/}" >&2
+        rc=1
+        ;;
+      *)
+        printf '[unfinished] %s did not run to its end (exit %s): the list does not excuse that\n' \
+          "$test_file" "$rc" >&2
+        ;;
+    esac
   fi
   record_gate_result "$(basename "$test_file")" "$rc" "$duration" bash "$test_file"
 }
@@ -492,12 +504,16 @@ run_test_files() {
   idx=0
   for test_file in "${present[@]}"; do
     gate=$(basename "$test_file")
-    read -r rc duration 2>/dev/null < "$run_dir/$idx.rc" || { rc=1; duration=0; }
     printf '[gate] %s\n' "$gate"
+    if ! read -r rc duration 2>/dev/null < "$run_dir/$idx.rc"; then
+      printf '[lost] %s left no result\n' "$gate" >&2
+      rc=125
+      duration=0
+    fi
     if [ "$rc" -eq 142 ] || [ "$rc" -eq 124 ]; then
       printf '[timeout] %s exceeded %ss (NASE_TEST_TIMEOUT)\n' "$gate" "$TEST_TIMEOUT_SECONDS" >&2
     fi
-    runs_known_failure "$test_file" || cat "$run_dir/$idx.out" 2>/dev/null
+    cat "$run_dir/$idx.out" 2>/dev/null
     record_test_file_result "$test_file" "$rc" "$duration"
     idx=$((idx + 1))
   done
@@ -884,10 +900,10 @@ run_changed_extras() {
   # Script tests also read the prose and config the scripts consume: command and doc files
   # (skill-safety-boundaries, terminology-discovery, slack-draft-templates,
   # trace-role, workspace-quality-scan), roles.yaml (roles-schema), the workflows
-  # (github-actions-hardening), the tracked git hooks (doctor-hookspath), and the
-  # `tests/check-*.sh` gates that tests probe directly.
+  # (github-actions-hardening), the tracked git hooks (doctor-hookspath), the bats suites
+  # (bats-suites), and the `tests/check-*.sh` gates that tests probe directly.
   # An edit to only those files used to trigger none of them.
-  if grep -qE '^(\.claude/scripts/|\.claude/commands/|\.claude/docs/|\.claude/roles\.yaml$|\.github/workflows/|\.githooks/|tests/scripts/|tests/lib/|tests/check-[^/]*\.sh$|workspace/skills/scripts/)' <<< "$changed"; then
+  if grep -qE '^(\.claude/scripts/|\.claude/commands/|\.claude/docs/|\.claude/roles\.yaml$|\.github/workflows/|\.githooks/|tests/scripts/|tests/bats/|tests/lib/|tests/check-[^/]*\.sh$|workspace/skills/scripts/)' <<< "$changed"; then
     test_sets+=(script)
   fi
   if (( ${#test_sets[@]} > 0 )); then

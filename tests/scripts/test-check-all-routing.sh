@@ -99,6 +99,10 @@ expect_runs "roles.yaml edit triggers script tests" ".claude/roles.yaml" "script
 expect_runs "workflow edit triggers script tests" ".github/workflows/validate.yml" "script-tests"
 expect_runs "a gate script edit triggers script tests" "tests/check-shared-doc-refs.sh" "script-tests"
 expect_runs "settings.json edit triggers hook tests" ".claude/settings.json" "hook-tests"
+expect_runs "a hook library edit triggers hook tests" ".claude/lib/python-floor.sh" "hook-tests"
+expect_runs "a test helper edit triggers hook tests" "tests/lib/assert.sh" "hook-tests"
+expect_runs "a test helper edit triggers script tests" "tests/lib/assert.sh" "script-tests"
+expect_runs "a bats suite edit triggers script tests" "tests/bats/test-lib.bats" "script-tests"
 expect_runs "a guard corpus row triggers hook tests" "tests/fixtures/guard-corpus.tsv" "hook-tests"
 expect_runs "a guard mutation triggers hook tests" "tests/fixtures/guard-mutations.tsv" "hook-tests"
 expect_runs "the shell scanner triggers hook tests" ".claude/scripts/shell_scan.py" "hook-tests"
@@ -134,7 +138,7 @@ tier_gates() {
     source "$ROOT/tests/check-all.sh"
     section() { :; }
     run_gate() { printf '%s\n' "$1"; }
-    run_test_files() { :; }
+    run_test_files() { (( $# == 0 )) || printf 'test:%s\n' "$@"; }
     run_lychee() { :; }
     "run_$tier"
   )
@@ -149,6 +153,20 @@ GATE_EXEMPT=" check-effort-pointer-integrity.sh check-workspace-data.sh "
 
 for tier in fast full; do
   gates=$(tier_gates "$tier")
+  if [[ "$tier" == full ]]; then
+    want_tests=(tests/hooks/test-*.sh tests/scripts/test-*.sh)
+  else
+    want_tests=("${FAST_SCRIPT_TESTS[@]}")
+  fi
+  not_run=()
+  for want_test in "${want_tests[@]}"; do
+    [[ $'\n'"$gates"$'\n' == *$'\n'"test:$want_test"$'\n'* ]] || not_run+=("$want_test")
+  done
+  if (( ${#want_tests[@]} > 0 && ${#not_run[@]} == 0 )); then
+    pass "$tier tier runs its ${#want_tests[@]} test files"
+  else
+    fail "$tier tier does not run: ${not_run[*]+"${not_run[*]}"}"
+  fi
   if grep -qx 'skill-audit-scan.py' <<< "$gates"; then
     pass "$tier tier scans the shipped commands"
   else

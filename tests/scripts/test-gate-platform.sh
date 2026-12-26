@@ -45,6 +45,27 @@ lookup() {
   if known_failure "$2"; then printf '0\n'; else printf '1\n'; fi
 }
 
+run_lost_result() {
+  set +e
+  TEST_JOBS=2
+  KNOWN_FAILURES_FILE="$1"
+  NASE_KNOWN_FAILURES=run
+  # run_test_files calls this, so its local run_dir is visible here.
+  wait() { builtin wait; rm -f "$run_dir"/*.rc; }
+  run_test_files "$stub_fail"
+  printf 'counts failed=%s\n' "$failed"
+}
+
+run_timed_out() {
+  set +e
+  TEST_JOBS="$1"
+  KNOWN_FAILURES_FILE="$2"
+  NASE_KNOWN_FAILURES=run
+  run_with_timeout() { return 124; }
+  run_test_files "$stub_fail"
+  printf 'counts failed=%s\n' "$failed"
+}
+
 run_stubs() {
   local jobs="$1" list="$2" mode="$3" started=no
   set +e
@@ -87,11 +108,15 @@ probe() {
   probe no-list lookup "$scratch/no-such-list.txt" tests/scripts/test-listed.sh
   probe rc-1 known_failure_outcome 1
   probe rc-124 known_failure_outcome 124
+  probe rc-137 known_failure_outcome 137
   probe rc-0 known_failure_outcome 0
+  probe lost-listed run_lost_result "$scratch/fail-only.txt"
+  probe lost-unlisted run_lost_result "$scratch/no-such-list.txt"
   for jobs in 1 2; do
     probe "both-$jobs" run_stubs "$jobs" "$scratch/both.txt" run
     probe "fail-only-$jobs" run_stubs "$jobs" "$scratch/fail-only.txt" run
     probe "skip-$jobs" run_stubs "$jobs" "$scratch/both.txt" ""
+    probe "timeout-$jobs" run_timed_out "$jobs" "$scratch/fail-only.txt"
   done
 )
 
@@ -124,10 +149,20 @@ assert_equals "an unlisted path is not a known failure" 1 "$(out_of unlisted)"
 assert_equals "a missing list file means no entry" 1 "$(out_of no-list)"
 
 assert_equals "exit 1 is an expected failure" expected-fail "$(out_of rc-1)"
-assert_equals "a timeout is an expected failure" expected-fail "$(out_of rc-124)"
+assert_equals "a timeout is not an expected failure" unfinished "$(out_of rc-124)"
+assert_equals "a killed file is not an expected failure" unfinished "$(out_of rc-137)"
 assert_equals "exit 0 is an unexpected pass" xpass "$(out_of rc-0)"
 
+for list in listed unlisted; do
+  out=$(out_of "lost-$list")
+  assert_line "a lost result is named ($list)" "$out" "[lost] $(basename "$stub_fail") left no result"
+  assert_line "a lost result fails the gate ($list)" "$out" "counts failed=1"
+done
+
 for jobs in 1 2; do
+  assert_line "jobs=$jobs run: a listed file that times out fails the gate" "$(out_of "timeout-$jobs")" \
+    "counts failed=1"
+
   out=$(out_of "both-$jobs")
   assert_line "jobs=$jobs run: a listed failing file is reported as expected" "$out" \
     "[known-failure] $stub_fail failed as listed (exit 1, "
@@ -142,7 +177,7 @@ for jobs in 1 2; do
   out=$(out_of "fail-only-$jobs")
   assert_line "jobs=$jobs run: an expected failure does not fail the gate" "$out" \
     "counts failed=0 known_run=1 known_skipped=0"
-  refute_line "jobs=$jobs run: the output of a listed file is not shown" "$out" "stub-fail-output"
+  assert_line "jobs=$jobs run: the output of a listed file is shown" "$out" "stub-fail-output"
 
   out=$(out_of "skip-$jobs")
   assert_line "jobs=$jobs skip: both listed files are counted as skipped" "$out" \
