@@ -316,6 +316,8 @@ for bad in 'notahash  kb/runbook.md' \
   run_scan "$allow_root" "$TMPROOT/allow-bad" "$TMPROOT/allow-bad.rc" --workspace
   assert_cmd "malformed allowlist entry fails closed: ${bad:0:24}" \
     test "$(cat "$TMPROOT/allow-bad.rc")" = "1"
+  assert_cmd "malformed allowlist entry is the reason: ${bad:0:24}" \
+    grep -q 'FAIL: .secret-scan-allowlist is unusable' "$TMPROOT/allow-bad.err"
 done
 
 # --- bracketed redaction markers are placeholders, real values are not -------------------
@@ -398,6 +400,8 @@ if command -v zip >/dev/null 2>&1; then
   set -e
   assert_cmd "a malformed archived allowlist fails the archive scan closed" \
     test "$(cat "$TMPROOT/archive-malformed.rc")" = "1"
+  assert_cmd "the malformed archived allowlist is the reason" \
+    grep -q 'FAIL: archived .secret-scan-allowlist is unusable' "$TMPROOT/archive-malformed.err"
 else
   skip_case "archive allowlist tests (zip not installed)"
 fi

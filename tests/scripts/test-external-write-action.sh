@@ -80,6 +80,21 @@ expect_jq() {
   fi
 }
 
+# The fake gh works here, so only the check under test can refuse the write.
+expect_execute_refused() {
+  local name="$1" pattern="$2" manifest="$3" rc=0
+  rm -f "$TMPDIR_TEST/refused-args"
+  NASE_FAKE_OUTPUT="$TMPDIR_TEST/refused-args" PATH="$TMPDIR_TEST/bin:$PATH" \
+    python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest" \
+    > "$TMPDIR_TEST/out" 2> "$TMPDIR_TEST/err" || rc=$?
+  if [[ "$rc" -eq 2 ]] && grep -qF -- "$pattern" "$TMPDIR_TEST/err" \
+    && [[ ! -e "$TMPDIR_TEST/refused-args" ]]; then
+    report 1 "$name"
+  else
+    report 0 "$name" "rc=$rc, want 2 and '$pattern': $(cat "$TMPDIR_TEST/err")"
+  fi
+}
+
 expect_guard_rc() {
   # On stdin, as the hook sends it: an argument is capped by the OS (about 32K
   # characters on Windows), which a long heredoc command exceeds.
@@ -994,8 +1009,7 @@ data = json.loads(path.read_text())
 data["action"]["summary"] = "tampered"
 path.write_text(json.dumps(data))
 PY
-expect_rc "tampered manifest is blocked" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "tampered manifest is blocked" "manifest action hash does not match" "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
   report 1 "tamper failure consumes token"
 else
@@ -1007,8 +1021,7 @@ expect_rc "read-only command cannot become an external write action" 2 \
 
 manifest=$(prepare_action)
 printf '{not valid json\n' > "$TMPDIR_TEST/workspace/.external-write-token"
-expect_rc "malformed token is blocked" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "malformed token is blocked" "external-write token is invalid" "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
   report 1 "malformed-token failure consumes token"
 else
@@ -1026,8 +1039,7 @@ token = json.loads(path.read_text())
 token['created_at'] = '2000-01-01T00:00:00Z'
 path.write_text(json.dumps(token))
 PY
-expect_rc "expired token is blocked" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "expired token is blocked" "token is stale or from the future" "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
   report 1 "expired-token failure consumes token"
 else
@@ -1042,8 +1054,7 @@ python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare \
 manifest=$(jq -r '.manifest' "$TMPDIR_TEST/payload-prepared.json")
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
 printf 'changed after approval\n' > "$PAYLOAD_FILE"
-expect_rc "payload drift is blocked" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "payload drift is blocked" "payload file changed after approval" "$manifest"
 if [[ ! -e "$TMPDIR_TEST/workspace/.external-write-token" ]]; then
   report 1 "payload-drift failure consumes token"
 else
@@ -1134,8 +1145,8 @@ data['action_sha256'] = hashlib.sha256(json.dumps(
     data['action'], sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 path.write_text(json.dumps(data))
 PY
-expect_rc "changed action target is blocked by token binding" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "changed action target is blocked by token binding" \
+  "external-write token does not match this manifest" "$manifest"
 
 manifest=$(prepare_action)
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
@@ -1147,8 +1158,7 @@ else
   report 0 "command failure consumes token"
 fi
 
-expect_rc "successful action cannot be repeated" 2 \
-  python3 "$SCRIPT" --root "$TMPDIR_TEST" execute --manifest "$manifest"
+expect_execute_refused "a spent token cannot run the action again" "no external-write token present" "$manifest"
 
 manifest=$(prepare_action)
 python3 "$SCRIPT" --root "$TMPDIR_TEST" authorize --manifest "$manifest" >/dev/null
@@ -1261,6 +1271,28 @@ expect_bound() {
     report 0 "$name" "$(cat "$TMPDIR_TEST/err") $(cat "$TMPDIR_TEST/bound.json")"
   fi
 }
+
+# Any word that names an existing file is bound, so a case with a real file cannot show
+# that a flag is in the table. Only a flag in the table refuses a missing file.
+while IFS='|' read -r system command; do
+  read -ra words <<< "$command"
+  expect_rc "a missing file is refused: $command" 2 \
+    python3 "$SCRIPT" --root "$TMPDIR_TEST" prepare --system "$system" --summary "missing file" -- "${words[@]}"
+  if ! grep -q 'payload file does not exist: absent' "$TMPDIR_TEST/err"; then
+    report 0 "the missing file is the reason: $command" "$(cat "$TMPDIR_TEST/err")"
+  fi
+done <<'ROWS'
+github|gh release create v1.0.0 --notes-file absent.md -R owner/example
+github|gh pr comment 1 -F absent.md -R owner/example
+azure|az devops invoke --area build --resource builds --http-method POST --in-file absent.json
+azure|az deployment group create -g rg --template-file absent.json
+azure|az pipelines create --name p --yaml-path absent.yml
+kubernetes|kubectl patch deployment web --patch-file absent.yaml
+kubernetes|kubectl apply -f absent.yaml
+kubernetes|kubectl create configmap c --from-file absent.txt
+kubernetes|kubectl create configmap c --from-env-file absent.env
+terraform|terraform apply -var-file absent.tfvars
+ROWS
 
 expect_bound "gh pr comment -F body file is bound" github bind-body.md \
   gh pr comment 1 -F bind-body.md -R owner/example

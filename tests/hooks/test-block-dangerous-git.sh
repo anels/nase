@@ -216,7 +216,12 @@ test_case "uv run pytest ok"     "uv run pytest"                                
 test_case "mise exec node ok"    "mise exec -- node x.js"                        allow
 test_case "rtk push feature ok"  "rtk g""it pu""sh origin feature"               allow
 test_case "push origin master"   "g""it pu""sh origin master"                   block
+test_case "push origin develop"  "g""it pu""sh origin develop"                  block
 test_case "push HEAD:main"       "g""it pu""sh origin HEAD:main"                block
+test_case "push HEAD:develop"    "g""it pu""sh origin HEAD:develop"             block
+DEVELOP_REPO=$(make_git_repo_on_branch develop)
+test_case_in_dir "bare push from develop" "g""it pu""sh" block "$DEVELOP_REPO"
+rm -rf "$DEVELOP_REPO"
 test_case "push HEAD:release"    "g""it pu""sh origin HEAD:release/sprint-29"   block
 test_case "push HEAD:refs release" "g""it pu""sh origin HEAD:refs/heads/release/sprint-29" block
 test_case "push origin release"  "g""it pu""sh origin release/sprint-29"        block
@@ -274,6 +279,7 @@ test_case "git env config hooksPath hidden" "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0
 test_case "env wrapper git config hooksPath hidden" "en""v GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp g""it co""mmit -m fix" block
 test_case "git env config alias hidden" "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.wipe GIT_CONFIG_VALUE_0='!g""it res""et --hard' g""it wipe" block
 test_case "git env config include path hidden" "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=include.path GIT_CONFIG_VALUE_0=/tmp/gitconfig g""it sta""tus" block
+test_case "git config parameters alias hidden" "GIT_CONFIG_PARAMETERS='alias.wipe=clean -fd' g""it wipe" block
 test_case "git config parameters include path hidden" "GIT_CONFIG_PARAMETERS='include.path=/tmp/gitconfig' g""it sta""tus" block
 test_case "git config parameters hooksPath hidden" "GIT_CONFIG_PARAMETERS='core.hooksPath=/tmp' g""it co""mmit -m fix" block
 test_case "git config global override" "GIT_CONFIG_GLOBAL=/tmp/gitconfig g""it sta""tus" block

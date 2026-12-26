@@ -214,6 +214,16 @@ class SecretScanTest(unittest.TestCase):
         self.assertEqual(module.secret_kind(source), "credential-assignment")
         self.assertEqual(module.scan_stream_for_secret(io.BytesIO(source))[0], "credential-assignment")
 
+    def test_token_split_by_a_chunk_boundary_is_found(self):
+        import io
+
+        token = b"gh" + b"p_" + b"A1b2" * 9
+        split = 12
+        self.assertIsNone(module.secret_kind(token[:split]))
+        self.assertIsNone(module.secret_kind(token[split:]))
+        source = b"a" * (module.SCAN_CHUNK - split - 1) + b"\n" + token + b"\n"
+        self.assertEqual(module.scan_stream_for_secret(io.BytesIO(source)), ("known-token", module.SCAN_CHUNK - split))
+
     def test_large_non_secret_blob_scans_without_regex_backtracking(self):
         source = (b"ordinary_identifier=" + (b"a" * 1024) + b"\n") * 2048
         started = time.monotonic()

@@ -159,6 +159,23 @@ expect "single-shot token with two issue keys matches under a CR-printing jq" 0
 PATH=$OLD_PATH
 input=$(jq -cn --arg tool "$tool" '{tool_name:$tool,tool_input:{issueIdOrKey:"SRE-1"}}')
 
+# A single-shot token lives for 300 seconds and names one tool. Everything else matches here.
+single_sha=$(printf '%s' "$input" | jq -cS '.tool_input' | tr -d '\r' | {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256; else sha256sum; fi
+} | awk '{print $1}')
+write_single_token() { # AGE_SECONDS TOOL
+  jq -n --arg tool "$2" --arg created "$(stamp "$1")" --arg sha "$single_sha" \
+    '{tool_name:$tool,issue_key:"SRE-1",created_at:$created,payload_sha256:$sha,payload_summary:"single"}' >"$TOKEN"
+}
+write_single_token 0 "$tool"
+expect "fresh single-shot token is allowed" 0
+write_single_token 301 "$tool"
+expect "single-shot token past 300 seconds is blocked" 2 "token is stale or from the future"
+write_single_token -600 "$tool"
+expect "single-shot token from the future is blocked" 2 "token is stale or from the future"
+write_single_token 0 "mcp__plugin_atlassian_atlassian__editJiraIssue"
+expect "single-shot token for another tool is blocked" 2 "token tool mismatch"
+
 rm -f "$TOKEN"
 expect "block message names the sanctioned token script" 2 "jira-write-token.py"
 

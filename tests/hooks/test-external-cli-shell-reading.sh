@@ -189,10 +189,8 @@ fi
 # `read_hook_payload` turns the hook JSON into the text and options the scan judges. Each
 # row is one rule of the parse table in the design; `windows` is passed in, so the Windows
 # path rule runs on any host.
-while IFS=$'\t' read -r verdict label detail; do
-  [ -n "$verdict" ] || continue
-  if [ "$verdict" = ok ]; then report 1 "$label"; else report 0 "$label" "$detail"; fi
-done < <(python3 -I - "$ROOT/.claude/scripts" <<'PY'
+payload_rc=0
+python3 -I - "$ROOT/.claude/scripts" > "$TMP_ROOT/payload.tsv" <<'PY' || payload_rc=$?
 import sys
 
 sys.path.insert(0, sys.argv[1])
@@ -301,7 +299,16 @@ for label, data, windows, expected in CASES:
         print(f"ok\t{label}")
     else:
         print(f"bad\t{label}\tgot={got!r} want={expected!r}")
+print("end\t")
 PY
-)
+payload_end=0
+while IFS=$'\t' read -r verdict label detail; do
+  case "${verdict%$'\r'}" in
+    ok) report 1 "$label" ;;
+    end) payload_end=1 ;;
+    *) report 0 "$label" "$detail" ;;
+  esac
+done < "$TMP_ROOT/payload.tsv"
+report "$((payload_rc == 0 && payload_end == 1 ? 1 : 0))" "every payload case ran" "rc=$payload_rc"
 
 shell_reading_summary

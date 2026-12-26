@@ -224,7 +224,11 @@ for agent in \
   nase-verifier
 do
   path=".claude/agents/${agent}.md"
-  assert_contains "${agent} has minimal read tools" "$path" 'tools: Read, Grep, Glob'
+  if [[ "$(grep '^tools:' "$path" | tr -d '\r')" == 'tools: Read, Grep, Glob' ]]; then
+    pass "${agent} has exactly the read tools"
+  else
+    fail "${agent} has exactly the read tools"
+  fi
   assert_contains "${agent} uses plan permissions" "$path" 'permissionMode: plan'
   assert_not_contains "${agent} does not grant Bash" "$path" 'Bash'
 done
