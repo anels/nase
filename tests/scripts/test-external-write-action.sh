@@ -1934,7 +1934,8 @@ expect_guard_rc "python -X VALUE -c with an exec primitive is blocked" 10 \
 # --- a big heredoc stays fast --------------------------------------------------
 # Every guarded name used to be judged against the whole rest of the heredoc, which is
 # quadratic: ~150 KB took seconds and ~500 KB hit the guard's timeout and blocked. Kept under
-# 128 KB because Linux caps a single argument there.
+# 128 KB because Linux caps a single argument there. The linear scan takes about 1 s on a busy
+# machine and the quadratic one about 50 s, so the 10 s limit catches only the second.
 big_heredoc=$(python3 - <<'PY'
 lines = ["import subprocess", "subprocess.run(['true'])"]
 lines += [f"# note {n}: run kubectl get pods, then gh pr view {n}, then terraform plan" for n in range(1550)]
@@ -1944,10 +1945,10 @@ PY
 big_start=$(python3 -c 'import time; print(time.time())')
 expect_guard_rc "a 115 KB heredoc that only mentions the names is allowed" 0 "$big_heredoc"
 big_seconds=$(python3 -c 'import sys, time; print(time.time() - float(sys.argv[1]))' "$big_start")
-if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) < 1 else 1)' "$big_seconds"; then
-  report 1 "a 115 KB heredoc is scanned in under 1s (${big_seconds}s, ${#big_heredoc} bytes)"
+if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) < 10 else 1)' "$big_seconds"; then
+  report 1 "a 115 KB heredoc is scanned in under 10s (${big_seconds}s, ${#big_heredoc} bytes)"
 else
-  report 0 "a 115 KB heredoc is scanned in under 1s" "${big_seconds}s for ${#big_heredoc} bytes"
+  report 0 "a 115 KB heredoc is scanned in under 10s" "${big_seconds}s for ${#big_heredoc} bytes"
 fi
 
 # --- parallel authorizes with no prior token: exactly one wins ------------------
