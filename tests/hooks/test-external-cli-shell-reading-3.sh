@@ -172,7 +172,7 @@ if [ "$have_powershell" -eq 1 ]; then
 
   # A hook that outlives its time limit blocks the call, so a long read-only command with
   # many escapes must still be read quickly. A short command shows what a PowerShell start
-  # costs on this machine now.
+  # costs on this machine now. The start and the extra time must fit in the 15s of the hook.
   long_command=$(python3 -c 'print("gh pr status; echo " + ("a" + chr(96) + "a") * 20000)')
   expect_rc "shell reading [PowerShell] short command" \
     .claude/hooks/external-cli-write-guard.sh \
@@ -182,7 +182,7 @@ if [ "$have_powershell" -eq 1 ]; then
     .claude/hooks/external-cli-write-guard.sh \
     "{\"tool_name\":\"PowerShell\",\"tool_input\":{\"command\":\"$long_command\"}}" 0
   extra=$((HOOK_SECONDS - short_seconds))
-  report "$((extra < 15 ? 1 : 0))" "shell reading long command time" "${extra}s more than a short one, limit 15s"
+  report "$((extra < 10 ? 1 : 0))" "shell reading long command time" "${extra}s more than a short one, limit 10s"
 fi
 
 # Whatever keeps the parser from answering is a reason to refuse the command.
@@ -254,6 +254,9 @@ for label, find, want, *command in cases:
     took = time.monotonic() - started
     ok = int(reason == want and took < 30)
     print(f"{ok}\tshell reading fails closed: {label}\t{reason}, {took:.1f}s")
+# The hook is killed after 15s, and then the user never sees the reason for the refusal.
+limit = shell_text.PARSER_TIMEOUT_SECONDS
+print(f"{int(limit <= 10)}\tshell reading gives up well before the hook limit\t{limit}s")
 PY
 python3 "$TMP_ROOT/fail_closed.py" | tr -d '\r' > "$TMP_ROOT/fail_closed.tsv"
 while IFS=$'\t' read -r ok label detail; do
