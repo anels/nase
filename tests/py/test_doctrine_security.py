@@ -23,6 +23,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -128,7 +129,8 @@ def test_session_start_emits_configured_language():
         )
         env = dict(os.environ, NASE_ROOT=str(root))
         result = subprocess.run(
-            ["bash", SESSION_START.as_posix()],
+            # A bare "bash" on Windows can resolve to the WSL launcher.
+            [shutil.which("bash") or "bash", SESSION_START.as_posix()],
             check=False,
             cwd=REPO_ROOT,
             env=env,
