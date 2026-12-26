@@ -123,23 +123,14 @@ python3 .claude/scripts/workspace-write-guard.py apply-move \
 Both apply modes acquire the repository workspace-mutation lock. They bind the
 reviewed staged bytes by SHA-256, claim the old target before publishing, and
 refuse to overwrite a target recreated by another writer. Direct durable writes
-that bypass this helper are outside the concurrency contract. The lock anchors
-repository, `.nase-locks`, lock, owner, recovery guard, and quarantine work to
-validated directory file descriptors with no-follow opens and inode checks.
-Release, failed-acquire cleanup, and dead-owner recovery first rename-claim the
-exact opened lock; a mismatched claim is preserved and fails closed.
-
-Without Unix file locking, Windows uses a path-based lock that lacks those inode
-and no-follow checks. Other platforms use it only with `NASE_WEAK_LOCK=1`, and
-otherwise apply fails closed while `stage` and `diff` stay available. On Windows a
-recovery guard file keeps the lock the same between the owner check and the
-rename. A release that cannot get the guard or the lock within 5 seconds fails
-with exit 5 and leaves the lock. A platform with file locking but without no-follow
-directory-FD support also fails closed.
-
-Exit 5 with `The change was applied, but the lock release failed` means the write
-is complete, so do not apply it again. When the write itself failed, its own
-message and exit code come first and the release failure follows.
+that bypass this helper are outside the concurrency contract. On Unix the lock works
+through validated directory file descriptors with no-follow opens and inode checks.
+Every removal first rename-claims the lock; a mismatched claim goes back or is
+preserved. On Windows the lock is path-based, and a recovery guard file covers the
+owner check and the rename. `NASE_WEAK_LOCK=1` opts other platforms without file
+locking into that lock. Otherwise apply fails closed there, while `stage` and `diff`
+still work. A release that cannot claim the lock within 5 seconds exits 5 and keeps
+it. `The change was applied` in that message means do not apply it again.
 
 Allowed targets are durable workspace paths under `workspace/kb/`,
 `workspace/tasks/`, `workspace/skills/`, `workspace/efforts/`,

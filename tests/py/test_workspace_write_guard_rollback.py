@@ -25,7 +25,8 @@ def guard(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture
-def failing_release(monkeypatch: pytest.MonkeyPatch, guard) -> None:
+def failing_release(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.syspath_prepend(str(SCRIPTS))
     import workspace_lock
 
     real_release = workspace_lock.release

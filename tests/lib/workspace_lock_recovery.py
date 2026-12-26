@@ -4,6 +4,7 @@ usage: workspace_lock_recovery.py <workspace_lock.py> <new root> <case>
 Exit 0 means the case passed. The cases are listed at the end of the file.
 """
 
+import contextlib
 import importlib.util
 import json
 import os
@@ -172,7 +173,7 @@ class Moves:
 
 
 def release_race():
-    locks, lock = stale_lock(root)
+    _, lock = stale_lock(root)
     moves = Moves(lock)
     real_read = module._weak_load_owner
     takeovers = []
@@ -181,10 +182,8 @@ def release_race():
         owner = real_read(path)
         if path == lock and not takeovers:
             takeovers.append(None)
-            try:
+            with contextlib.suppress(module.LockBusyError):
                 takeovers.append(module._weak_acquire(root, 0, os.getpid()).nonce)
-            except module.LockBusyError:
-                pass
         return owner
 
     with (
@@ -369,11 +368,9 @@ def ownerless_acquire():
     with (
         mock.patch.object(module.json, "dump", replaced),
         mock.patch.object(module, "_weak_remove_own", replace_then_remove),
+        contextlib.suppress(module.LockError),
     ):
-        try:
-            module._weak_acquire(root, 0, os.getpid())
-        except module.LockError:
-            pass
+        module._weak_acquire(root, 0, os.getpid())
     assert lock.stat().st_ino == foreign_id, "another owner's new lock was removed"
 
 
