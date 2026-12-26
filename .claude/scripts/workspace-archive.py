@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -194,6 +195,23 @@ def fsync_file(root: Path, path: Path, label: str) -> None:
         os.close(descriptor)
 
 
+def put_back(backup: Path, path: Path) -> None:
+    """Move backup to path. Raise FileExistsError when path exists."""
+    try:
+        os.link(backup, path, follow_symlinks=False)
+    except OSError:
+        # No hard links here, or path exists. A POSIX rename overwrites, so look first.
+        # shortcut: a writer without the workspace lock can still lose a file it creates after
+        # this look, use a rename that cannot overwrite when Python has one.
+        if os.path.lexists(path):
+            raise FileExistsError(f"target exists: {path}") from None
+        os.rename(backup, path)
+    else:
+        fsync_dir(path.parent)
+        backup.unlink()
+    fsync_dir(path.parent)
+
+
 def recover_orphaned_backup(root: Path, path: Path, label: str) -> None:
     lexical_path = safe_parent(root, path, create=True)
     if os.path.lexists(lexical_path):
@@ -213,13 +231,8 @@ def recover_orphaned_backup(root: Path, path: Path, label: str) -> None:
     if len(backups) != 1:
         raise ArchiveError(f"{label} has multiple orphaned backups: {lexical_path}")
     backup = backups[0]
-    try:
-        os.link(backup, lexical_path, follow_symlinks=False)
-    except FileExistsError:
-        return
-    fsync_dir(lexical_path.parent)
-    backup.unlink()
-    fsync_dir(lexical_path.parent)
+    with contextlib.suppress(FileExistsError):
+        put_back(backup, lexical_path)
 
 
 def snapshot_matches(path: Path, snapshot: tuple[bytes, os.stat_result] | None) -> bool:
@@ -293,8 +306,7 @@ def atomic_replace(
             claimed = True
             if not snapshot_matches(backup, snapshot):
                 try:
-                    os.link(backup, path, follow_symlinks=False)
-                    backup.unlink()
+                    put_back(backup, path)
                     claimed = False
                 except FileExistsError:
                     pass
@@ -313,8 +325,7 @@ def atomic_replace(
         if claimed:
             try:
                 if not os.path.lexists(path):
-                    os.link(backup, path, follow_symlinks=False)
-                    backup.unlink()
+                    put_back(backup, path)
             except OSError:
                 pass
 

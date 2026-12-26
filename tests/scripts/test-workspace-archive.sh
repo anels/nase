@@ -548,6 +548,72 @@ assert not backup.exists()
 assert not module.journal_path(fixture, "lessons").exists()
 print("PASS  orphaned source backup is recovered before journal retry")
 
+# Without hard links nothing can be published, but the target must come back.
+real_rename = module.os.rename
+
+
+def change_backup(old, new):
+    real_rename(old, new)
+    if ".backup-" in Path(new).name:
+        Path(new).write_text("CHANGED LATE\n", encoding="utf-8")
+
+
+no_hard_links = mock.patch.object(
+    module.os, "link", side_effect=OSError("hard links are not supported")
+)
+for label, rename, expected in (
+    ("publish", real_rename, "original\n"),
+    ("changed target", change_backup, "CHANGED LATE\n"),
+):
+    fixture = make_root()
+    target = fixture / "workspace/tasks/lessons.md"
+    target.write_text("original\n", encoding="utf-8")
+    snapshot = module.read_safe_regular_state(fixture, target, "target")
+    with no_hard_links, mock.patch.object(module.os, "rename", side_effect=rename):
+        try:
+            module.atomic_replace(target, b"new\n", lambda _: None, snapshot)
+        except (OSError, module.ArchiveError):
+            pass
+        else:
+            raise AssertionError(f"{label}: replace succeeded without hard links")
+    assert target.read_text(encoding="utf-8") == expected, label
+    assert not list(target.parent.glob(".lessons.md.backup-*")), label
+
+backup = target.with_name(f".{target.name}.backup-interrupted")
+os.rename(target, backup)
+with no_hard_links:
+    module.recover_orphaned_backup(fixture, target, "target")
+assert target.read_text(encoding="utf-8") == "CHANGED LATE\n"
+assert not backup.exists()
+
+
+def appear(old, new, **_):
+    Path(new).write_text("FOREIGN\n", encoding="utf-8")
+    raise OSError("hard links are not supported")
+
+
+os.rename(target, backup)
+with mock.patch.object(module.os, "link", side_effect=appear):
+    module.recover_orphaned_backup(fixture, target, "target")
+assert target.read_text(encoding="utf-8") == "FOREIGN\n"
+assert backup.exists()
+
+target.unlink()
+try:
+    target.symlink_to("missing.md")
+except OSError:
+    pass  # Windows needs a privilege for this
+else:
+    with no_hard_links:
+        try:
+            module.put_back(backup, target)
+        except FileExistsError:
+            pass
+        else:
+            raise AssertionError("a dangling link was replaced")
+    assert target.is_symlink() and backup.exists()
+print("PASS  target is put back when hard links are not available")
+
 # A source-parent swap after archive commit must not write through a symlink.
 fixture = make_root()
 source = fixture / "workspace/tasks/lessons.md"
