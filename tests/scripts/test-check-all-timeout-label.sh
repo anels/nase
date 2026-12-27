@@ -37,11 +37,12 @@ import sys
 import time
 
 root, tmp = sys.argv[1:]
+# No `touch` here: bash ignores a Ctrl-C that lands while a command it waits for exits normally.
 runner = f"""cd "{root}"
 set --
 export NASE_CHECK_ALL_SOURCE_ONLY=1
 source tests/check-all.sh
-run_with_timeout 30 bash -c 'touch "{tmp}/started"; sleep 30'
+run_with_timeout 30 bash -c ': >"{tmp}/started"; exec sleep 30'
 touch "{tmp}/continued"
 """
 # The check-all pool runs this test as a background job with SIGINT ignored, and the
@@ -52,6 +53,9 @@ for _ in range(100):
     if os.path.exists(f"{tmp}/started"):
         break
     time.sleep(0.1)
+else:
+    runner_proc.kill()
+    sys.exit("the inner run never started")
 os.killpg(runner_proc.pid, signal.SIGINT)
 runner_proc.wait(timeout=10)
 sys.exit(1 if os.path.exists(f"{tmp}/continued") else 0)
