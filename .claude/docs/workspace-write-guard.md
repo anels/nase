@@ -52,14 +52,18 @@ printed by the call that writes cannot stop the write, so never chain them:
 # call 1: check and preview
 python3 .claude/scripts/workspace-write-guard.py stage --target "$target" \
   --content-file "$proposed" --skill "$skill" \
-  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}.json --show-diff
-# call 2, only after reading the preview and passing the user gate
+  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}-{rand4}.json --show-diff
+# call 2, only after call 1 exited 0, and after reading the preview and passing the user gate
 python3 .claude/scripts/workspace-write-guard.py apply \
-  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}.json \
+  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}-{rand4}.json \
   && python3 .claude/scripts/daily-log-append.py {tag} '{summary}'
 ```
 
-Pick the timestamp once per run and write the same literal path in both calls. `apply`
+Pick the timestamp and four random characters once per run, and write the same literal path
+in both calls. Two runs that share a path can write each other's content. A `stage` that
+fails on its options can leave an older receipt, so never apply after a `stage` that failed.
+A receipt catches only edits made after `stage`. If you read the target earlier, compare it
+with the recorded mtime/hash right before `stage`, or use the five values below. `apply`
 refuses a receipt without a preview (exit `2`) and deletes the receipt after the write.
 Leave out the `&&` part when the skill logs elsewhere. Without `--receipt`, `stage` prints
 its JSON, `diff` shows the change, and `apply` takes the five values from that JSON:
@@ -94,7 +98,8 @@ publishes the destination before hiding the source, preserves the source mode,
 fsyncs the published file and both affected directories before deleting the
 last original copy, and rolls back its own intact destination on a caught
 failure. If another writer replaces a path, it preserves that entry in place or
-moves it to a unique recovery path instead of deleting or overwriting it:
+moves it to a unique recovery path instead of deleting or overwriting it. The receipt
+names the source, so pass no `--target` with it:
 
 For an effort transition the destination is not always `done/` - `tracking_only:
 true` files into `workspace/efforts/archive/{current year}/` per
@@ -104,9 +109,8 @@ the destination parent, so a first-of-year archive folder needs no separate
 
 ```bash
 python3 .claude/scripts/workspace-write-guard.py apply-move \
-  --target workspace/efforts/{slug}.md \
   --destination {destination_dir}/{slug}.md \
-  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}.json
+  --receipt workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}-{rand4}.json
 ```
 
 Both apply modes acquire the repository workspace-mutation lock. They bind the

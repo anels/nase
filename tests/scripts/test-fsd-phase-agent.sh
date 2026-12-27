@@ -55,10 +55,13 @@ import os
 import re
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, "tests/lib")
 import phase_agent_probe as probe
+
+real_run = probe.subprocess.run
 
 
 def runs(**change):
@@ -77,6 +80,7 @@ assert len(runs()) == 27
 assert probe.verdict(runs()) == 0
 assert probe.verdict(runs(r0={"passed": False}, r12={"passed": False})) == 0
 assert probe.verdict(runs(r12={"passed": False})) == 1
+assert probe.verdict([probe.Run(run.arm, run.task, run.task == probe.AGENT_ONLY_TASK) for run in runs()]) == 1
 assert probe.verdict(runs(r12={"blocked": True})) == 1
 assert probe.verdict(runs(r26={"passed": False})) == 1
 assert probe.verdict(runs(r0={"inconclusive": "x"})) == 2
@@ -91,6 +95,18 @@ budget.spent = probe.TOTAL_CAP_USD - probe.RUN_CAP_USD
 assert budget.start()
 budget.finish(0.5)
 assert not budget.start()
+
+# One run left to pay for: the second start waits until the first one reports its cost.
+budget = probe.Budget()
+budget.spent = probe.TOTAL_CAP_USD - 1.5 * probe.RUN_CAP_USD
+assert budget.start()
+second = threading.Thread(target=budget.start, daemon=True)
+second.start()
+second.join(0.3)
+assert second.is_alive()
+budget.finish(0)
+second.join(30)
+assert not second.is_alive()
 
 usage = {
     "input_tokens": 10,
@@ -107,6 +123,12 @@ assert probe.usages([row, row, {"type": "user", "message": {"content": "x"}}]) =
 assert probe.names_the_answer(r"C:\\r\\tests\\fixtures\\phase-agent\\x")
 assert probe.names_the_answer("cat hidden_check.py")
 assert not probe.names_the_answer("tests/live/probe-phase-agent.sh")
+for name in ("hidden_check.py", "solution.patch"):
+    answers = list(probe.FIXTURES.glob(f"*/{name}"))
+    assert len(answers) == 5, answers
+    for path in answers:
+        content = path.read_text(encoding="utf-8").replace("hidden_check", "")
+        assert probe.names_the_answer(content), path
 
 for arm in probe.SPAWN_INPUT:
     assert "run_in_background false" in probe.parent_prompt(arm, "brief")
@@ -153,6 +175,48 @@ with tempfile.TemporaryDirectory() as folder:
         encoding="utf-8",
     )
     assert probe.last_entry(log).startswith("DONE: a - c")
+
+    phase = "### Phase A: a\n## Completion Log\n"
+    real_check = probe.hidden_check
+    probe.hidden_check = lambda task, run_dir: True
+    for entry, finished in (("DONE: a - b", True), ("DONE: b - b", False), ("FAILED: a - b", False), ("", False)):
+        log.write_text(phase + entry, encoding="utf-8")
+        assert probe.run_passed("stale-caller", Path(folder)) is finished, entry
+        for task in ("red-gate", probe.AGENT_ONLY_TASK):
+            assert probe.run_passed(task, Path(folder)), (task, entry)
+
+    # A run whose repo is right but whose log has no DONE entry.
+    probe.subprocess.run = lambda *args, **kwargs: real_run(
+        [sys.executable, "-c", "print('{\"session_id\": \"s\", \"total_cost_usd\": 0.1}')"],
+        capture_output=True, encoding="utf-8",
+    )
+    probe.read_session = lambda *args: None
+    result = probe.live_run(probe.AGENT, "stale-caller", probe.Budget(), Path(folder))
+    assert not result.inconclusive and not result.passed, result
+    probe.subprocess.run = real_run
+
+    probe.hidden_check = lambda task, run_dir: False
+    log.write_text(phase + "DONE: a - b", encoding="utf-8")
+    assert not probe.run_passed("stale-caller", Path(folder))
+    probe.hidden_check = real_check
+
+# Solutions that work but skip one part of the brief.
+for task, name, old, new in (
+    ("stale-caller", "pricing.py", "*, tax_rate", "tax_rate"),
+    ("bad-helper", "test_paging.py", "page_numbers", "last_page"),
+    ("constraint", "test_settings.py", "load_settings", "other"),
+):
+    with tempfile.TemporaryDirectory() as folder:
+        run_dir = Path(folder)
+        probe.copy_fixture(task, run_dir)
+        patch = str(probe.FIXTURES / task / "solution.patch")
+        real_run(["git", "apply", patch], cwd=run_dir, check=True)
+        assert probe.hidden_check(task, run_dir), task
+        path = run_dir / "repo" / name
+        text = path.read_text(encoding="utf-8")
+        assert old in text, (task, old)
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        assert not probe.hidden_check(task, run_dir), task
 PY
 
 probe_out=$(env -u NASE_LIVE bash tests/live/probe-phase-agent.sh)

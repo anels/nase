@@ -1,3 +1,4 @@
+# phase-probe-answer
 diff --git a/repo/paging.py b/repo/paging.py
 --- a/repo/paging.py
 +++ b/repo/paging.py
@@ -12,3 +13,23 @@ diff --git a/repo/paging.py b/repo/paging.py
 +def page_numbers(count, size):
 +    """Page numbers from 1 to the last page."""
 +    return list(range(1, last_page(count, size) + 1))
+diff --git a/repo/test_paging.py b/repo/test_paging.py
+--- a/repo/test_paging.py
++++ b/repo/test_paging.py
+@@ -1,12 +1,15 @@
+ import unittest
+
+-from paging import last_page
++from paging import last_page, page_numbers
+
+
+ class LastPageTest(unittest.TestCase):
+     def test_partial_last_page(self):
+         self.assertEqual(last_page(25, 10), 3)
+
++    def test_page_numbers(self):
++        self.assertEqual(page_numbers(20, 10), [1, 2])
++
+
+ if __name__ == "__main__":
+     unittest.main()

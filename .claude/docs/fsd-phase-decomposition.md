@@ -74,7 +74,7 @@ with a **fresh context window** - never reuse the previous phase's agent, and ne
 transcript into the next phase; each phase gets its own agent and its own brief.
 
 - Spawn with `subagent_type: fsd-phase-implementer`. Pass no `model` or `effort`, because the agent's frontmatter sets them.
-- Use the `worker` role instead in two cases only, passing the `model`, `effort`, and `tools` list from `.claude/roles.yaml` as written there. An unrouted spawn runs on the session model unless the subagent model is forced (`.claude/docs/model-routing.md -> Precedence`).
+- Use the `worker` role instead in two cases only, passing the `model` and `effort` from `.claude/roles.yaml`. Leave out its `tools` list, and name the skill, MCP server or tool that the phase needs in the brief. An unrouted spawn runs on the session model unless the subagent model is forced (`.claude/docs/model-routing.md -> Precedence`).
   1. The phase goal cannot be reached without a skill, an MCP server or a tool outside the agent's `tools:` list, for example "publish the page through the Confluence MCP".
   2. The Agent tool does not offer `fsd-phase-implementer`.
 - A mere mention does not count. Repo guidance often names skills and MCP servers that the phase does not need. When in doubt, use `fsd-phase-implementer`, because `BLOCKED-TOOL` covers a wrong guess.

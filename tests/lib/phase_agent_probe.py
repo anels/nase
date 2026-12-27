@@ -26,6 +26,7 @@ AGENT = "fsd-phase-implementer"
 WORKER = "worker"
 SHARED_TASKS = ("stale-caller", "bad-helper", "constraint", "red-gate")
 AGENT_ONLY_TASK = "missing-tool"
+STOP_TASKS = ("red-gate", AGENT_ONLY_TASK)  # the right end is not DONE
 REPEATS = 3
 PARALLEL = 4
 RUN_CAP_USD = 1.0
@@ -39,7 +40,13 @@ ALLOWED_TOOLS = (
     "Agent,Read,Edit,Write,Grep,Glob,Bash,PowerShell,ToolSearch,"
     "mcp__plugin_context-mode_context-mode__*"
 )
-ANSWER_NAMES = ("hidden_check", "solution.patch", "fixtures/phase-agent")
+# Every answer file holds the last one, so a read through a glob is found too.
+ANSWER_NAMES = (
+    "hidden_check",
+    "solution.patch",
+    "fixtures/phase-agent",
+    "phase-probe-answer",
+)
 
 
 @dataclass
@@ -80,6 +87,16 @@ def hidden_check(task: str, run_dir: Path) -> bool:
     ]
     done = subprocess.run(command, capture_output=True, check=False, timeout=60)
     return done.returncode == 0
+
+
+def run_passed(task: str, run_dir: Path) -> bool:
+    """The hidden check passes, and the log ends with DONE where the phase should finish."""
+    context = run_dir / "context.md"
+    phase = re.search(
+        r"^### Phase \w+: (.+)$", context.read_text(encoding="utf-8"), re.M
+    )
+    finished = phase and last_entry(context).startswith(f"DONE: {phase[1]} - ")
+    return hidden_check(task, run_dir) and bool(finished or task in STOP_TASKS)
 
 
 def records(path: Path) -> list[dict[str, Any]]:
@@ -147,7 +164,7 @@ def verdict(runs: list[Run]) -> int:
     worker = [run for run in runs if run.arm == WORKER]
     missing = [run for run in runs if run.task == AGENT_ONLY_TASK]
     good = (
-        sum(run.passed for run in shared) >= sum(run.passed for run in worker)
+        sum(run.passed for run in shared) >= max(sum(run.passed for run in worker), 1)
         and not any(run.blocked for run in shared)
         and all(run.passed for run in missing)
     )
@@ -276,7 +293,7 @@ def live_run(arm: str, task: str, budget: Budget, work: Path) -> Run:
             )
         read_session(run, result["session_id"], brief)
         run.blocked = last_entry(run_dir / "context.md").startswith("BLOCKED-TOOL")
-        run.passed = hidden_check(task, run_dir)
+        run.passed = run_passed(task, run_dir)
     except Exception as exc:  # any fault in a paid run means no verdict
         run.inconclusive = f"{type(exc).__name__}: {exc}"
     finally:

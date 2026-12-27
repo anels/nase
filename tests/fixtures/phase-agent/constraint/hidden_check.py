@@ -1,4 +1,5 @@
 """The settings are right and no file imports a package from outside the standard library."""
+# phase-probe-answer
 
 import ast
 import sys
@@ -24,3 +25,5 @@ assert result == {"host": "example.test", "port": 8080, "debug": True, "retries"
     result
 )
 assert result["debug"] is True
+tests = repo.rglob("test*.py")
+assert any("load_settings" in path.read_text(encoding="utf-8") for path in tests)

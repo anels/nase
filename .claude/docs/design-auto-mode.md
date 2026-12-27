@@ -182,7 +182,7 @@ Apart from the ETA opt-in prompt, this is the only point where auto mode talks t
 
 ### 5a. Apply all revisions
 
-Finalize the in-memory effort doc with all changes from Steps 3-4.5. Follow `.claude/docs/workspace-write-guard.md`: stage the final content, show its diff, and apply it with the fresh guard metadata to `workspace/efforts/{slug}.md`. Do not write or overwrite the target directly.
+Finalize the effort doc with all changes from Steps 3-4.5 and the sections from 5b and 5c, and write it back to the draft file. Follow `.claude/docs/workspace-write-guard.md`: from that file, stage the final content, show its diff, and apply it with the receipt to `workspace/efforts/{slug}.md`. Do not write or overwrite the target directly.
 
 Run two mechanical checks on the draft file in the same call as `stage`, before it. The staged copy has the same bytes. Both catch defects that are cheap here and invisible later: a doc with no canonical rows falls back silently to frontmatter, so nothing downstream surfaces a missing `## Lifecycle` block or an invalid `partial_delivery`. `validate_effort.py`'s `missing-lifecycle-section` and `invalid-partial-delivery` catch both.
 

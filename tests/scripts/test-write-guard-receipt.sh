@@ -13,7 +13,7 @@ plat_export_weak_lock
 assert_cmd "receipt cases" python3 "$ROOT/tests/lib/write_guard_receipt.py"
 
 GUARD_DOC="$ROOT/.claude/docs/workspace-write-guard.md"
-receipt='workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}.json'
+receipt='workspace/tmp/receipt-{skill}-{slug}-{YYYYMMDD-HHMMSS}-{rand4}.json'
 assert_contains "guard doc stages with a receipt and a preview" "$GUARD_DOC" "  --receipt $receipt --show-diff"
 assert_contains "guard doc applies the receipt and then logs" "$GUARD_DOC" "  --receipt $receipt \\"
 assert_contains "guard doc keeps the two calls apart" "$GUARD_DOC" "Then make two separate calls."

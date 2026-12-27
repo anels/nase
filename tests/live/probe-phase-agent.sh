@@ -15,8 +15,12 @@
 #
 # Run from repo root:
 #   NASE_LIVE=1 bash tests/live/probe-phase-agent.sh
-# Exit 0 = the new agent passes at least as many hidden checks as worker, never
-# returns BLOCKED-TOOL on a shared task, and passes every missing-tool run.
+# On Windows with an npm-installed `claude.cmd`, the 20-minute limit may not stop a run.
+# The 1 USD cap still does.
+# A run passes when its hidden check passes and, where the phase should finish, its
+# last log entry starts with `DONE: {phase name} - `.
+# Exit 0 = the new agent passes at least one shared run and at least as many as
+# worker, never returns BLOCKED-TOOL on a shared task, and passes every missing-tool run.
 # 1 = it does not. 2 = no verdict (a cap, a failed run, a denied tool, or an agent
 # that may have seen the answer). 0 with a SKIP line = NASE_LIVE is not 1.
 

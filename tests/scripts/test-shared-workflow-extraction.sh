@@ -272,7 +272,7 @@ assert_contains "review rescoring ignores repaired stale items" .claude/docs/des
 assert_not_contains "review does not fail on repaired staleness" .claude/docs/design-review-mode.md 'staleness detected'
 assert_contains "auto design keeps draft in memory before freshness" .claude/docs/design-auto-mode.md 'Keep the complete effort-doc draft in memory'
 assert_not_contains "auto design does not stage before freshness" .claude/docs/design-auto-mode.md 'After staging the complete effort-doc draft'
-assert_contains "auto design stages final guarded bytes" .claude/docs/design-auto-mode.md 'stage the final content, show its diff, and apply it with the fresh guard metadata'
+assert_contains "auto design stages final guarded bytes" .claude/docs/design-auto-mode.md 'stage the final content, show its diff, and apply it with the receipt'
 assert_contains "skill checkpoint contract preserves exact mutation gates" .claude/docs/skill-contract.md 'external-mutation-policy\.md.*show the exact payload immediately before each action'
 assert_contains "design research doc defines validation rule C4b" .claude/docs/design-research.md 'C4b. Validation'
 assert_contains "auto design preserves PR plan" .claude/docs/design-auto-mode.md 'PR Plan'

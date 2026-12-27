@@ -151,7 +151,7 @@ roles:
 #   `.claude/agents/*.md`. The `tools:` lists above are advisory, because this Claude Code
 #   build's Agent tool has no `tools` parameter. lookup, verifier, and checker are read-only
 #   by their prompt_prefix, not by enforcement. A step that needs enforced read-only runs
-#   through a persisted agent. Those are `Read, Grep, Glob` with no Bash
+#   through a persisted read-only agent. Those are `Read, Grep, Glob` with no Bash
 #   (`tests/scripts/test-workspace-skill-p1-fixes.sh` asserts it), so a spawn site that needs
 #   `gh`, `git log`, or any shell probe runs it in the main thread and pastes the result into
 #   the agent's prompt. Never widen an agent to close that gap.

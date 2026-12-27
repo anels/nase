@@ -258,6 +258,9 @@ def print_preview(root: Path, target: Path, staged: Path, exists: bool) -> None:
         content = text_lines(staged)
         lines = [f"new file: {relpath(target, root)} ({len(content)} lines)\n"]
         lines += content[:PREVIEW_LINES]
+        hidden = len(content) - PREVIEW_LINES
+        if hidden > 0:
+            lines.append(f"... {hidden} more lines in {relpath(staged, root)}\n")
     for line in lines:
         print(line.removesuffix("\n"))
         if not line.endswith("\n"):
@@ -266,9 +269,9 @@ def print_preview(root: Path, target: Path, staged: Path, exists: bool) -> None:
 
 def cmd_stage(args: argparse.Namespace) -> None:
     root = root_path(args.root)
-    if args.show_diff and not args.receipt:
+    if args.show_diff and args.receipt is None:
         die("--show-diff needs --receipt")
-    receipt = receipt_path(root, args.receipt) if args.receipt else None
+    receipt = receipt_path(root, args.receipt) if args.receipt is not None else None
     if receipt is not None:
         if (root / Path(args.content_file).expanduser()).resolve() == receipt:
             die("receipt and content file are the same path")
@@ -309,16 +312,22 @@ def cmd_stage(args: argparse.Namespace) -> None:
         print_preview(root, target, staged, bool(state["exists"]))
     # The receipt allows an apply, so it must not exist before the preview is out.
     sys.stdout.flush()
-    receipt.write_text(
-        json.dumps({**output, "previewed": args.show_diff}, indent=2, sort_keys=True),
-        encoding="utf-8",
-    )
+    # "x" never replaces a receipt that another run just wrote.
+    try:
+        with receipt.open("x", encoding="utf-8") as handle:
+            json.dump(
+                {**output, "previewed": args.show_diff}, handle, indent=2, sort_keys=True
+            )
+    except OSError as exc:
+        die(f"cannot write the receipt, run stage again: {exc}")
 
 
 def text_lines(path: Path) -> list[str]:
     if not path.exists():
         return []
-    return path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    # Not splitlines(): it also splits at form feeds and U+2028, which end no line in a file.
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        return list(handle)
 
 
 def diff_lines(root: Path, target: Path, staged: Path) -> Iterator[str]:
@@ -370,6 +379,8 @@ def read_receipt(receipt: Path) -> tuple[str, str, str, str, str]:
         die(f"receipt does not exist: {receipt.name}")
     try:
         data = json.loads(receipt.read_text(encoding="utf-8"))
+    except OSError as exc:
+        die(f"cannot read the receipt: {exc}")
     except ValueError as exc:
         die(f"receipt is not valid JSON: {receipt.name}: {exc}")
     if not isinstance(data, dict):
@@ -389,14 +400,13 @@ def read_receipt(receipt: Path) -> tuple[str, str, str, str, str]:
     missing = [name for name, value in fields.items() if not isinstance(value, str)]
     if missing:
         die(f"receipt lacks {', '.join(missing)}: {receipt.name}")
-    target, staged, mtime_ns, sha256, staged_sha256 = map(str, fields.values())
-    return target, staged, mtime_ns, sha256, staged_sha256
+    return tuple(fields.values())
 
 
 def receipt_arg(args: argparse.Namespace) -> Path | None:
     # Callers that build their own Namespace may leave the option out.
     value = getattr(args, "receipt", None)
-    return receipt_path(root_path(args.root), value) if value else None
+    return receipt_path(root_path(args.root), value) if value is not None else None
 
 
 def apply_inputs(args: argparse.Namespace) -> tuple[str, str, str, str, str]:
@@ -426,7 +436,10 @@ def apply_inputs(args: argparse.Namespace) -> tuple[str, str, str, str, str]:
 
 
 def discard_receipt(args: argparse.Namespace) -> None:
-    """Drop a used receipt. One that stays is harmless: its values no longer match."""
+    """Drop a used receipt while the lock is still held, because the release can fail.
+
+    A receipt for a new file that stays could write the file again after someone deletes it.
+    """
     with contextlib.suppress(OSError, GuardError):
         receipt = receipt_arg(args)
         if receipt is not None:
@@ -542,13 +555,13 @@ def cmd_apply(args: argparse.Namespace) -> None:
                     f"Apply failed: {exc}; staged file preserved at {relpath(staged, root)}{note}",
                     code=5,
                 )
+            discard_receipt(args)
     except OSError as exc:
         die(f"Apply failed: {exc}; staged file preserved at {relpath(staged, root)}", code=5)
     finally:
         if tmp_target.exists():
             tmp_target.unlink()
 
-    discard_receipt(args)
     output = {
         "applied": True,
         "target": relpath(target, root),
@@ -779,7 +792,7 @@ def cmd_apply_move(args: argparse.Namespace) -> None:
     with reported_lock(root, 5000, f"; staged file preserved at {relpath(staged, root)}"):
         require_staged_sha(staged, move_args.expected_staged_sha256, root)
         output = cmd_apply_move_unlocked(move_args)
-    discard_receipt(args)
+        discard_receipt(args)
     print(json.dumps(output, indent=2, sort_keys=True))
 
 

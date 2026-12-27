@@ -8,10 +8,12 @@ import contextlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / ".claude" / "scripts"))
@@ -129,6 +131,12 @@ def preview_without_final_newline(box: Box) -> None:
     assert box.out[-4:] == ["-old", marker, "+new", marker], box.out
 
 
+def preview_with_other_line_marks(box: Box) -> None:
+    box.write("proposal.md", "keep\none\u2028two\nthree\ffour\n")
+    assert box.preview() == 0, box.err
+    assert not any("No newline" in line for line in box.out), box.out
+
+
 def new_target(box: Box) -> None:
     box.path(TARGET).unlink()
     text = "".join(f"line {number}\n" for number in range(1, 61))
@@ -136,8 +144,15 @@ def new_target(box: Box) -> None:
     assert box.preview() == 0, box.err
     assert f"new file: {TARGET} (60 lines)" in box.out, box.out
     assert "line 40" in box.out and "line 41" not in box.out, box.out
+    assert box.out[-1].startswith("... 20 more lines in workspace/tmp/staged-"), box.out
     assert box.apply() == 0, box.err
     assert box.read(TARGET) == text
+
+
+def short_new_target(box: Box) -> None:
+    box.path(TARGET).unlink()
+    assert box.preview() == 0, box.err
+    assert box.out[-1] == "new", box.out
 
 
 def bad_receipt_paths(box: Box) -> None:
@@ -180,6 +195,56 @@ def receipt_is_the_content_file(box: Box) -> None:
     box.write(RECEIPT, NEW)
     assert box.preview(content=RECEIPT) == 2
     assert box.read(RECEIPT) == NEW
+
+
+def empty_receipt_option(box: Box) -> None:
+    assert box.stage("--receipt", "", "--show-diff") == 2
+    assert "receipt must be" in box.err, box.err
+    assert box.apply(receipt="") == 2
+    assert "receipt must be" in box.err, box.err
+
+
+def no_receipt_when_the_preview_fails(box: Box) -> None:
+    class Broken(io.StringIO):
+        def flush(self) -> None:
+            raise OSError("closed pipe")
+
+    command = ["stage", "--root", str(box.root), "--target", TARGET, "--skill", "test"]
+    command += ["--content-file", "proposal.md", "--receipt", RECEIPT, "--show-diff"]
+    with contextlib.redirect_stdout(Broken()), contextlib.suppress(OSError):
+        guard.main(command)
+    assert box.staged_files()
+    assert not box.path(RECEIPT).exists()
+
+
+def old_receipt_cannot_be_deleted(box: Box) -> None:
+    assert box.preview() == 0, box.err
+    count = len(box.staged_files())
+    with mock.patch.object(Path, "unlink", side_effect=PermissionError("in use")):
+        assert box.preview() == 2
+    assert "cannot delete the old receipt" in box.err, box.err
+    assert len(box.staged_files()) == count
+
+
+def receipt_path_taken_during_stage(box: Box) -> None:
+    show = guard.print_preview
+
+    def plant(*args: object) -> None:
+        show(*args)
+        box.write(RECEIPT, "theirs")
+
+    with mock.patch.object(guard, "print_preview", plant):
+        assert box.preview() == 2, box.err
+    assert "cannot write the receipt" in box.err, box.err
+    assert box.read(RECEIPT) == "theirs"
+
+
+def receipt_vanishes_during_apply(box: Box) -> None:
+    assert box.preview() == 0, box.err
+    with mock.patch.object(Path, "read_text", side_effect=FileNotFoundError("gone")):
+        assert box.apply() == 2
+    assert "cannot read the receipt" in box.err, box.err
+    assert box.read(TARGET) == OLD
 
 
 def show_diff_needs_a_receipt(box: Box) -> None:
@@ -294,6 +359,37 @@ def apply_move(box: Box) -> None:
     assert not box.path(RECEIPT).exists()
 
 
+def documented_apply_move(box: Box) -> None:
+    text = (REPO / ".claude/docs/workspace-write-guard.md").read_text(encoding="utf-8")
+    block = re.search(r"workspace-write-guard\.py (apply-move .*?)\n```", text, re.S)
+    assert block, "no apply-move example"
+    values = {
+        "--target": TARGET,
+        "--destination": MOVED,
+        "--receipt": RECEIPT,
+    }
+    words = block.group(1).replace("\\\n", " ").split()
+    assert box.preview() == 0, box.err
+    args = [part for word in words if word in values for part in (word, values[word])]
+    assert box.run("apply-move", *args) == 0, box.err
+    assert box.read(MOVED) == NEW
+
+
+def used_receipt_goes_when_the_lock_release_fails(box: Box) -> None:
+    @contextlib.contextmanager
+    def release_fails(*_: object, **__: object) -> Iterator[None]:
+        yield
+        raise guard.LockError("release failed")
+
+    box.path(TARGET).unlink()
+    for command in (("apply",), ("apply-move", "--destination", MOVED)):
+        assert box.preview() == 0, box.err
+        with mock.patch.object(guard, "held", release_fails):
+            assert box.run(*command, "--receipt", RECEIPT) == 5, box.err
+        assert "The change was applied" in box.err, box.err
+        assert not box.path(RECEIPT).exists(), command
+
+
 def failed_apply_move(box: Box) -> None:
     box.write(MOVED, "taken\n")
     assert box.preview() == 0, box.err
@@ -312,11 +408,18 @@ def plain_stage_is_unchanged(box: Box) -> None:
 CASES: tuple[Callable[[Box], None], ...] = (
     round_trip,
     preview_without_final_newline,
+    preview_with_other_line_marks,
     new_target,
+    short_new_target,
     bad_receipt_paths,
     receipt_is_a_directory,
     receipt_is_a_symlink,
     receipt_is_the_content_file,
+    empty_receipt_option,
+    no_receipt_when_the_preview_fails,
+    old_receipt_cannot_be_deleted,
+    receipt_path_taken_during_stage,
+    receipt_vanishes_during_apply,
     show_diff_needs_a_receipt,
     no_preview,
     receipt_plus_old_options,
@@ -327,6 +430,8 @@ CASES: tuple[Callable[[Box], None], ...] = (
     failed_second_stage,
     failed_second_stage_outside_root,
     apply_move,
+    documented_apply_move,
+    used_receipt_goes_when_the_lock_release_fails,
     failed_apply_move,
     plain_stage_is_unchanged,
 )
