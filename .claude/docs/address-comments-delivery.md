@@ -54,12 +54,12 @@ Before the rebase, check whether the PR is stacked on a parent PR that was alrea
 git -C {worktree_path} cherry -v origin/{baseRefName} HEAD
 ```
 
-Parent commits marked `-` already exist on the base by patch (the parent was amended or rebased), so a plain rebase drops them cleanly. Parent commits marked `+` mean the parent was squash-merged and the base holds no equivalent commits. A plain rebase would replay them and conflict in every file the squash touched, so run `git -C {worktree_path} rebase --onto origin/{baseRefName} {parent_tip}` instead. `{parent_tip}` is the last commit of the parent PR on this branch. Find it with `gh pr view {parent_pr} --json commits` or `git -C {worktree_path} log --oneline origin/{baseRefName}..origin/{pr_branch}`. The PR's own commits also show `+`, so identify the parent's commits before using `--onto`. Name the dropped parent commits in the Phase 8 force-push warning.
+Parent commits marked `-` already exist on the base by patch (the parent was amended or rebased), so a plain rebase drops them cleanly. Parent commits marked `+` mean the parent was squash-merged and the base holds no equivalent commits. A plain rebase would replay them and conflict in every file the squash touched, so run `git -C {worktree_path} rebase --no-update-refs --onto origin/{baseRefName} {parent_tip}` instead. `{parent_tip}` is the last commit of the parent PR on this branch. Find it with `gh pr view {parent_pr} --json commits` or `git -C {worktree_path} log --oneline origin/{baseRefName}..origin/{pr_branch}`. The PR's own commits also show `+`, so identify the parent's commits before using `--onto`. Name the dropped parent commits in the Phase 8 force-push warning.
 
 Otherwise run:
 
 ```bash
-git -C {worktree_path} rebase origin/{baseRefName}
+git -C {worktree_path} rebase --no-update-refs origin/{baseRefName}
 ```
 
 On a conflict, resolve each conflicted file (`git -C {worktree_path} diff --name-only --diff-filter=U`) by reading both sides and the merge base (`git show :1:{path}`, `:2:`, `:3:`). Keep the intent of the PR and the intent of the base change. Never use `-X ours`, `-X theirs`, or `git checkout --ours/--theirs` on a whole hand-written file to make the markers go away; that silently drops one side's work. During a rebase `--ours` is the base and `--theirs` is the PR commit, the reverse of a merge.

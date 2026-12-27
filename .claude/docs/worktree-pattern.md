@@ -70,7 +70,7 @@ If `git worktree add origin/{branch}` reports the branch is already checked out 
 Do **not** switch the main repo off the branch - that touches the user's working state. Instead:
 
 1. Leave the worktree on detached HEAD.
-2. Do all work (rebase, soft-reset, commit) there as usual.
+2. Do all work (rebase with `--no-update-refs`, soft-reset, commit) there as usual.
 3. Push using the remote branch ref directly, with a SHA-pinned lease:
 
    ```bash

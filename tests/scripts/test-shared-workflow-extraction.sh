@@ -106,7 +106,9 @@ assert_contains "address-comments entrypoint pins the force-push lease" .claude/
 assert_contains "address-comments entrypoint bans bare force" .claude/commands/nase/address-comments.md 'Never use a bare `--force`'
 assert_contains "address-comments entrypoint still forbids waiting on post-push CI" .claude/commands/nase/address-comments.md 'Do not poll or wait for CI'
 assert_contains "address-comments analysis reads Required checks only" .claude/docs/address-comments-analysis.md 'gh pr checks .* --required'
-assert_contains "address-comments delivery rebases onto the base" .claude/docs/address-comments-delivery.md 'git -C \{worktree_path\} rebase origin/\{baseRefName\}'
+assert_contains "address-comments delivery rebases onto the base without moving local branches" .claude/docs/address-comments-delivery.md 'git -C \{worktree_path\} rebase --no-update-refs origin/\{baseRefName\}'
+assert_contains "address-comments delivery moves a stacked PR without moving local branches" .claude/docs/address-comments-delivery.md 'rebase --no-update-refs --onto origin/\{baseRefName\} \{parent_tip\}'
+assert_contains "ship restack moves only its own refs" .claude/docs/ship-playbook.md 'rebase --no-update-refs --onto \{below_new_head\} \{below_old_head\} ship/\{n\}'
 assert_not_contains "address-comments delivery no longer merges the base in" .claude/docs/address-comments-delivery.md 'merge --no-ff --no-commit'
 assert_contains "address-comments delivery force-pushes with a pinned lease" .claude/docs/address-comments-delivery.md 'push --force-with-lease=refs/heads/\{pr_branch\}:\{pre_rebase_sha\} origin \{pr_branch\}'
 assert_contains "address-comments delivery fixes failing Required checks" .claude/docs/address-comments-delivery.md '## Phase 6\.5: Fix Failing Required Checks'
@@ -321,6 +323,7 @@ assert_contains "prep-merge uses the effort lifecycle doc" .claude/commands/nase
 assert_contains "prep-merge uses shared repo task flow" .claude/commands/nase/prep-merge.md 'repo-task-flow\.md'
 # rebase.updateRefs=true moves the user's local branch even from a detached worktree.
 assert_contains "prep-merge rebases without moving local branches" .claude/commands/nase/prep-merge.md 'rebase --no-update-refs'
+assert_contains "build-test loop rebases without moving local branches" .claude/docs/build-test-loop.md 'rebase --no-update-refs origin/'
 assert_contains "prep-merge stays on a detached HEAD" .claude/commands/nase/prep-merge.md 'never run `checkout -B`'
 assert_contains "prep-merge Cancel restores the PR head" .claude/commands/nase/prep-merge.md '"Cancel" runs `git -C \{work_root\} checkout --detach \{pr_head\}`'
 assert_not_contains "prep-merge does not claim the gate precedes the rewrite" .claude/commands/nase/prep-merge.md 'before any history rewrite'

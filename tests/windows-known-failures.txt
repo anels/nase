@@ -4,9 +4,6 @@
 # per line. tests/scripts/test-known-failure-lists.sh fails when a path no longer
 # names a tracked file. Remove a path once the file passes on Windows. The comment above
 # each path says why it is still listed.
-# Symlinked body files, the ledger's 0600 mode, claim and lock-wait cases, and path
-# spelling comparisons.
-tests/scripts/test-external-write-action.sh
 # Seen failing on the windows-latest runner and not yet diagnosed. test-shell-scan.sh
 # exits 1 after about 60s with no FAIL line, which looks like a timeout. test-today-stats.sh
 # reads zero invocations from a fixture that passes on POSIX, and pins the day with TZ=UTC.
