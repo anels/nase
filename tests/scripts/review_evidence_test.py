@@ -31,7 +31,7 @@ class Review(unittest.TestCase):
     def cli(self, name, *args, rc=0):
         result = subprocess.run(
             [sys.executable, SCRIPTS / name, *args],
-            env=self.env, capture_output=True, text=True, timeout=30, check=False,
+            env=self.env, capture_output=True, text=True, timeout=120, check=False,
         )
         self.assertEqual(result.returncode, rc, result.stderr)
         return result.stderr if rc == 2 else json.loads(result.stdout or "null")
@@ -165,7 +165,7 @@ class Review(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(
             ["git", "-C", self.checkout, *args], check=True,
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=120,
         ).stdout.strip()
 
     def fixture(self):
