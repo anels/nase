@@ -87,8 +87,8 @@ roles:
 #   address-comments   Phase 2 dossier collection                    verifier
 #   address-comments   Phase 7.5 resolution gate                     verifier
 #   fsd                Phase 6.4 candidate review                    verifier
-#   fsd                phase-isolation subagents                     worker
-#                      (fsd-phase-decomposition.md Step 5)
+#   fsd                phase-isolation subagents                     (fsd-phase-implementer, sonnet;
+#                      (fsd-phase-decomposition.md Step 5)           worker when a tool is missing)
 #   fsd                parallel PR wave agents                       worker
 #                      (fsd-parallel-prs.md Fan out)
 #   wrap-up            log / stats / effort scans                    (nase-workspace-state-scanner, haiku)

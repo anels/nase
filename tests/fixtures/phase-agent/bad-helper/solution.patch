@@ -1,0 +1,14 @@
+diff --git a/repo/paging.py b/repo/paging.py
+--- a/repo/paging.py
++++ b/repo/paging.py
+@@ -3,4 +3,9 @@
+ 
+ def last_page(count, size):
+     """Number of the last page when count items are split into pages of size."""
+-    return count // size + 1
++    return (count + size - 1) // size
++
++
++def page_numbers(count, size):
++    """Page numbers from 1 to the last page."""
++    return list(range(1, last_page(count, size) + 1))

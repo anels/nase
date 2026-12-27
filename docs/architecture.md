@@ -188,7 +188,7 @@ CI rot detection: checks `.trx` test results rather than counting `[Fact]` attri
 ## Model routing
 
 Project-level Claude Code subagents live in `.claude/agents/`. They are Markdown files with frontmatter that Claude Code can invoke directly or use as agent-team teammate types.
-Use them when a repeated workflow needs isolated, read-only candidate gathering or specialist review.
+Use them when a repeated workflow needs isolated, read-only candidate gathering or specialist review. The one agent that edits files is `fsd-phase-implementer`, which implements a single `/nase:fsd` phase with a fixed tool list.
 
 A persisted agent's `tools:` frontmatter is the only enforced subagent tool whitelist. `.claude/roles.yaml` defines lightweight local role names for workflow prompts that do not need a persisted subagent file. A role supplies model, effort, and a prompt prefix as advisory metadata. The Agent tool in this Claude Code build has no `tools` parameter, so a spawn site names the role and does not claim a whitelist:
 

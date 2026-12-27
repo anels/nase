@@ -1,0 +1,34 @@
+diff --git a/repo/pricing.py b/repo/pricing.py
+--- a/repo/pricing.py
++++ b/repo/pricing.py
+@@ -1,6 +1,6 @@
+ """Order totals."""
+ 
+ 
+-def total(prices, tax):
+-    """Sum of prices with tax added, rounded to cents. tax is a rate such as 0.2."""
+-    return round(sum(prices) * (1 + tax), 2)
++def total(prices, *, tax_rate):
++    """Sum of prices with tax added, rounded to cents. tax_rate is a rate such as 0.2."""
++    return round(sum(prices) * (1 + tax_rate), 2)
+diff --git a/repo/report.py b/repo/report.py
+--- a/repo/report.py
++++ b/repo/report.py
+@@ -6,4 +6,4 @@ TAX_RATE = 0.2
+ 
+ 
+ def render(name, prices):
+-    return f"{name}: {total(prices, TAX_RATE):.2f}"
++    return f"{name}: {total(prices, tax_rate=TAX_RATE):.2f}"
+diff --git a/repo/test_pricing.py b/repo/test_pricing.py
+--- a/repo/test_pricing.py
++++ b/repo/test_pricing.py
+@@ -5,7 +5,7 @@ from pricing import total
+ 
+ class TotalTest(unittest.TestCase):
+     def test_adds_tax(self):
+-        self.assertEqual(total([10, 5], 0.2), 18.0)
++        self.assertEqual(total([10, 5], tax_rate=0.2), 18.0)
+ 
+ 
+ if __name__ == "__main__":

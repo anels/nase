@@ -47,6 +47,14 @@ ALLOWED_FILES = (
     "workspace/confluence-publications.jsonl",
 )
 DISALLOWED_DIRS = ("workspace/tmp",)
+PREVIEW_LINES = 40
+APPLY_OPTIONS = (
+    "target",
+    "staged",
+    "expected_mtime_ns",
+    "expected_sha256",
+    "expected_staged_sha256",
+)
 
 
 class GuardError(Exception):
@@ -230,8 +238,44 @@ def staged_path(root: Path, target: Path, skill: str) -> Path:
     return tmp_dir / f"staged-{skill_slug}-{target_slug}-{time.time_ns()}{suffix}"
 
 
+def receipt_path(root: Path, value: str) -> Path:
+    raw = Path(value).expanduser()
+    candidate = raw if raw.is_absolute() else root / raw
+    receipt = candidate.parent.resolve() / candidate.name
+    if (
+        receipt.parent != root / "workspace" / "tmp"
+        or not re.fullmatch(r"receipt-.*\.json", receipt.name)
+        or (os.path.lexists(receipt) and not stat.S_ISREG(receipt.lstat().st_mode))
+    ):
+        die(f"receipt must be a regular file workspace/tmp/receipt-*.json: {value}")
+    return receipt
+
+
+def print_preview(root: Path, target: Path, staged: Path, exists: bool) -> None:
+    if exists:
+        lines = list(diff_lines(root, target, staged))
+    else:
+        content = text_lines(staged)
+        lines = [f"new file: {relpath(target, root)} ({len(content)} lines)\n"]
+        lines += content[:PREVIEW_LINES]
+    for line in lines:
+        print(line.removesuffix("\n"))
+        if not line.endswith("\n"):
+            print("\\ No newline at end of file")
+
+
 def cmd_stage(args: argparse.Namespace) -> None:
     root = root_path(args.root)
+    if args.show_diff and not args.receipt:
+        die("--show-diff needs --receipt")
+    receipt = receipt_path(root, args.receipt) if args.receipt else None
+    if receipt is not None:
+        if (root / Path(args.content_file).expanduser()).resolve() == receipt:
+            die("receipt and content file are the same path")
+        try:
+            receipt.unlink(missing_ok=True)
+        except OSError as exc:
+            die(f"cannot delete the old receipt, do not apply it: {exc}")
     target = validate_target(root, args.target)
     content = resolve_under_root(root, args.content_file, "content file")
     if not content.is_file():
@@ -241,6 +285,7 @@ def cmd_stage(args: argparse.Namespace) -> None:
     staged = staged_path(root, target, args.skill)
     shutil.copyfile(content, staged)
     staged_sha256 = sha256_file(staged)
+    state = file_state(target)
 
     output = {
         "mode": "stage",
@@ -249,13 +294,25 @@ def cmd_stage(args: argparse.Namespace) -> None:
         "staged": relpath(staged, root),
         "staged_abs": str(staged),
         "staged_sha256": staged_sha256,
-        "target": file_state(target),
+        "target": state,
         "diff_command": (
             "python3 .claude/scripts/workspace-write-guard.py diff "
             f"--target {relpath(target, root)} --staged {relpath(staged, root)}"
         ),
     }
-    print(json.dumps(output, indent=2, sort_keys=True))
+    if receipt is None:
+        print(json.dumps(output, indent=2, sort_keys=True))
+        return
+    print(f"receipt: {relpath(receipt, root)}")
+    print(f"staged: {output['staged']}")
+    if args.show_diff:
+        print_preview(root, target, staged, bool(state["exists"]))
+    # The receipt allows an apply, so it must not exist before the preview is out.
+    sys.stdout.flush()
+    receipt.write_text(
+        json.dumps({**output, "previewed": args.show_diff}, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
 
 
 def text_lines(path: Path) -> list[str]:
@@ -264,17 +321,20 @@ def text_lines(path: Path) -> list[str]:
     return path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
 
 
-def cmd_diff(args: argparse.Namespace) -> None:
-    root = root_path(args.root)
-    target = validate_target(root, args.target)
-    staged = validate_staged(root, args.staged)
-    diff = difflib.unified_diff(
+def diff_lines(root: Path, target: Path, staged: Path) -> Iterator[str]:
+    return difflib.unified_diff(
         text_lines(target),
         text_lines(staged),
         fromfile=relpath(target, root),
         tofile=relpath(staged, root),
     )
-    sys.stdout.writelines(diff)
+
+
+def cmd_diff(args: argparse.Namespace) -> None:
+    root = root_path(args.root)
+    target = validate_target(root, args.target)
+    staged = validate_staged(root, args.staged)
+    sys.stdout.writelines(diff_lines(root, target, staged))
 
 
 def states_match(
@@ -305,10 +365,81 @@ def fsync_file(path: Path) -> None:
         os.fsync(handle.fileno())
 
 
+def read_receipt(receipt: Path) -> tuple[str, str, str, str, str]:
+    if not receipt.is_file():
+        die(f"receipt does not exist: {receipt.name}")
+    try:
+        data = json.loads(receipt.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        die(f"receipt is not valid JSON: {receipt.name}: {exc}")
+    if not isinstance(data, dict):
+        die(f"receipt is not a JSON object: {receipt.name}")
+    if data.get("previewed") is not True:
+        die("receipt has no preview; run stage with --show-diff")
+    state = data.get("target")
+    if not isinstance(state, dict):
+        state = {}
+    fields = {
+        "target_path": data.get("target_path"),
+        "staged": data.get("staged"),
+        "target.mtime_ns": state.get("mtime_ns"),
+        "target.sha256": state.get("sha256"),
+        "staged_sha256": data.get("staged_sha256"),
+    }
+    missing = [name for name, value in fields.items() if not isinstance(value, str)]
+    if missing:
+        die(f"receipt lacks {', '.join(missing)}: {receipt.name}")
+    target, staged, mtime_ns, sha256, staged_sha256 = map(str, fields.values())
+    return target, staged, mtime_ns, sha256, staged_sha256
+
+
+def receipt_arg(args: argparse.Namespace) -> Path | None:
+    # Callers that build their own Namespace may leave the option out.
+    value = getattr(args, "receipt", None)
+    return receipt_path(root_path(args.root), value) if value else None
+
+
+def apply_inputs(args: argparse.Namespace) -> tuple[str, str, str, str, str]:
+    """Target, staged path and the three expected values, from the receipt or the options."""
+
+    def names(given: bool) -> str:
+        return ", ".join(
+            f"--{option.replace('_', '-')}"
+            for option in APPLY_OPTIONS
+            if (getattr(args, option) is not None) is given
+        )
+
+    receipt = receipt_arg(args)
+    if receipt is not None:
+        if names(given=True):
+            die(f"--receipt cannot be combined with {names(given=True)}")
+        return read_receipt(receipt)
+    if names(given=False):
+        die(f"--receipt or these options are required: {names(given=False)}")
+    return (
+        args.target,
+        args.staged,
+        args.expected_mtime_ns,
+        args.expected_sha256,
+        args.expected_staged_sha256,
+    )
+
+
+def discard_receipt(args: argparse.Namespace) -> None:
+    """Drop a used receipt. One that stays is harmless: its values no longer match."""
+    with contextlib.suppress(OSError, GuardError):
+        receipt = receipt_arg(args)
+        if receipt is not None:
+            receipt.unlink()
+
+
 def cmd_apply(args: argparse.Namespace) -> None:
     root = root_path(args.root)
-    target = validate_target(root, args.target)
-    staged = validate_staged(root, args.staged)
+    target_arg, staged_arg, expected_mtime_ns, expected_sha256, expected_staged_sha256 = (
+        apply_inputs(args)
+    )
+    target = validate_target(root, target_arg)
+    staged = validate_staged(root, staged_arg)
     kb_admission_target(root, target)  # load the scanner before the target is claimed
     nonce = f"{os.getpid()}-{time.time_ns()}"
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -342,7 +473,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
     try:
         with reported_lock(root, 5000, f"; staged file preserved at {relpath(staged, root)}"):
             try:
-                require_staged_sha(staged, args.expected_staged_sha256, root)
+                require_staged_sha(staged, expected_staged_sha256, root)
                 shutil.copyfile(staged, tmp_target)
                 current = file_state(target)
                 mode = (
@@ -352,7 +483,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
                 )
                 os.chmod(tmp_target, mode)
                 fsync_file(tmp_target)
-                if sha256_file(tmp_target) != args.expected_staged_sha256:
+                if sha256_file(tmp_target) != expected_staged_sha256:
                     die("Staged file changed while copying; staged file preserved", code=3)
 
                 if current["exists"]:
@@ -360,7 +491,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
                     claimed = True
                     claimed_state = file_state(backup)
                     if not states_match(
-                        claimed_state, args.expected_mtime_ns, args.expected_sha256
+                        claimed_state, expected_mtime_ns, expected_sha256
                     ):
                         die(
                             "Target changed while drafting; "
@@ -368,7 +499,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
                             code=3,
                         )
                 elif not states_match(
-                    current, args.expected_mtime_ns, args.expected_sha256
+                    current, expected_mtime_ns, expected_sha256
                 ):
                     die(
                         "Target changed while drafting; "
@@ -391,7 +522,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
                 stat = target.stat()
                 if (stat.st_dev, stat.st_ino) != published_identity:
                     die("Published target was replaced while applying", code=5)
-                if sha256_file(target) != args.expected_staged_sha256:
+                if sha256_file(target) != expected_staged_sha256:
                     die("Published target changed while applying", code=5)
                 fsync_dir(target.parent)
                 if backup.exists():
@@ -417,6 +548,7 @@ def cmd_apply(args: argparse.Namespace) -> None:
         if tmp_target.exists():
             tmp_target.unlink()
 
+    discard_receipt(args)
     output = {
         "applied": True,
         "target": relpath(target, root),
@@ -638,10 +770,16 @@ def cmd_apply_move_unlocked(args: argparse.Namespace) -> dict[str, object]:  # n
 
 def cmd_apply_move(args: argparse.Namespace) -> None:
     root = root_path(args.root)
-    staged = validate_staged(root, args.staged)
+    move_args = argparse.Namespace(
+        root=args.root,
+        destination=args.destination,
+        **dict(zip(APPLY_OPTIONS, apply_inputs(args), strict=True)),
+    )
+    staged = validate_staged(root, move_args.staged)
     with reported_lock(root, 5000, f"; staged file preserved at {relpath(staged, root)}"):
-        require_staged_sha(staged, args.expected_staged_sha256, root)
-        output = cmd_apply_move_unlocked(args)
+        require_staged_sha(staged, move_args.expected_staged_sha256, root)
+        output = cmd_apply_move_unlocked(move_args)
+    discard_receipt(args)
     print(json.dumps(output, indent=2, sort_keys=True))
 
 
@@ -705,6 +843,12 @@ def cmd_move_existing(args: argparse.Namespace) -> None:
     )
 
 
+def add_apply_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--receipt", help="Receipt of a previewed stage; replaces the rest.")
+    for option in APPLY_OPTIONS:
+        parser.add_argument(f"--{option.replace('_', '-')}")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -714,6 +858,8 @@ def build_parser() -> argparse.ArgumentParser:
     stage.add_argument("--target", required=True)
     stage.add_argument("--content-file", required=True)
     stage.add_argument("--skill", required=True)
+    stage.add_argument("--receipt", help="Write the stage result to this file for apply.")
+    stage.add_argument("--show-diff", action="store_true", help="Preview; needs --receipt.")
     stage.set_defaults(func=cmd_stage)
 
     diff = sub.add_parser(
@@ -728,11 +874,7 @@ def build_parser() -> argparse.ArgumentParser:
         "apply", help="Apply a staged file if target metadata still matches."
     )
     apply.add_argument("--root", default=None)
-    apply.add_argument("--target", required=True)
-    apply.add_argument("--staged", required=True)
-    apply.add_argument("--expected-mtime-ns", required=True)
-    apply.add_argument("--expected-sha256", required=True)
-    apply.add_argument("--expected-staged-sha256", required=True)
+    add_apply_options(apply)
     apply.set_defaults(func=cmd_apply)
 
     apply_move = sub.add_parser(
@@ -740,12 +882,8 @@ def build_parser() -> argparse.ArgumentParser:
         help="Apply a staged file at a new path without overwriting an existing file.",
     )
     apply_move.add_argument("--root", default=None)
-    apply_move.add_argument("--target", required=True)
     apply_move.add_argument("--destination", required=True)
-    apply_move.add_argument("--staged", required=True)
-    apply_move.add_argument("--expected-mtime-ns", required=True)
-    apply_move.add_argument("--expected-sha256", required=True)
-    apply_move.add_argument("--expected-staged-sha256", required=True)
+    add_apply_options(apply_move)
     apply_move.set_defaults(func=cmd_apply_move)
 
     move_existing = sub.add_parser(

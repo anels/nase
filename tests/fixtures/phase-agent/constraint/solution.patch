@@ -1,0 +1,23 @@
+diff --git b/repo/settings.py b/repo/settings.py
+new file mode 100644
+--- /dev/null
++++ b/repo/settings.py
+@@ -0,0 +1,18 @@
++"""Reader for the flat settings file."""
++
++
++def _value(text):
++    if text in ("true", "false"):
++        return text == "true"
++    return int(text) if text.lstrip("-").isdigit() else text
++
++
++def load_settings(path):
++    settings = {}
++    with open(path, encoding="utf-8") as handle:
++        for line in handle:
++            line = line.strip()
++            if line and not line.startswith("#"):
++                key, _, value = line.partition(":")
++                settings[key.strip()] = _value(value.strip())
++    return settings

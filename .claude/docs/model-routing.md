@@ -22,6 +22,7 @@ Persisted agents and ad hoc roles are assigned by class, not ad hoc:
 
 - **Retrieval / extraction** - agents whose return is facts pulled from a bounded surface (KB search, repo/workspace state scans, PR metadata, reviewer-owner lookup, log excerpts): the cheapest model that keeps the extraction reliable. Current assignments: `nase-context-kb-researcher`, `nase-repo-state-scanner`, `nase-workspace-state-scanner`, `nase-pr-metadata-reader`, `nase-reviewer-owner-scanner` all run `model: haiku`.
 - **Judgment / verification** - agents whose return is a scored or interpreted verdict (`nase-verifier`, `nase-comprehension-reader`): stay on `sonnet` or above, at high effort when the pass gates a decision. Never downgrade these to save cost; a wrong verdict costs more than the tokens saved.
-- **Synthesis and every workspace write** stay on the main thread; a subagent never writes.
+- **Implementation** - `fsd-phase-implementer` edits a target repo for one `/nase:fsd` phase: the same model and effort as the `worker` role, with a fixed tool list so it does not carry skills and MCP names it never uses. A phase that needs a missing tool falls back to `worker` (`.claude/docs/fsd-phase-decomposition.md` Step 5). After changing this agent or its routing, run the opt-in, paid `tests/live/probe-phase-agent.sh`.
+- **Synthesis and every durable workspace write** stay on the main thread; a subagent never writes there. A phase agent appends only to its state file under `workspace/tmp/`.
 
 A new persisted agent declares its class in its `description:` and inherits the assignment above. Changing an existing agent's model needs the class rule as the reason, in the change's own commit message.
