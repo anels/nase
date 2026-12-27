@@ -50,7 +50,7 @@ If the user stops early, apply the answers so far and leave the other items due.
 
 ## Apply
 
-After the last answer, run the chosen actions, re-read `todo.md` and record its `st_mtime_ns` and sha256 (the review is long), then build the whole result and write once, passing the recorded values to `apply` as `--expected-mtime-ns` and `--expected-sha256` so an edit made meanwhile is rejected. `/nase:design` and `/nase:fsd` are handed off, not run: keep the item, note the handoff on its line, and tell the user the command. Per item:
+After the last answer, run the chosen actions, re-read `todo.md` and record its `st_mtime_ns` and sha256 (the review is long), then build the whole result and write once, passing the recorded values to `apply` as `--expected-mtime-ns` and `--expected-sha256` so an edit made meanwhile is rejected. Use `stage` without `--receipt` here, because a receipt holds the state at `stage` time, not at your earlier read. `/nase:design` and `/nase:fsd` are handed off, not run: keep the item, note the handoff on its line, and tell the user the command. Per item:
 
 1. **Chosen action.** Run read-only ones first, because their output can change the item's line. External writes follow `external-mutation-policy.md` and stop at a draft.
 2. **Close.** Save the whole original item (the bullet and its indented lines) verbatim to `workspace/tasks/archive/todo-cleanup-{YYYY-MM-DD}.md`, delete it from the proposed `todo.md`, and add one line under `## Archived This Cleanup` with the date, what changed, and the evidence with its ref.
@@ -61,4 +61,4 @@ After the last answer, run the chosen actions, re-read `todo.md` and record its 
 
 Dates are the local day (`nase_time.local_today()`), the day the scan uses.
 
-The answers are the gate, so the writes need no second prompt. Write the archive file first and `todo.md` second, so a failed write never loses the original, and finish the apply for one file before staging the next, because the stage metadata sits at one shared path (`workspace-write-guard.md`). If the dated archive file exists, read it and append. A new one starts with a `# Todo cleanup {YYYY-MM-DD}` heading. The counts per verdict go into the `/nase:today` Step 8 self-log line, not a second line.
+The answers are the gate, so the writes need no second prompt. Write the archive file first and `todo.md` second, so a failed write never loses the original, and finish the apply for one file before staging the next. If the dated archive file exists, read it and append. A new one starts with a `# Todo cleanup {YYYY-MM-DD}` heading. The counts per verdict go into the `/nase:today` Step 8 self-log line, not a second line.

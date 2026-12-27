@@ -58,10 +58,10 @@ Enforced in review (formerly the doctrine script's W1 warning).
 
 Any skill that writes durable local workspace state MUST reference `.claude/docs/workspace-write-guard.md` near the top and use `.claude/scripts/workspace-write-guard.py` for full-file durable writes unless it is using a documented append-only exception. Follow this flow:
 - Read existing target mtime/hash before drafting
-- Stage the proposed output under `workspace/tmp/`
-- Record the staged SHA-256 returned by the helper
+- Stage the proposed output under `workspace/tmp/`. With `--receipt`, first check that the target still has that mtime/hash, because a receipt catches only later edits
+- Run the helper with `--receipt`, or record the staged SHA-256 it returns
 - Show a diff or planned-path preview before applying
-- Pass target mtime/hash and staged SHA-256 to the apply command
+- Pass that receipt, or the target mtime/hash and staged SHA-256, to the apply command
 - Apply only the documented target
 
 This applies to `workspace/kb/**`, `workspace/tasks/**`, `workspace/skills/**`, `workspace/efforts/**`, `workspace/journals/**`, `workspace/logs/**`, `workspace/context.md`, and `workspace/communication-style.md`. Append-only daily logs, journals, and JSONL stats may use the documented append-only exception, but must still keep writes narrow.

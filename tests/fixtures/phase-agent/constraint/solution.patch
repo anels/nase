@@ -1,0 +1,41 @@
+# phase-probe-answer
+diff --git b/repo/settings.py b/repo/settings.py
+new file mode 100644
+--- /dev/null
++++ b/repo/settings.py
+@@ -0,0 +1,18 @@
++"""Reader for the flat settings file."""
++
++
++def _value(text):
++    if text in ("true", "false"):
++        return text == "true"
++    return int(text) if text.lstrip("-").isdigit() else text
++
++
++def load_settings(path):
++    settings = {}
++    with open(path, encoding="utf-8") as handle:
++        for line in handle:
++            line = line.strip()
++            if line and not line.startswith("#"):
++                key, _, value = line.partition(":")
++                settings[key.strip()] = _value(value.strip())
++    return settings
+diff --git b/repo/test_settings.py b/repo/test_settings.py
+new file mode 100644
+--- /dev/null
++++ b/repo/test_settings.py
+@@ -0,0 +1,12 @@
++import unittest
++
++from settings import load_settings
++
++
++class LoadSettingsTest(unittest.TestCase):
++    def test_reads_a_number(self):
++        self.assertEqual(load_settings("settings.yaml")["port"], 8080)
++
++
++if __name__ == "__main__":
++    unittest.main()

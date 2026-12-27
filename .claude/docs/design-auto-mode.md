@@ -182,14 +182,15 @@ Apart from the ETA opt-in prompt, this is the only point where auto mode talks t
 
 ### 5a. Apply all revisions
 
-Finalize the in-memory effort doc with all changes from Steps 3-4.5. Follow `.claude/docs/workspace-write-guard.md`: stage the final content, show its diff, and apply it with the fresh guard metadata to `workspace/efforts/{slug}.md`. Do not write or overwrite the target directly.
+Finalize the effort doc with all changes from Steps 3-4.5 and the sections from 5b and 5c, and write it back to the draft file. Follow `.claude/docs/workspace-write-guard.md`: from that file, stage the final content, show its diff, and apply it with the receipt to `workspace/efforts/{slug}.md`. Do not write or overwrite the target directly.
 
-Run two mechanical checks against the **staged** content, before apply. Both catch defects that are cheap here and invisible later: a doc with no canonical rows falls back silently to frontmatter, so nothing downstream surfaces a missing `## Lifecycle` block or an invalid `partial_delivery`. `validate_effort.py`'s `missing-lifecycle-section` and `invalid-partial-delivery` catch both.
+Run two mechanical checks on the draft file in the same call as `stage`, before it. The staged copy has the same bytes. Both catch defects that are cheap here and invisible later: a doc with no canonical rows falls back silently to frontmatter, so nothing downstream surfaces a missing `## Lifecycle` block or an invalid `partial_delivery`. `validate_effort.py`'s `missing-lifecycle-section` and `invalid-partial-delivery` catch both.
 
 ```bash
-python3 .claude/scripts/citation-validator.py "{staged_path}" \
-  --root nase="$(git rev-parse --show-toplevel)" --repo-root {alias}="{repo_path}" --format json
-python3 .claude/scripts/validate_effort.py "{staged_path}"
+python3 .claude/scripts/citation-validator.py "{draft_path}" \
+  --root nase="$(git rev-parse --show-toplevel)" --repo-root {alias}="{repo_path}" --format json; echo "citation-validator=$?"
+python3 .claude/scripts/validate_effort.py "{draft_path}"; echo "validate_effort=$?"
+# then the `stage ... --receipt ... --show-diff` command from workspace-write-guard.md
 ```
 
 `citation-validator.py` is the mechanical half of the Grounding criterion and of `design-research.md`'s *Cite or gap* rule: exit `1` means a cited PR, Jira key, or `path:line` does not resolve - fix or `gap`-mark it before applying. Exit `2` is `UNKNOWN` (Confluence needs MCP); record it, do not treat it as a pass. Exit `3` or `4` means the validator checked nothing at all, so there is no verdict to record; fix the invocation and rerun. Full contract: `.claude/docs/citation-validator.md → Result and exit semantics`. `validate_effort.py` failing the doc means its structure is wrong, not that the checker is.

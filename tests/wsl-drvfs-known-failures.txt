@@ -37,3 +37,5 @@ tests/scripts/test-workspace-archive.sh
 tests/scripts/test-workspace-lock.sh
 # The strong lock cannot be released here (23 failing assertions on 2026-12-23).
 tests/scripts/test-workspace-write-guard.sh
+# The strong lock cannot be released here, so the three receipt writes that succeed report exit 5.
+tests/scripts/test-write-guard-receipt.sh

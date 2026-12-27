@@ -71,10 +71,16 @@ Show decomposition to user. Present 3 options via AskUserQuestion:
 **Step 5 - Sequential subagent execution (after Proceed):**
 For each phase, invoke `Agent` sequentially (wait for completion before the next). Start each phase
 with a **fresh context window** - never reuse the previous phase's agent, and never carry its
-transcript into the next phase; each phase gets its own agent and its own brief. Route every spawn
-through the `worker` role in `.claude/roles.yaml`, passing that role's `model`, `effort`, and
-`tools` list as written there rather than a copy of it. An unrouted spawn runs on the session
-model unless the subagent model is forced (`.claude/docs/model-routing.md -> Precedence`). Prompt template:
+transcript into the next phase; each phase gets its own agent and its own brief.
+
+- Spawn with `subagent_type: fsd-phase-implementer`. Pass no `model` or `effort`, because the agent's frontmatter sets them.
+- Use the `worker` role instead in two cases only, passing the `model` and `effort` from `.claude/roles.yaml`. Leave out its `tools` list, and name the skill, MCP server or tool that the phase needs in the brief. An unrouted spawn runs on the session model unless the subagent model is forced (`.claude/docs/model-routing.md -> Precedence`).
+  1. The phase goal cannot be reached without a skill, an MCP server or a tool outside the agent's `tools:` list, for example "publish the page through the Confluence MCP".
+  2. The Agent tool does not offer `fsd-phase-implementer`.
+- A mere mention does not count. Repo guidance often names skills and MCP servers that the phase does not need. When in doubt, use `fsd-phase-implementer`, because `BLOCKED-TOOL` covers a wrong guess.
+- When a phase returns `BLOCKED-TOOL`, run that phase once more with a fresh `worker`. Add to its brief: "An earlier attempt stopped at {tool}. The working tree may hold its partial changes. Read `git status` and `git diff` first."
+
+Prompt template:
 
 ```
 You are implementing Phase {X}: {phase_name} of a multi-phase feature.
@@ -98,7 +104,7 @@ If topology exists, touch only `affected_files`; stop before expanding scope.
 
 {tdd_block}
 
-After changes: run every configured gate. If green, append a 3-5 line summary to ## Completion Log and stop. If any gate still fails after 3 attempts, append "FAILED: {phase_name} - {reason}" and stop - do not commit.
+After changes: run every configured gate. If green, append a 3-5 line summary that starts with "DONE: {phase_name} - " to ## Completion Log and stop. If any gate still fails after 3 attempts, append "FAILED: {phase_name} - {reason}" and stop - do not commit.
 ```
 
 Where `{tdd_block}` (inject verbatim when tdd_mode = true):
@@ -113,11 +119,13 @@ Exception: config/docs/infra → skip RED, mark [RED skip: non-testable].
 When Q0 = "Manual verify", still run configured compile/static gates; tests may be skipped only with reason in Completion Log.
 
 **Step 6 - Verify:**
-Read the Completion Log. Every phase entry must exist and not start with "FAILED".
+Read the last Completion Log entry of each phase. A phase passes when that entry starts with `DONE: {phase_name} - `. An earlier `BLOCKED-TOOL` followed by `DONE` passes.
+
+Then print one line: `phases: {n} on fsd-phase-implementer, {m} on worker ({reason per phase})`.
 
 On success, return to `/nase:fsd` Phase 5. Phase isolation already implemented the code; do not run `/nase:fsd` Phase 4 again.
 
-**Error recovery:** Any FAILED entry or missing phase entry → stop. Report: "Phase {X} failed - state file preserved at `workspace/tmp/fsd-phases-{branch_slug}.md`." Do NOT continue `/nase:fsd`. Preserve the state file for diagnosis.
+**Error recovery:** The last entry of a phase is `FAILED`, is missing, or is still `BLOCKED-TOOL` after the `worker` run → stop. Report: "Phase {X} failed - state file preserved at `workspace/tmp/fsd-phases-{branch_slug}.md`." Do NOT continue `/nase:fsd`. Preserve the state file for diagnosis.
 
 **State file cleanup:** Delete `workspace/tmp/fsd-phases-{branch_slug}.md` at
 the start of Phase 10 for a no-worktree flow. Preserve it with a claimed

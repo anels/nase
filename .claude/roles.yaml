@@ -87,8 +87,8 @@ roles:
 #   address-comments   Phase 2 dossier collection                    verifier
 #   address-comments   Phase 7.5 resolution gate                     verifier
 #   fsd                Phase 6.4 candidate review                    verifier
-#   fsd                phase-isolation subagents                     worker
-#                      (fsd-phase-decomposition.md Step 5)
+#   fsd                phase-isolation subagents                     (fsd-phase-implementer, sonnet;
+#                      (fsd-phase-decomposition.md Step 5)           worker when a tool is missing)
 #   fsd                parallel PR wave agents                       worker
 #                      (fsd-parallel-prs.md Fan out)
 #   wrap-up            log / stats / effort scans                    (nase-workspace-state-scanner, haiku)
@@ -151,7 +151,7 @@ roles:
 #   `.claude/agents/*.md`. The `tools:` lists above are advisory, because this Claude Code
 #   build's Agent tool has no `tools` parameter. lookup, verifier, and checker are read-only
 #   by their prompt_prefix, not by enforcement. A step that needs enforced read-only runs
-#   through a persisted agent. Those are `Read, Grep, Glob` with no Bash
+#   through a persisted read-only agent. Those are `Read, Grep, Glob` with no Bash
 #   (`tests/scripts/test-workspace-skill-p1-fixes.sh` asserts it), so a spawn site that needs
 #   `gh`, `git log`, or any shell probe runs it in the main thread and pastes the result into
 #   the agent's prompt. Never widen an agent to close that gap.
