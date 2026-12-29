@@ -20,6 +20,8 @@ If `$ARGUMENTS` contains `--auto-accept`, used by `/nase:wrap-up`, then exactly 
    b. Otherwise, read `workspace/logs/{today}.md` to load today's activity as reflection context
    If both are empty, ask the user what to reflect on.
 
+**S18 Cause versus recovery.** If several interventions preceded recovery and a disposable replay with no external effects is available, hold inputs fixed and remove one candidate intervention at a time. Report each result. If no single removal brings the failure back, record that no individual cause was established. If replay is unavailable, record the interventions and observed recovery, leaving the causal claim unverified.
+
 2. Answer these reflection questions:
    - **What went well?** - techniques, decisions, speed
    - **What was harder than expected?** - surprises, wrong assumptions

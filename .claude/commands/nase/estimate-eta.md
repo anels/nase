@@ -28,6 +28,8 @@ Apply the principles and confidence-range format in `.claude/docs/eta-estimation
 5. Break the task into concrete subtasks. Tag each with its **dominant lane** (🤖 AI / 🔌 Env / 🧠 Human / ✅ Verify) per `.claude/docs/eta-estimation.md` → Lane Classification - ask "what is this step blocked on?"
 6. Size each subtask with the rough bucket scale (S / M / L / XL / XXL) against `.claude/docs/eta-estimation.md` → Size Scale. Apply AI-leverage compression only to 🤖 lane subtasks; 🔌 / 🧠 / ✅ do not speed up because codegen got faster
 
+   **S08 Waiting on others.** If approval, an environment, dependency or release window controls delivery, separate parallel work from serial waits. Give the latest start and ETAs on either side of a missed window when dates are supported. Otherwise state dependencies and unknowns without promising dates.
+
 7. Persist the estimate - append under `## Sessions` in `workspace/logs/{YYYY-MM-DD}.md`, in the shape `.claude/docs/daily-log-format.md` mandates, using this skill's canonical tag `estimate`:
    ```
    - {HH:MM} | estimate: {task name} - {realistic estimate} ({scope})

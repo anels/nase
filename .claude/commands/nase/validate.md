@@ -72,13 +72,19 @@ Check the executed test count, since zero tests also exits green. Note skipped t
 
 ## 5. Prove each claim
 
-Follow the playbook for its type. Every type shares these:
+Follow its type. For no-effect claims, use the playbook’s Runtime identity and side effects section. Every type shares these:
 
 1. Observe on base first, then on head, with the same command and input.
 2. Drive the **real entry point** a user or consumer hits: the CLI, the HTTP route, the UI, the built or published package installed in a clean project. A unit test is a supporting signal.
 3. Use real dependencies where you can. List every mock, stub or fake in the path.
 4. Tests the PR adds must fail on base for the stated reason. One that passes on both sides is no evidence.
 5. A claim about a guard or filter also needs a check that allowed input still produces its effect. A set of refusals alone does not verify it, because code that does nothing passes them.
+
+**S11 Loaded build.** If multiple builds can be loaded, use the playbooks’ runtime identity check before accepting a pass.
+
+**S03 Upgrade path.** When persisted state or installation changes and upgrades are supported, compare the clean result with the same task on disposable copies of an old-version fixture. Keep clean and upgrade verdicts separate. Missing fixtures leave the upgrade unverified.
+
+**S04 Order dependence.** If failure depends on the suite, repeated runs or ordering, start each replay from the same disposable fixture in this run’s worktrees. Compare the isolated case, a shortened failing sequence and its reverse. Identify the smallest reproducer and any surviving shared state. Skip replays with external effects or no isolated reset, and failures reproducible in isolation.
 
 Mark each claim `verified`, `refuted` or `not verified`.
 

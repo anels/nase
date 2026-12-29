@@ -13,6 +13,12 @@ Per change type procedures for `/nase:validate`. Read only the sections that mat
 - migration
 - build
 
+## Runtime identity and side effects
+
+When a worktree, cached install, linked package or global binary could shadow the target, record what the tested process actually loaded on base and head. Use the resolved runtime path and a build marker or artifact identity when the path alone is ambiguous. A green run against another build leaves the target unverified. Skip the extra probe when the run already identifies the loaded artifact.
+
+For a design promise of no write, job or notification, observe the corresponding store, queue or receipt in a disposable run without external effects. If it cannot be observed, leave the claim unverified.
+
 ## bugfix
 
 1. Reproduce on base through the path the reporter used. For a shipped package, install the released versions and find the first bad one, which also tells who is affected.
@@ -20,7 +26,7 @@ Per change type procedures for `/nase:validate`. Read only the sections that mat
 3. Run the same steps on head. For a packaged product, build the artifact, install it in a clean project and run there, because a source-tree run can hide a packaging fault.
 4. Put the PR's regression test on base sources. It must fail with the described cause.
 5. Check the cause, not only the symptom: trigger the same mechanism through another entry point or a variant input. A test that guards a bug class gets a planted instance of that class.
-6. Intermittent bug: run both sides the same number of times and report both rates. Choose the count before running.
+6. Intermittent bug: run both sides the same number of times and report both rates. Choose the count before running. For suspected order dependence, compare the isolated and reordered runs on fresh disposable fixtures. Never reset the user’s checkout or shared state.
 
 ## feature
 
@@ -69,7 +75,8 @@ The claim is "behavior is unchanged", so look for a difference.
 2. Check row counts, constraints, backfilled values and the application's queries.
 3. Run base code against the new schema, since old and new run together during a rollout.
 4. Run the rollback, or report that none exists. Run it twice if reruns are possible.
-5. Local or disposable database only.
+5. For supported upgrades, compare a disposable copy of the old fixture with a clean install. Without the fixture, mark the upgrade unverified.
+6. Local or disposable database only.
 
 ## build
 
