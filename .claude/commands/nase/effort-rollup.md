@@ -39,7 +39,9 @@ evidence chain.
    effort only where it explains another label. Except `partial_delivery: true`:
    count it under a `shipped, closed early` line. Exclude `tracking_only: true` efforts
    from every delivered bucket and the merged-PR count; list them uncounted
-   under `tracked, delivered by {owner}`.
+   under `tracked, delivered by {owner}`. If several efforts cite the same merge and acceptance result, record one delivery and identify the others as related contributions.
+
+   **S09 Reversals.** For a revert, partial withdrawal or reintroduction, trace the original change and its replacements in local history through the reporting month’s UTC cutoff. Explain what remained on the default branch, count the delivery once at most and flag any withdrawal alongside the relevant bucket. Keep deployment status unknown without release evidence.
 
 5. Run `python3 .claude/scripts/citation-validator.py` over the drafted report before
    publishing, so every citation in it resolves.

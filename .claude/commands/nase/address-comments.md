@@ -51,9 +51,13 @@ Phases 1-4 produce and must return: `owner`, `repo`, `number`, `repo_path`, `bas
 
 ## Phases 1-4: Analyze and confirm
 
+**S07 Interacting requests.** During classification, if threads constrain the same behavior, compare their expected outcomes on one input. Surface incompatible demands or one fix satisfying both before confirmation. Keep verdicts, replies and resolution decisions per thread. Skip independent wording edits.
+
 Read `.claude/docs/address-comments-analysis.md` once. Execute repo resolution, bounded dossier collection, diff-first verification, classification, and both user checkpoints. Do not load the delivery document or perform external writes before confirmation.
 
 The analysis document must return the Phases 1-4 names above and an explicit final per-thread dossier/action map. It does not set the delivery-phase names.
+
+If the approved fix changes the behavior a reviewer was asked to assess, identify the outdated review question in the delivery summary. Contact the reviewer only with explicit approval for that contact. Otherwise surface the outdated question in the summary.
 
 ## Phases 5-12: Deliver
 

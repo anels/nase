@@ -65,6 +65,8 @@ blocker in prose past the reassuring label.
 - Stalled: an effort with no PR reference and no mtime change in 14+ days. May need
   attention or a `/nase:design --review {slug}` pass.
 
+Keep the document counts above. If a linked rollup cites the same PR for several efforts, count shared acceptance evidence once as a delivery and count independent outcomes separately. Count the PR once only in PR totals.
+
 ### Step 4: Write report + chat summary
 
 Write the full report to `workspace/stats/effort-status-{YYYY-MM-DD}.md` (re-run overwrites). Structure:

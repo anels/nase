@@ -54,6 +54,8 @@ check against its pass/fail examples.
 
 If zero candidates pass all three checks: report "No extractable skills found in this session." and stop.
 
+Before promoting a rule from a successful run, test its premise against a nearby case where it would mislead, such as retrying an action whose outcome is unknown. Narrow the rule to conditions with supporting evidence, or leave it as a one-off lesson.
+
 ### 2.5. Scan for stale skills
 
 Skip entirely if no candidates passed Step 2's quality bar.

@@ -67,6 +67,8 @@ Run this only when 3-0 failed or had no CODEOWNERS data. Read `.github/CODEOWNER
 
 **3c. Exclude the PR author and alumni** - skip the PR author's handle. Also check the KB for an "Alumni" or "no longer on team" section and skip anyone listed there.
 
+**S10 Consumer coverage.** When a public contract changes and candidates only cover producers, check the eligible pool for downstream changes or reviews. Identify one evidenced consumer reviewer and a compatibility question, or note the gap. Preserve mandatory owners, explicit recipient limits and draft approval. Skip re-pings.
+
 ## Step 4 - Resolve Slack users
 
 For each GitHub handle:
@@ -114,6 +116,8 @@ Could you help approve these cherry-picks? [context only if needed]
 - [url 1] → release/vX
 - [url 2] → release/vY
 ```
+
+If a reused review question describes behavior changed since the draft was written, revise that question using the current diff and keep still-open questions. Show the revised wording in the existing confirmation.
 
 ## Step 8 - Confirm recipient list and draft
 

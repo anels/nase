@@ -30,6 +30,8 @@ Boundaries: `/nase:fsd` builds the PRs and opens each stacked PR on its parent. 
 
 Follow `.claude/docs/ship-playbook.md`. It owns the state, each phase, and the failure rules.
 
+**S02 Safe stopping point.** In verify mode, when stacked changes can ship separately, trace the consumer at each affected boundary with the next PR delayed. Report the first prefix that cannot stand alone and the prerequisite it lacks alongside the computed ceiling. Keep validation and advance gates intact. Skip proven atomic deployments.
+
 | Phase | What it does | Writes |
 |---|---|---|
 | 0-1 | Parse input, resolve the chain from the PR's base branches | none |

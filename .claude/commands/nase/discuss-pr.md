@@ -59,9 +59,13 @@ Follow `.claude/docs/pr-input-guard.md`. If `$ARGUMENTS` is empty, ask for the P
 
 ## Steps 1-5.7: Analyze
 
+**S01 Current instructions.** During contract tracing, if a command, option, default, return value or supported version changes, follow the affected README, examples and runbooks even outside the diff. Compare the same supported workflow at base and head. Cite the first broken step and the changed line, identify which side broke the promise and suggest the smallest correction. Skip working aliases, archives and pre-existing drift.
+
 Read `.claude/docs/discuss-pr-analysis.md` once. Execute compact context collection, the context dossier and cross-repo contract scan, review framing, risk/specialist selection, the independent passes and coverage ledger, scoring, deep dives, verification recommendation, and the bounded doubt cycle.
 
 Return the complete state contract above. Before Step 6, no user-visible finding may rely only on a widen-first or path-guessing trace.
+
+**S12 Backport prerequisites.** When the task names a maintenance branch or a standalone backport, trace changed behavior against that branch’s defaults, schemas and dependencies. If a prerequisite is missing, cite its change and the affected behavior. The normal runtime gate validates the source PR. A backport pass needs explicit user authorization for a replay in a disposable checkout of that target. Record the target and verdict separately from the source PR’s runtime result. Without that evidence, leave target behavior unverified.
 
 ## Runtime validation gate
 

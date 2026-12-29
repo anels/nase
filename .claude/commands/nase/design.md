@@ -54,7 +54,7 @@ For non-trivial work, run read-only `nase-context-kb-researcher`, `nase-repo-sta
 ## Quality criteria
 
 - Specificity: measurable values replace vague adjectives.
-- Testability: success criteria are observable and have runnable checks. A count or match criterion records its baseline: the value the same check returns at the current HEAD, so a gate that already holds is caught before implementation starts.
+- Testability: use runnable checks for promised outcomes and forbidden effects. For a count or match criterion, capture the same check at HEAD to catch gates that already hold.
 - Grounding: load-bearing claims cite paths, commands, telemetry, or primary sources.
 - Scope: goals and non-goals define clear boundaries, and each non-goal says why it is out. An in-scope decision that cannot be stated precisely yet sits under `### Not yet specified`, not in open questions (`.claude/docs/design-research.md → C1b`).
 - Root cause: bug designs include reproduction evidence and fix the originating cause.
