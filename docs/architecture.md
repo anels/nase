@@ -335,6 +335,7 @@ Restore is a directory transaction owned by `.claude/scripts/restore-workspace.p
 - Shared and phase docs: `.claude/docs/*.md` - algorithms loaded only by the workflow phase that needs them
 - Offline evals: `evals/pr-review/` covers PR/review and `evals/core-workflows/` covers high-frequency lifecycle workflows; `.claude/scripts/pr-review-eval.py` validates and scores both schema-v1 sets.
 - Skill context telemetry: `.claude/scripts/skill-usage-report.py` converts activation/outcome JSONL into tier counts and approximate entrypoint context hotspots without treating estimates as billing truth.
+- Repeat-error rate: `.claude/scripts/recurrence-report.py` counts known error kinds per 1000 tool calls in the Claude Code transcripts of this workspace and keeps daily counts, never command text, in `workspace/stats/recurrence.jsonl`.
 - Diagrams: `docs/assets/*.svg` are hand-maintained inline SVG, edited in place. Keep each one's `<title>`/`<desc>` and its `id` prefix in sync with the file name.
 - Hook regression tests: `tests/hooks/` - exercise every block/allow case for `block-dangerous-git.sh`
 - CI gates: `.github/workflows/validate.yml` and `tests/check-all.sh`

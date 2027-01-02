@@ -64,6 +64,7 @@ Steps 1-3 below are a mechanical per-day sweep whose answer is a row of counts, 
 4. Get skill rankings from `python3 .claude/scripts/today-stats.py --since "$START_DATE" --date "$END_DATE"`, which prints `total_invocations`, `unique_skills`, and one `skill <name> <count>` line per skill over the whole range. Every stamp in `workspace/stats/skill-usage.jsonl` is UTC, so a date-prefix match on `ts` puts an evening local session in the next day's bucket; the script buckets by local calendar day instead. Do not read the JSONL directly. `skill-usage-report.py` is the wrong tool here, because its `--window` only labels hot/cold tiers, its counts are all-time plus fixed 7d and 30d windows, and it always writes a report file this skill does not want.
 5. Count knowledge entries from `workspace/tasks/lessons.md` matching the date range.
 6. Count KB files touched by mtime (cross-platform): `python3 -c "import os,datetime; start=datetime.date.fromisoformat('$START_DATE'); print(sum(1 for f in __import__('glob').glob('workspace/kb/**/*.md',recursive=True) if datetime.date.fromtimestamp(os.path.getmtime(f))>=start))"` (avoids GNU-only `find -newermt` which fails on macOS). Label this as a touched-file activity signal, not proof of a durable knowledge update or read.
+7. Run `python3 .claude/scripts/recurrence-report.py` from the repo root. It prints the repeat-error rates and saves the daily counts to `workspace/stats/recurrence.jsonl`. It always covers every saved day, not the chosen range. On a non-zero exit, print `Repeat errors: not measured` and go on.
 
 If the date range is large or `workspace/stats/skill-usage.jsonl` / `$STATS_DIR/daily.csv` has thousands of rows, prefer `duckdb` to aggregate before reading output into the model. Use `qsv` for quick CSV sampling when that is enough; treat `mlr` / `jc` as advanced fallbacks only for formats where they clearly reduce parsing work. Keep the model input to compact counts, top-N rows, and chart-ready CSV; never paste raw JSONL/CSV dumps into chat.
 
@@ -124,6 +125,8 @@ Skills (grouped by usage tier — easier to scan than a flat ranked list):
   Omit tiers that have no skills.
   If skill-usage.jsonl is empty/missing: "No data yet".
   Note: counts may undercount — PostToolUse hook doesn't fire for all invocations.
+
+{recurrence-report.py output, unchanged}
 
 {column_chart}
 ```
