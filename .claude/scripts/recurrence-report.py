@@ -37,14 +37,17 @@ TARGET_DROP = 0.7
 class Kind(NamedTuple):
     name: str
     pattern: re.Pattern[str]
+    # First full day on which the error could happen. Earlier days would dilute the rate.
+    since: str = ""
     fixed_on: str | None = None
 
 
 KINDS = (
-    # The fail-closed messages of the same guard report a broken setup, not a refused command.
+    # A "failing closed" message of the same guard reports a broken setup, not a refused command.
     Kind(
         "gh-api-read",
-        re.compile(r"BLOCKED by gh-api-read-guard: (?!could not|python3|hook-common)"),
+        re.compile(r"BLOCKED by gh-api-read-guard: (?!.*failing closed)"),
+        since="2026-12-08",
     ),
     Kind("zsh-glob", re.compile(r"^\(eval\):\d+: no matches found: ", re.MULTILINE)),
 )
@@ -155,9 +158,11 @@ def rate(rows: Iterable[dict], name: str) -> float | None:
 
 
 def describe(kind: Kind, rows: Sequence[dict], today: datetime.date) -> str:
+    rows = [row for row in rows if row["day"] >= kind.since]
     if kind.fixed_on is None:
         now = rate(rows, kind.name)
-        return f"{kind.name}: " + ("no calls" if now is None else f"{now:.2f}")
+        start = f" (from {kind.since})" if kind.since else ""
+        return f"{kind.name}: " + ("no calls" if now is None else f"{now:.2f}{start}")
     before = rate((row for row in rows if row["day"] < kind.fixed_on), kind.name)
     after = rate((row for row in rows if row["day"] > kind.fixed_on), kind.name)
     if not before or after is None:
@@ -195,7 +200,7 @@ def main() -> int:
 
     rows = [merged[day] for day in sorted(merged)]
     calls = sum(row["calls"] for row in rows)
-    print(f"Repeat errors per 1000 tool calls ({rows[0]['day']} to {rows[-1]['day']}, calls: {calls})")
+    print(f"Repeat errors per 1000 tool calls ({rows[0]['day']} to {rows[-1]['day']} UTC, calls: {calls})")
     today = datetime.datetime.now(datetime.UTC).date()
     for kind in KINDS:
         print(f"  {describe(kind, rows, today)}")

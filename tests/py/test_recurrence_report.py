@@ -65,10 +65,15 @@ def test_scan_reads_block_content(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "reason",
-    ["could not inspect this command", "python3 is required", "hook-common.sh is missing"],
+    [
+        "could not inspect this command (exit 3)",
+        "python3 is required to inspect gh api calls",
+        "hook-common.sh is missing or unreadable",
+        "unexpected error (exit 1)",
+    ],
 )
 def test_scan_ignores_a_broken_guard_setup(tmp_path: Path, reason: str) -> None:
-    write(tmp_path / "a.jsonl", result("1", f"BLOCKED by gh-api-read-guard: {reason}", error=True))
+    write(tmp_path / "a.jsonl", result("1", f"BLOCKED by gh-api-read-guard: {reason}; failing closed.", error=True))
     rows, _ = report.scan(tmp_path, report.KINDS)
     assert rows["2026-12-01"]["kinds"]["gh-api-read"] == 0
 
@@ -99,6 +104,8 @@ def test_scan_ignores_quoted_errors_and_broken_lines(tmp_path: Path) -> None:
         '["tool_result"]',
         json.dumps({"message": {"content": [{"type": "tool_result", "tool_use_id": "4"}]}}),
     )
+    with (tmp_path / "a.jsonl").open("ab") as handle:
+        handle.write(b'{"tool_result" \xff\xfe\n')
     rows, _ = report.scan(tmp_path, report.KINDS)
     assert rows["2026-12-01"] == {
         "day": "2026-12-01", "calls": 3, "kinds": {"gh-api-read": 0, "zsh-glob": 0}
@@ -123,21 +130,53 @@ def test_finds_the_transcripts_of_this_workspace(tmp_path: Path) -> None:
     root = tmp_path / "my.work_space"
     root.mkdir()
     slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in str(root.resolve()))
-    write(tmp_path / "config" / "projects" / slug / "a.jsonl", result("1", GUARD, error=True))
+    day = "2026-12-08"
+    write(tmp_path / "config" / "projects" / slug / "a.jsonl", result("1", GUARD, error=True, day=day))
     write(tmp_path / "config" / "projects" / "other" / "a.jsonl", result("2"))
     done = run(root, "--no-write", env={"CLAUDE_CONFIG_DIR": str(tmp_path / "config")})
     assert "calls: 1)" in done.stdout
-    assert "gh-api-read: 1000.00" in done.stdout
+    assert f"gh-api-read: 1000.00 (from {day})" in done.stdout
     assert not ledger(root).exists()
 
 
-def test_a_damaged_ledger_is_reported_and_not_rewritten(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"day": "2026-11-01", "calls": 5, "ki',
+        '{"day": 20261101, "calls": 5, "kinds": {}}',
+        '{"day": "2026-11-01", "calls": "5", "kinds": {}}',
+        '{"day": "2026-11-01", "calls": 5, "kinds": []}',
+    ],
+)
+def test_a_damaged_ledger_is_reported_and_not_rewritten(tmp_path: Path, line: str) -> None:
     write(tmp_path / "logs" / "a.jsonl", result("1"))
-    write(ledger(tmp_path), '{"day": "2026-11-01", "calls": 5, "ki')
+    write(ledger(tmp_path), line)
     done = run(tmp_path, "--transcripts", str(tmp_path / "logs"))
     assert done.returncode == 0
     assert "damaged lines in recurrence.jsonl: 1" in done.stdout
-    assert ledger(tmp_path).read_text(encoding="utf-8") == '{"day": "2026-11-01", "calls": 5, "ki\n'
+    assert ledger(tmp_path).read_text(encoding="utf-8") == line + "\n"
+
+
+def test_an_unreadable_ledger_exits_1(tmp_path: Path) -> None:
+    write(tmp_path / "logs" / "a.jsonl", result("1"))
+    ledger(tmp_path).mkdir(parents=True)
+    done = run(tmp_path, "--transcripts", str(tmp_path / "logs"))
+    assert done.returncode == 1
+    assert "cannot read the ledger" in done.stderr
+
+
+def test_saved_counts_are_reported_without_transcripts(tmp_path: Path) -> None:
+    write(ledger(tmp_path), json.dumps({"day": "2026-12-08", "calls": 1000, "kinds": {"zsh-glob": 2}}))
+    done = run(tmp_path, "--transcripts", str(tmp_path / "missing"))
+    assert done.returncode == 0
+    assert "zsh-glob: 2.00" in done.stdout
+    assert "could not be read: 1" in done.stdout
+
+
+def test_an_equal_scan_adds_a_new_kind() -> None:
+    old = {"2026-12-01": {"day": "2026-12-01", "calls": 5, "kinds": {}}}
+    new = {"2026-12-01": {"day": "2026-12-01", "calls": 5, "kinds": {"new": 1}}}
+    assert report.merge(old, new) == new
 
 
 def test_a_day_saved_twice_keeps_the_row_with_more_calls(tmp_path: Path) -> None:
@@ -178,6 +217,31 @@ def test_verdict(days_after: int, hits_after: int, verdict: str) -> None:
     line = report.describe(kind, rows, today)
     assert line.startswith(f"{kind.name}: 10.00 -> {hits_after}.00 (-{100 - 10 * hits_after}.0%)")
     assert line.endswith(f": {verdict}")
+
+
+@pytest.mark.parametrize(
+    "hits",
+    [{"2026-12-09": 10}, {"2026-12-11": 10}, {"2026-12-09": 0, "2026-12-11": 10}],
+    ids=["nothing after", "nothing before", "no hits before"],
+)
+def test_no_verdict_without_both_sides(hits: dict[str, int]) -> None:
+    kind = report.KINDS[0]._replace(fixed_on="2026-12-10")
+    rows = [{"day": day, "calls": 1000, "kinds": {kind.name: n}} for day, n in hits.items()]
+    line = report.describe(kind, rows, datetime.date(2027, 2, 1))
+    assert line == f"{kind.name}: not enough data around the fix on 2026-12-10"
+
+
+def test_days_before_the_error_could_happen_do_not_dilute_the_rate() -> None:
+    kind = report.Kind("new", report.KINDS[0].pattern, since="2026-12-08")
+    rows = [
+        {"day": "2026-12-07", "calls": 1000, "kinds": {"new": 0}},
+        {"day": "2026-12-08", "calls": 1000, "kinds": {"new": 10}},
+        {"day": "2026-12-11", "calls": 1000, "kinds": {"new": 4}},
+    ]
+    today = datetime.date(2027, 2, 1)
+    assert report.describe(kind, rows[:2], today) == "new: 10.00 (from 2026-12-08)"
+    fixed = report.describe(kind._replace(fixed_on="2026-12-10"), rows, today)
+    assert fixed.startswith("new: 10.00 -> 4.00 (-60.0%)")
 
 
 def test_a_day_that_never_counted_a_kind_is_left_out_of_its_rate() -> None:
